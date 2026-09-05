@@ -1,0 +1,10 @@
+<p class="price">
+  @if (range().varies) {
+    <span class="from">from</span>
+  }
+  <span class="now">{{ now() }}</span>
+  @if (was(); as wasPrice) {
+    <span class="was">{{ wasPrice }}</span>
+    <span class="off">{{ off() }}% off</span>
+  }
+</p>

@@ -1,0 +1,52 @@
+// Tokens are custom properties on :root, so they resolve at runtime
+// without importing anything here.
+
+/* The host is the flex child of the brand row, so it carries the sizing; the
+   inner wrapper only needs to be a positioning context for the dropdown. */
+:host { display: block; flex: 1; max-width: 560px; margin-inline: auto; }
+.searchbox { position: relative; }
+
+/* The field keeps the header's rectangle-plus-button treatment: it is the same
+   control, now with a list hanging off it. */
+.search { display: flex; border: 1px solid var(--c-border-strong);
+          background: var(--c-surface); }
+.search:focus-within { border-color: var(--c-accent); }
+.search input { flex: 1; min-width: 0; padding: var(--s-3) var(--s-4); border: 0;
+                background: transparent; font: inherit; font-size: var(--t-sm);
+                color: var(--c-ink); }
+.search input:focus { outline: none; }
+.search input::placeholder { color: var(--c-ink-muted); }
+.search-go { flex: none; width: 46px; border: 0; cursor: pointer;
+             background: var(--c-accent); color: #fff; font-size: var(--t-lg); }
+.search-go:hover { background: var(--c-accent-hover); }
+
+// ------------------------------------------------------------- suggestions
+/* Above the mega menu, which is sticky and would otherwise cover the list. */
+.suggestions { position: absolute; inset-inline: 0; top: calc(100% + 2px); z-index: 40;
+               background: var(--c-surface); border: 1px solid var(--c-border);
+               box-shadow: var(--shadow); list-style: none; margin: 0; padding: 0;
+               max-height: 70vh; overflow-y: auto; }
+
+.suggestions li { display: grid; grid-template-columns: auto 1fr auto;
+                  align-items: center; gap: var(--s-3);
+                  padding: var(--s-2) var(--s-4); cursor: pointer;
+                  border-bottom: 1px solid var(--c-border); }
+.suggestions li:last-child { border-bottom: 0; }
+/* One highlight for hover and keyboard alike: they mean the same thing here,
+   and two different treatments invite the customer to wonder what differs. */
+.suggestions li:hover, .suggestions li.active { background: var(--c-surface-warm); }
+
+.thumb { width: 36px; height: 48px; object-fit: cover; border-radius: var(--radius-sm);
+         background: var(--c-surface-sunk); flex: none; }
+.thumb.placeholder { border: 1px solid var(--c-border); }
+
+.phrase { font-size: var(--t-sm); color: var(--c-ink); overflow: hidden;
+          text-overflow: ellipsis; white-space: nowrap; }
+.hits { font-size: var(--t-xs); color: var(--c-ink-muted);
+        font-variant-numeric: tabular-nums; }
+
+.all { grid-template-columns: 1fr; font-size: var(--t-xs); text-transform: uppercase;
+       letter-spacing: var(--track-wide); color: var(--c-accent);
+       background: var(--c-surface-sunk); padding-block: var(--s-3); }
+
+@media (max-width: 860px) { :host { display: none; } }

@@ -1,0 +1,18 @@
+<footer class="strip">
+  <div class="inner">
+    <ul class="marks" aria-label="Accepted payment methods">
+      @for (mark of marks; track mark) {
+        <li>{{ mark }}</li>
+      }
+    </ul>
+
+    <p class="assurance">
+      <span aria-hidden="true">🔒</span>
+      256-bit encrypted · Card details are never stored on our servers
+    </p>
+
+    <p class="help">
+      Need help? <a href="mailto:care&#64;example.com">Contact us</a>
+    </p>
+  </div>
+</footer>

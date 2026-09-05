@@ -1,0 +1,137 @@
+<section class="step">
+
+  @if (saved().length && !adding()) {
+    <header class="head">
+      <h2>Select address</h2>
+      <button type="button" class="add" (click)="startAdding()">
+        <span aria-hidden="true">＋</span> Add new address
+      </button>
+    </header>
+
+    @if (formError(); as message) {
+      <p class="notice" role="alert">{{ message }}</p>
+    }
+
+    <ul class="cards">
+      @for (address of saved(); track address.id) {
+        <li>
+          <label class="card" [class.on]="selectedId() === address.id">
+            <input type="radio" name="address" [value]="address.id"
+                   [checked]="selectedId() === address.id"
+                   (change)="select(address.id)">
+            <span class="body">
+              @if (address.defaultShipping) { <span class="tag">Default</span> }
+              <strong>{{ address.recipientName }}</strong>
+              <span>{{ address.line1 }}</span>
+              @if (address.line2) { <span>{{ address.line2 }}</span> }
+              <span>{{ address.city }} &nbsp;{{ address.postalCode }}</span>
+              <span>{{ address.state }}</span>
+              <span class="mobile">Mobile — {{ address.phone }}</span>
+            </span>
+          </label>
+        </li>
+      }
+    </ul>
+
+    <button type="button" class="btn primary wide" (click)="continueWithSaved()"
+            [disabled]="!selectedId()">Deliver here</button>
+  }
+
+  @if (adding() || !saved().length) {
+    <header class="head">
+      <h2>{{ saved().length ? 'Add a new address' : 'Delivery address' }}</h2>
+      @if (saved().length) {
+        <button type="button" class="add" (click)="cancelAdding()">Cancel</button>
+      }
+    </header>
+
+    @if (formError(); as message) {
+      <p class="notice" role="alert">{{ message }}</p>
+    }
+
+    <form (submit)="submitNew($event)">
+      <div class="row">
+        <p class="field">
+          <label for="phone">Mobile number</label>
+          <span class="phone">
+            <span class="cc" aria-hidden="true">+91</span>
+            <input id="phone" name="phone" type="tel" inputmode="numeric" required
+                   pattern="[6-9][0-9]{9}" maxlength="10" autocomplete="tel-national"
+                   placeholder="10-digit number">
+          </span>
+        </p>
+
+        @if (!auth.isSignedIn()) {
+          <p class="field">
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email" required autocomplete="email">
+            <small>For your order confirmation and GST invoice.</small>
+          </p>
+        }
+      </div>
+
+      <div class="row">
+        <p class="field">
+          <label for="firstName">First name</label>
+          <input id="firstName" name="firstName" required autocomplete="given-name">
+        </p>
+        <p class="field">
+          <label for="lastName">Last name</label>
+          <input id="lastName" name="lastName" autocomplete="family-name">
+        </p>
+      </div>
+
+      <h3>Shipping address</h3>
+
+      <p class="field">
+        <label for="line1">Flat, house no., building</label>
+        <input id="line1" name="line1" required autocomplete="address-line1">
+      </p>
+
+      <p class="field">
+        <label for="line2">Area, street <span class="opt">(optional)</span></label>
+        <input id="line2" name="line2" autocomplete="address-line2">
+      </p>
+
+      <div class="row">
+        <p class="field">
+          <label for="postalCode">PIN code</label>
+          <input id="postalCode" name="postalCode" inputmode="numeric" required
+                 pattern="[1-9][0-9]{5}" maxlength="6" autocomplete="postal-code">
+        </p>
+        <p class="field">
+          <label for="city">City</label>
+          <input id="city" name="city" required autocomplete="address-level2">
+        </p>
+      </div>
+
+      <p class="field">
+        <label for="shipStateCode">State</label>
+        <!-- A code, not typed text: it decides whether this sale is CGST+SGST
+             or IGST, and free text cannot be trusted with that. -->
+        <select id="shipStateCode" name="shipStateCode" required>
+          <option value="">Choose your state…</option>
+          @for (state of states; track state.code) {
+            <option [value]="state.code">{{ state.name }}</option>
+          }
+        </select>
+      </p>
+
+      @if (auth.isSignedIn()) {
+        <p class="field">
+          <label for="label">Address nickname <span class="opt">(optional)</span></label>
+          <input id="label" name="label" placeholder="Home, Office">
+        </p>
+
+        <label class="check">
+          <input type="checkbox" name="makeDefault" checked>
+          <span>Make this my default address</span>
+        </label>
+      }
+
+      <button type="submit" class="btn primary wide" [disabled]="saving()">
+        {{ saving() ? 'Saving…' : 'Deliver here' }}
+      </button>
+    </form>
+  }
+</section>

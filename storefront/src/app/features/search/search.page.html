@@ -1,0 +1,153 @@
+<app-site-header />
+
+<main id="main" class="container">
+  <header class="head">
+    @if (q()) {
+      <h1>Results for &ldquo;{{ q() }}&rdquo;</h1>
+    } @else {
+      <h1>Search</h1>
+    }
+    @if (total() !== null && !loading()) {
+      <p class="found">{{ total() }} {{ total() === 1 ? 'product' : 'products' }}</p>
+    }
+  </header>
+
+  <!-- A near miss, offered as a search rather than as a correction: the index
+       returns the closest product name it holds, which is more useful than a
+       guess at what the customer meant to type. -->
+  @if (didYouMean(); as suggestion) {
+    <p class="suggestion">
+      Did you mean
+      <button type="button" class="link" (click)="searchFor(suggestion)">{{ suggestion }}</button>?
+    </p>
+  }
+
+  <div class="layout">
+    <aside class="filters" aria-labelledby="filters-h">
+      <div class="filters-head">
+        <h2 id="filters-h">Filters</h2>
+        @if (activeFilterCount() > 0) {
+          <button type="button" class="clear" (click)="clearFilters()">
+            Clear {{ activeFilterCount() }}
+          </button>
+        }
+      </div>
+
+      @for (section of filterSections(); track section.kind === 'facet' ? section.facet.code : section.kind) {
+        @switch (section.kind) {
+          @case ('facet') {
+            <details class="filter-section">
+              <summary>{{ section.facet.name }}</summary>
+              <div class="filter-body">
+                @for (value of section.facet.values; track value.code) {
+                  <label class="value">
+                    <input type="checkbox" [checked]="value.selected"
+                           (change)="toggleFacet(section.facet.code, value.code)">
+                    <span class="value-label">{{ value.label }}</span>
+                    <!-- The count is the point: it says whether ticking this
+                         is worth doing before the customer ticks it. -->
+                    <span class="value-count">{{ value.count }}</span>
+                  </label>
+                }
+              </div>
+            </details>
+          }
+          @case ('price') {
+            <details class="filter-section">
+              <summary>Price</summary>
+              <div class="filter-body price-body">
+                <div class="price-inputs">
+                  <label class="visually-hidden" for="price-min">Minimum price</label>
+                  <input #priceMinInput id="price-min" type="number" min="0" placeholder="Min"
+                         [value]="priceMin() ?? ''">
+                  <span aria-hidden="true">–</span>
+                  <label class="visually-hidden" for="price-max">Maximum price</label>
+                  <input #priceMaxInput id="price-max" type="number" min="0" placeholder="Max"
+                         [value]="priceMax() ?? ''">
+                </div>
+                <button type="button" class="apply"
+                        (click)="applyPrice(priceMinInput, priceMaxInput)">Apply</button>
+              </div>
+            </details>
+          }
+          @case ('discount') {
+            <details class="filter-section">
+              <summary>Discount</summary>
+              <div class="filter-body">
+                @for (preset of discountPresets; track preset) {
+                  <label class="value">
+                    <input type="radio" name="discount" [checked]="minDiscountPercent() === preset"
+                           (change)="setDiscount(preset)">
+                    <span class="value-label">{{ preset }}% and above</span>
+                  </label>
+                }
+              </div>
+            </details>
+          }
+        }
+      }
+    </aside>
+
+    <div class="results">
+      <div class="toolbar">
+        <div class="view-toggle" role="group" aria-label="Layout">
+          <button type="button" [class.on]="layout() === 'grid'" aria-label="Grid view"
+                  [attr.aria-pressed]="layout() === 'grid'" (click)="setLayout('grid')">▦</button>
+          <button type="button" [class.on]="layout() === 'list'" aria-label="List view"
+                  [attr.aria-pressed]="layout() === 'list'" (click)="setLayout('list')">☰</button>
+        </div>
+        <label for="sort">Sort</label>
+        <select id="sort" [value]="sort()" (change)="changeSort($event)">
+          <!-- Relevance leads, and is the default. Sorting a search by newest
+               answers a question nobody asked. -->
+          <option value="relevance">Best match</option>
+          <option value="price_asc">Price: low to high</option>
+          <option value="price_desc">Price: high to low</option>
+          <option value="rating">Customer rating</option>
+          <option value="newest">Newest first</option>
+          <option value="name">Name</option>
+        </select>
+      </div>
+
+      @if (loading()) {
+        <ul class="grid" aria-hidden="true">
+          @for (slot of skeletons; track slot) {
+            <li class="skeleton"></li>
+          }
+        </ul>
+      } @else if (failed()) {
+        <p class="empty">Search is unavailable just now. Please try again in a moment.</p>
+      } @else if (hits().length === 0) {
+        <p class="empty">
+          @if (activeFilterCount() > 0) {
+            Nothing matches those filters.
+            <button type="button" class="link" (click)="clearFilters()">Clear them</button>
+            and try again.
+          } @else if (q()) {
+            We could not find anything for &ldquo;{{ q() }}&rdquo;.
+            Try a shorter word — <em>kurta</em> rather than <em>cotton kurta set</em>.
+          } @else {
+            Type something in the search box above to begin.
+          }
+        </p>
+      } @else {
+        <ul class="grid" [class.list]="layout() === 'list'">
+          @for (product of hits(); track product.code) {
+            <li><app-product-card [product]="product" [layout]="layout()" /></li>
+          }
+        </ul>
+
+        @if (hasMore()) {
+          <!-- Scrolling this into view is what loads the next screen — see
+               the IntersectionObserver set up in the component. -->
+          <div #sentinel class="sentinel" aria-hidden="true"></div>
+          @if (loadingMore()) {
+            <p class="loading-more" role="status">Loading more…</p>
+          }
+        }
+      }
+    </div>
+  </div>
+</main>
+
+<app-site-footer />

@@ -1,0 +1,91 @@
+package com.fashion.commerce.pricing.persistence;
+
+import com.fashion.commerce.pricing.domain.PriceRow;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.util.List;
+import java.util.UUID;
+
+public interface PriceRowRepository extends JpaRepository<PriceRow, UUID> {
+
+    /** Every price ever written for a SKU, active and withdrawn alike — the back office's audit trail. */
+    List<PriceRow> findByVariantIdOrderByCreatedAtDesc(UUID variantId);
+
+    /** The style-level equivalent, for a price row created against the whole product. */
+    List<PriceRow> findByProductIdOrderByCreatedAtDesc(UUID productId);
+
+    /**
+     * Pull every row that COULD apply, then rank in memory. Candidate sets are
+     * small (a handful of rows per SKU) and ranking in SQL would need a CASE
+     * ladder that is far harder to test than the Java equivalent.
+     */
+    @Query("""
+        select p from PriceRow p
+        where p.currency = :currency
+          and p.minQty <= :quantity
+          and ( p.variantId = :variantId
+             or p.productId = :productId
+             or p.priceGroupId = :priceGroupId )
+          and ( p.storeId is null or p.storeId = :storeId )
+        """)
+    List<PriceRow> findCandidates(@Param("variantId") UUID variantId,
+                                  @Param("productId") UUID productId,
+                                  @Param("priceGroupId") UUID priceGroupId,
+                                  @Param("storeId") UUID storeId,
+                                  @Param("currency") String currency,
+                                  @Param("quantity") int quantity);
+
+    /**
+     * Rows that would compete with the one being written.
+     *
+     * <p>Same target, same currency, same store, same segment, same quantity
+     * break, and an overlapping validity window — which is exactly the situation
+     * {@code DefaultPriceResolver} calls "a data-entry mistake" and settles in
+     * the shopper's favour. Settling it is the right runtime behaviour; letting
+     * it be created is not.
+     *
+     * <p>{@code IS NOT DISTINCT FROM} rather than {@code =}: every one of these
+     * columns is nullable, and a null store must match a null store rather than
+     * matching nothing. Plain equality silently returns no rows and the check
+     * passes for exactly the cases it exists to catch.
+     *
+     * <p>The window test is the standard half-open overlap, with null meaning
+     * unbounded: two intervals overlap unless one ends at or before the other
+     * begins.
+     *
+     * <p>Rows that have already ended are excluded, and that is not a shortcut.
+     * Selling happens now or later, so two prices only genuinely compete if both
+     * could still apply to a sale. Without this, withdrawing a price and setting
+     * a new one was refused — the withdrawn row and an open-ended replacement
+     * overlap in the past, where nothing can be sold anyway.
+     */
+    @Query(value = """
+        SELECT * FROM price_row
+         WHERE currency = :currency
+           AND min_qty = :minQty
+           AND variant_id     IS NOT DISTINCT FROM CAST(:variantId AS uuid)
+           AND product_id     IS NOT DISTINCT FROM CAST(:productId AS uuid)
+           AND price_group_id IS NOT DISTINCT FROM CAST(:priceGroupId AS uuid)
+           AND store_id       IS NOT DISTINCT FROM CAST(:storeId AS uuid)
+           AND segment_id     IS NOT DISTINCT FROM CAST(:segmentId AS uuid)
+           AND id IS DISTINCT FROM CAST(:excludeId AS uuid)
+           AND (CAST(:validTo AS timestamptz)   IS NULL OR valid_from IS NULL
+                OR valid_from < CAST(:validTo AS timestamptz))
+           AND (CAST(:validFrom AS timestamptz) IS NULL OR valid_to IS NULL
+                OR valid_to > CAST(:validFrom AS timestamptz))
+           AND (valid_to IS NULL OR valid_to > CAST(:now AS timestamptz))
+        """, nativeQuery = true)
+    List<PriceRow> findOverlapping(@Param("variantId") String variantId,
+                                   @Param("productId") String productId,
+                                   @Param("priceGroupId") String priceGroupId,
+                                   @Param("storeId") String storeId,
+                                   @Param("segmentId") String segmentId,
+                                   @Param("currency") String currency,
+                                   @Param("minQty") int minQty,
+                                   @Param("validFrom") java.time.Instant validFrom,
+                                   @Param("validTo") java.time.Instant validTo,
+                                   @Param("excludeId") String excludeId,
+                                   @Param("now") java.time.Instant now);
+}

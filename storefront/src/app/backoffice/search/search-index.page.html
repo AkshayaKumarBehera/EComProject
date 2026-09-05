@@ -1,0 +1,23 @@
+<div class="head">
+  <h1>Search index</h1>
+  <p>Rebuilds the storefront search index from the current catalogue.</p>
+</div>
+
+<div class="card">
+  <p class="hint">
+    This only reports how many items were queued — there is no progress or
+    completion signal from the backend. The scheduler drains the queue in
+    the background.
+  </p>
+
+  <button type="button" class="btn" [disabled]="busy()" (click)="reindex()">
+    {{ busy() ? 'Queuing…' : 'Reindex now' }}
+  </button>
+
+  @if (queued(); as count) {
+    <p class="ok">Queued {{ count }} item(s) for reindexing.</p>
+  }
+  @if (error(); as message) {
+    <p class="error" role="alert">{{ message }}</p>
+  }
+</div>

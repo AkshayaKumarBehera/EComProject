@@ -1,0 +1,40 @@
+// Tokens are custom properties on :root, so they resolve at runtime
+// without importing anything here.
+
+.mainnav { background: var(--c-surface); border-block: 1px solid var(--c-border);
+           position: sticky; top: 0; z-index: 20; }
+.mainnav-inner { display: flex; justify-content: center; gap: var(--s-8);
+                 overflow-x: auto; scrollbar-width: none; }
+.mainnav-inner::-webkit-scrollbar { display: none; }
+
+/* Uppercase and tracked out. Departments are signage, not prose: at this size
+   the wider letterforms are what separate a navigation bar from a sentence,
+   and it is the single strongest visual cue that this is a shop's masthead. */
+.item { position: static; }
+.top { display: block; font-size: var(--t-xs); padding-block: var(--s-4);
+       white-space: nowrap; border-bottom: 2px solid transparent; color: var(--c-ink);
+       text-transform: uppercase; letter-spacing: var(--track-wide);
+       font-weight: var(--w-medium); }
+.top:hover, .top[aria-expanded="true"] { color: var(--c-accent);
+                                         border-bottom-color: var(--c-accent); }
+.sale { color: var(--c-urgent); font-weight: var(--w-semibold); }
+
+/* Full-bleed panel anchored to the nav bar rather than the item: a three
+   column taxonomy needs the page width, and per-item positioning pushes the
+   last department's panel off-screen. */
+.panel { position: absolute; inset-inline: 0; background: var(--c-surface);
+         border-bottom: 1px solid var(--c-border); box-shadow: var(--shadow); }
+.panel-inner { display: grid; gap: var(--s-8) var(--s-10);
+               grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+               padding-block: var(--s-8); }
+
+.group h3 { font-size: var(--t-xs); text-transform: uppercase;
+            letter-spacing: var(--track-wide); color: var(--c-ink-muted);
+            margin-bottom: var(--s-3); font-weight: var(--w-semibold); }
+.group h3 a:hover { color: var(--c-accent); }
+.group li { margin-bottom: var(--s-2); }
+.group li a { font-size: var(--t-sm); }
+.group li a:hover { color: var(--c-accent); text-decoration: underline;
+                    text-underline-offset: 3px; }
+
+@media (max-width: 720px) { .panel { display: none; } }

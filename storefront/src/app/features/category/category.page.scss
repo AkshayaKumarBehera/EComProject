@@ -1,0 +1,103 @@
+// Tokens are custom properties on :root, so they resolve at runtime
+// without importing anything here.
+
+.crumbs { padding-block: var(--s-4); }
+.crumbs ol { display: flex; flex-wrap: wrap; gap: var(--s-2); font-size: var(--t-xs);
+             color: var(--c-ink-muted); }
+.crumbs li + li::before { content: "/"; margin-inline-end: var(--s-2); opacity: 0.5; }
+.crumbs a:hover { color: var(--c-accent); }
+
+.head { display: flex; align-items: baseline; gap: var(--s-4);
+        padding-block: var(--s-2) var(--s-6); }
+.head h1 { font-family: var(--f-display); font-size: var(--t-3xl);
+           font-weight: var(--w-regular); }
+.count { font-size: var(--t-sm); color: var(--c-ink-muted); }
+
+.subcats { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-bottom: var(--s-8); }
+.subcats a { display: inline-block; padding: var(--s-2) var(--s-4);
+             border: 1px solid var(--c-border-strong); border-radius: var(--radius-pill);
+             font-size: var(--t-sm); background: var(--c-surface); }
+.subcats a:hover { border-color: var(--c-accent); color: var(--c-accent); }
+
+.toolbar { display: flex; justify-content: flex-end; align-items: center; gap: var(--s-3);
+           margin-bottom: var(--s-5); }
+.toolbar label { font-size: var(--t-sm); color: var(--c-ink-soft); }
+.toolbar select { padding: var(--s-2) var(--s-3); font-size: var(--t-sm);
+                  border: 1px solid var(--c-border-strong); border-radius: var(--radius);
+                  background: var(--c-surface); }
+
+.view-toggle { display: flex; border: 1px solid var(--c-border-strong); border-radius: var(--radius); }
+.view-toggle button { width: 32px; height: 32px; display: grid; place-items: center;
+                       background: var(--c-surface); border: 0; cursor: pointer;
+                       font-size: var(--t-base); line-height: 1; color: var(--c-ink-muted); }
+.view-toggle button + button { border-inline-start: 1px solid var(--c-border-strong); }
+.view-toggle button.on { background: var(--c-surface-sunk); color: var(--c-ink); }
+.view-toggle button:hover { color: var(--c-ink); }
+
+.grid { display: grid; gap: var(--s-5);
+        grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+@media (min-width: 900px) {
+  .grid { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+}
+.grid.list { display: grid; grid-template-columns: 1fr; gap: var(--s-3); }
+.skeleton { aspect-ratio: 3 / 4.6; background: var(--c-surface-deep);
+            border-radius: var(--radius); }
+
+.empty { padding-block: var(--s-16); text-align: center; color: var(--c-ink-muted); }
+
+.sentinel { height: 1px; }
+.loading-more { text-align: center; padding-block: var(--s-6); font-size: var(--t-xs);
+                color: var(--c-ink-muted); text-transform: uppercase; letter-spacing: var(--track-wide); }
+
+// --------------------------------------------------------------- filters
+.shelf { display: grid; gap: var(--s-6); align-items: start; }
+@media (min-width: 900px) { .shelf { grid-template-columns: 15rem 1fr; } }
+
+.filters { background: var(--c-surface-sunk); padding: var(--s-4) var(--s-5);
+           border-radius: var(--radius); align-self: start; }
+.filters-head { display: flex; align-items: baseline; justify-content: space-between;
+                gap: var(--s-3); padding-bottom: var(--s-3); }
+.filters-head h2 { font-family: var(--f-display); font-size: var(--t-lg);
+                   font-weight: var(--w-regular); color: var(--c-ink); }
+.clear { background: none; border: 0; cursor: pointer; font: inherit;
+         font-size: var(--t-xs); color: var(--c-accent); padding: 0; }
+.clear:hover { text-decoration: underline; }
+
+// Collapsed by default — <details> gives that for free, and a native
+// disclosure control keeps the panel keyboard- and screen-reader-usable
+// without any open/close state of our own to track.
+.filter-section { border-top: 1px solid var(--c-border); }
+.filter-section summary { display: flex; align-items: center; justify-content: space-between;
+                          padding-block: var(--s-3); cursor: pointer; list-style: none;
+                          font-size: var(--t-sm); font-weight: var(--w-medium); color: var(--c-ink); }
+.filter-section summary::-webkit-details-marker { display: none; }
+.filter-section summary::after { content: "⌄"; color: var(--c-accent); font-size: var(--t-base);
+                                 transition: transform 160ms var(--ease); }
+.filter-section[open] summary::after { transform: rotate(180deg); }
+.filter-body { display: grid; gap: var(--s-2); padding-bottom: var(--s-4);
+               max-height: 260px; overflow-y: auto; }
+
+.value { display: grid; grid-template-columns: auto 1fr auto; gap: var(--s-3);
+         align-items: center; font-size: var(--t-sm); cursor: pointer;
+         color: var(--c-ink-soft); }
+.value:hover { color: var(--c-ink); }
+.value input { accent-color: var(--c-accent); }
+.value:has(input:checked) .value-label { color: var(--c-ink); font-weight: var(--w-medium); }
+.value-count { font-size: var(--t-xs); color: var(--c-ink-muted);
+               font-variant-numeric: tabular-nums; }
+
+.price-body { padding-bottom: var(--s-4); display: grid; gap: var(--s-3); }
+.price-inputs { display: flex; align-items: center; gap: var(--s-2); }
+.price-inputs input { width: 0; flex: 1; padding: var(--s-2); font-size: var(--t-sm);
+                       border: 1px solid var(--c-border-strong); border-radius: var(--radius);
+                       background: var(--c-surface); }
+.price-inputs span { color: var(--c-ink-muted); }
+.apply { align-self: start; background: var(--c-ink); color: #fff; border: 0; cursor: pointer;
+         padding: var(--s-2) var(--s-4); font-size: var(--t-xs); text-transform: uppercase;
+         letter-spacing: var(--track-wide); }
+.apply:hover { background: var(--c-accent); }
+
+.toolbar .count { margin-inline-end: auto; font-size: var(--t-sm);
+                  color: var(--c-ink-soft); }
+.empty .link { background: none; border: 0; padding: 0; cursor: pointer;
+               font: inherit; color: var(--c-accent); text-decoration: underline; }

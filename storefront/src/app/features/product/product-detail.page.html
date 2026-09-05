@@ -1,0 +1,283 @@
+<app-site-header />
+
+<main id="main" class="container">
+  @if (detail(); as view) {
+    @if (view.breadcrumb.length) {
+      <nav class="crumbs" aria-label="Breadcrumb">
+        <ol>
+          @for (node of view.breadcrumb; track node.code) {
+            <li><a [href]="categoryHref(node.code)">{{ node.name }}</a></li>
+          }
+          <li aria-current="page">{{ view.copy?.name ?? view.product.name }}</li>
+        </ol>
+      </nav>
+    }
+
+    <div class="layout">
+      <section class="gallery" aria-label="Product images">
+        @if (activeMedia(); as image) {
+          @if (gallery().length > 1) {
+            <ul class="thumbs">
+              @for (shot of gallery(); track shot.mediaId; let i = $index) {
+                <li>
+                  <button type="button" [class.on]="i === activeImage()"
+                          [attr.aria-current]="i === activeImage() ? 'true' : null"
+                          (click)="show(i)">
+                    <img [src]="shot.url" alt="" width="80" height="107"
+                         decoding="async" loading="lazy">
+                    <span class="visually-hidden">Show image {{ i + 1 }}</span>
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+
+          <figure class="frame">
+            <!-- The hero loads eagerly: it is this page's largest paint, and
+                 deferring the one image the customer came to see costs more than
+                 it saves. -->
+            <button type="button" class="zoom-trigger" (click)="openZoom()"
+                    [attr.aria-label]="'View larger image of ' + (view.copy?.name ?? view.product.name)">
+              <img [src]="image.url" [alt]="view.copy?.name ?? view.product.name"
+                   [width]="image.width ?? 720" [height]="image.height ?? 960"
+                   decoding="async" loading="eager" fetchpriority="high">
+              <span class="zoom-hint" aria-hidden="true">⊕</span>
+            </button>
+          </figure>
+        } @else {
+          <div class="ph" role="presentation"></div>
+        }
+      </section>
+
+      @if (zoomOpen() && activeMedia(); as zoomed) {
+        <div class="lightbox" role="dialog" aria-modal="true"
+             [attr.aria-label]="(view.copy?.name ?? view.product.name) + ', full size'"
+             (click)="closeZoom()">
+          <button type="button" class="lightbox-close" (click)="closeZoom()" aria-label="Close">✕</button>
+
+          @if (gallery().length > 1) {
+            <button type="button" class="lightbox-nav prev" aria-label="Previous image"
+                    (click)="$event.stopPropagation(); show((activeImage() - 1 + gallery().length) % gallery().length)">‹</button>
+          }
+
+          <img [src]="zoomed.url" [alt]="view.copy?.name ?? view.product.name"
+               (click)="$event.stopPropagation()">
+
+          @if (gallery().length > 1) {
+            <button type="button" class="lightbox-nav next" aria-label="Next image"
+                    (click)="$event.stopPropagation(); show((activeImage() + 1) % gallery().length)">›</button>
+          }
+        </div>
+      }
+
+      <section class="info">
+        <h1>{{ view.copy?.name ?? view.product.name }}</h1>
+
+        @if (view.copy?.summary; as summary) {
+          <p class="summary">{{ summary }}</p>
+        }
+
+        @if (view.rating.reviewCount > 0) {
+          <!-- A button, not a link: it jumps within this same page rather
+               than navigating anywhere, which is what a shopper expects when
+               they tap a rating to see what people actually said. -->
+          <button type="button" class="stars" (click)="scrollToReviews()">
+            <span aria-hidden="true">★</span>
+            <strong>{{ view.rating.average }}</strong>
+            <span class="count">{{ view.rating.reviewCount }}
+              {{ view.rating.reviewCount === 1 ? 'review' : 'reviews' }}</span>
+            @if (fitLabel(view.rating.fitVerdict); as fit) {
+              <!-- The single most useful line on an apparel page: it tells the
+                   next shopper which size to order. -->
+              <span class="fit">{{ fit }}</span>
+            }
+          </button>
+        }
+
+        @if (view.price; as price) {
+          <p class="price">
+            <span class="now">{{ money(price.from) }}</span>
+            @if (highestMrp(price); as mrp) {
+              <span class="was">{{ money(mrp) }}</span>
+              <span class="off">{{ saving(price) }}% off</span>
+            }
+          </p>
+          <p class="tax">Inclusive of all taxes</p>
+        }
+
+        @for (axis of axes(); track axis.code) {
+          <fieldset class="picker">
+            <div class="picker-head">
+              <legend>{{ label(axis.code) }}</legend>
+              @if (showsSizeGuide(axis.code, axis.options)) {
+                <button type="button" class="size-guide-link" (click)="openSizeGuide()">Size guide</button>
+              }
+            </div>
+            <div class="chips">
+              @for (option of axis.options; track option.value) {
+                <label class="chip"
+                       [class.selected]="chosen()[axis.code] === option.value"
+                       [class.out]="!option.inStock">
+                  <input type="radio" [name]="axis.code" [value]="option.value"
+                         [disabled]="!option.inStock"
+                         [checked]="chosen()[axis.code] === option.value"
+                         (change)="choose(axis.code, option.value)">
+                  <span>{{ label(option.value) }}</span>
+                </label>
+              }
+            </div>
+          </fieldset>
+        }
+
+        @if (sizeGuideOpen()) {
+          <div class="lightbox size-guide" role="dialog" aria-modal="true"
+               aria-label="Size guide" (click)="closeSizeGuide()">
+            <button type="button" class="lightbox-close" (click)="closeSizeGuide()" aria-label="Close">✕</button>
+            <div class="guide-card" (click)="$event.stopPropagation()">
+              <h2>Size guide</h2>
+              <p class="guide-note">Measurements in inches, taken flat and doubled. When between two sizes, size up for a relaxed fit.</p>
+              <div class="guide-table-wrap">
+                <table class="guide-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Size</th>
+                      <th scope="col">Chest</th>
+                      <th scope="col">Waist</th>
+                      <th scope="col">Hip</th>
+                      <th scope="col">Length</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr><th scope="row">S</th><td>36</td><td>30</td><td>38</td><td>42</td></tr>
+                    <tr><th scope="row">M</th><td>38</td><td>32</td><td>40</td><td>43</td></tr>
+                    <tr><th scope="row">L</th><td>40</td><td>34</td><td>42</td><td>44</td></tr>
+                    <tr><th scope="row">XL</th><td>42</td><td>36</td><td>44</td><td>45</td></tr>
+                    <tr><th scope="row">XXL</th><td>44</td><td>38</td><td>46</td><td>46</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        }
+
+        @if (selected(); as variant) {
+          @if (variant.available > 0 && variant.available <= 3) {
+            <!-- A real number, not a vague "hurry": it is true, and it is the
+                 only version a customer can act on. -->
+            <p class="scarce">Only {{ variant.available }} left</p>
+          }
+        } @else if (axes().length) {
+          <p class="hint">{{ prompt() }}</p>
+        }
+
+        <div class="actions">
+          <button type="button" class="btn primary" (click)="addToBag()"
+                  [disabled]="!selected()?.inStock || adding()">
+            {{ buttonLabel() }}
+          </button>
+
+          <div class="save-wrap">
+            <button type="button" class="btn ghost" [attr.aria-expanded]="saveMenuOpen()"
+                    (click)="openSaveMenu()">
+              {{ saved(view) ? '♥ Saved' : '♡ Save' }}
+            </button>
+
+            @if (saveMenuOpen()) {
+              <div class="save-menu" role="menu" aria-label="Save to a wishlist">
+                @if (!creatingList()) {
+                  <p class="save-menu-title">Save to&hellip;</p>
+                  <ul>
+                    @for (list of wishlists(); track list.id) {
+                      <li>
+                        <button type="button" [disabled]="savingToList() === list.id"
+                                (click)="saveTo(view, list)">
+                          <span>{{ list.name }}</span>
+                          <span class="count">{{ list.itemCount }}</span>
+                        </button>
+                      </li>
+                    }
+                  </ul>
+                  <button type="button" class="new-list" (click)="startCreateList()">
+                    <span class="plus" aria-hidden="true">+</span> Create new list
+                  </button>
+                } @else {
+                  <form class="new-list-form" (ngSubmit)="submitCreateList(view)">
+                    <label class="visually-hidden" for="newSaveListName">New list name</label>
+                    <input id="newSaveListName" type="text" [(ngModel)]="newListName"
+                           name="newListName" placeholder="e.g. Diwali shopping" required>
+                    <div class="row">
+                      <button type="submit" class="btn btn-sm">Save here</button>
+                      <button type="button" class="link" (click)="creatingList.set(false)">Back</button>
+                    </div>
+                  </form>
+                }
+              </div>
+            }
+          </div>
+        </div>
+
+        <!-- Confirmed here rather than by navigating to the bag: a customer who
+             is still choosing should not be moved off the page. -->
+        @if (added()) {
+          <p class="confirm" role="status">
+            Added to your bag. <a [href]="cartHref()">View bag</a>
+          </p>
+        }
+        @if (addFailed(); as failure) {
+          <p class="failure" role="alert">{{ failure }}</p>
+        }
+
+        @if (view.copy?.description; as description) {
+          <section class="story" aria-labelledby="story-h">
+            <h2 id="story-h">About this piece</h2>
+            <p>{{ description }}</p>
+          </section>
+        }
+
+        @if (view.attributes.length) {
+          <section class="specs" aria-labelledby="specs-h">
+            <h2 id="specs-h">Product details</h2>
+            <dl>
+              @for (attribute of view.attributes; track attribute.code) {
+                <!-- The server's label, not a prettified code: it is translated,
+                     and a merchandiser can change it without a deploy. -->
+                <dt>{{ attribute.name }}</dt>
+                <dd>{{ attribute.values.join(', ') }}{{ attribute.unit ? ' ' + attribute.unit : '' }}</dd>
+              }
+            </dl>
+          </section>
+        }
+
+        @if (view.completeTheLook.length) {
+          <section class="ctl" aria-labelledby="ctl-h">
+            <h2 id="ctl-h">Complete the look</h2>
+            <ul>
+              @for (item of view.completeTheLook; track item.code) {
+                <li><a [href]="productHref(item.code)">{{ item.name }}</a></li>
+              }
+            </ul>
+          </section>
+        }
+      </section>
+    </div>
+
+    <app-product-rail title="Similar products" [products]="similar()" />
+    <app-product-rail title="Recently viewed" [products]="recentlyViewed()" />
+
+    <!-- Full width, below the fold: the buying decision is made in the column
+         above, and the reviews are what settles it when it is not. -->
+    <app-product-reviews [code]="view.product.code" [summary]="view.rating"
+                         [variantId]="selected()?.id ?? null" />
+  } @else if (error()) {
+    <p class="missing">We could not find that product.</p>
+  } @else {
+    <div class="layout">
+      <div class="ph skeleton"></div>
+      <div class="lines">
+        <span></span><span></span><span class="short"></span>
+      </div>
+    </div>
+  }
+</main>
+
+<app-site-footer />

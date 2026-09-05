@@ -1,0 +1,77 @@
+.step { background: var(--c-surface-sunk); border: 1px solid var(--c-border); }
+
+.head { font-size: var(--t-xs); text-transform: uppercase;
+        letter-spacing: var(--track-wide); color: var(--c-ink-soft);
+        font-weight: var(--w-semibold); padding: var(--s-5) var(--s-6); }
+
+.split { display: grid; gap: var(--s-5); padding: 0 var(--s-5) var(--s-5);
+         align-items: start; }
+@media (min-width: 760px) { .split { grid-template-columns: 15rem 1fr; } }
+
+// ------------------------------------------------------------- mode rail
+.rail { background: var(--c-surface); border: 1px solid var(--c-border); }
+.rail ul { list-style: none; margin: 0; padding: 0; }
+
+.rail button { width: 100%; display: flex; align-items: center; gap: var(--s-3);
+               background: none; border: 0; cursor: pointer; font: inherit;
+               font-size: var(--t-sm); color: var(--c-ink-soft);
+               padding: var(--s-4) var(--s-5); text-align: start;
+               // The active marker rides on this edge, so the space is always
+               // reserved and selecting a mode never shifts the list.
+               border-inline-start: 2px solid transparent; }
+.rail button:hover:not(:disabled) { background: var(--c-surface-sunk); }
+.rail button.on { color: var(--c-accent); font-weight: var(--w-semibold);
+                  border-inline-start-color: var(--c-accent);
+                  background: var(--c-surface-sunk); }
+.rail button:disabled { opacity: 0.45; cursor: default; text-decoration: line-through; }
+.icon { width: 1.25rem; text-align: center; font-size: var(--t-base); }
+
+.unavailable { font-size: var(--t-xs); color: var(--c-ink-muted);
+               padding: var(--s-3) var(--s-5); border-top: 1px solid var(--c-border); }
+
+// ----------------------------------------------------------- method panel
+.panel { background: var(--c-surface); border: 1px solid var(--c-border);
+         padding: var(--s-6); display: grid; gap: var(--s-4);
+         align-content: start; }
+h3 { font-family: var(--f-display); font-size: var(--t-lg);
+     font-weight: var(--w-regular); }
+.lede { font-size: var(--t-sm); color: var(--c-ink-soft); max-width: 46ch; }
+.small { font-size: var(--t-xs); color: var(--c-ink-muted); }
+
+.secured { font-size: var(--t-sm); color: var(--c-ink-soft);
+           background: var(--c-surface-warm); padding: var(--s-4);
+           border-inline-start: 3px solid var(--c-gold); max-width: 52ch; }
+
+.field { display: grid; gap: var(--s-2); margin: 0; max-width: 22rem; }
+label { font-size: var(--t-xs); text-transform: uppercase;
+        letter-spacing: var(--track-wide); color: var(--c-ink-soft); }
+.opt { text-transform: none; letter-spacing: 0; color: var(--c-ink-muted); }
+input[type='text'], input:not([type]) { width: 100%; padding: var(--s-3); font: inherit;
+        font-size: var(--t-sm); color: var(--c-ink); background: var(--c-surface-sunk);
+        border: 1px solid var(--c-border-strong); border-radius: var(--radius); }
+input:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; }
+small { font-size: var(--t-xs); color: var(--c-ink-muted); }
+
+.banks { border: 0; padding: 0; margin: 0; display: grid; gap: var(--s-3);
+         grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.chip { display: flex; align-items: center; gap: var(--s-3); cursor: pointer;
+        font-size: var(--t-sm); padding: var(--s-3) var(--s-4);
+        border: 1px solid var(--c-border); border-radius: var(--radius); }
+.chip:hover { border-color: var(--c-border-strong); }
+.chip input { accent-color: var(--c-accent); }
+.chip:has(input:checked) { border-color: var(--c-accent); }
+
+.btn { justify-self: start; border: 0; cursor: pointer; font: inherit;
+       font-size: var(--t-xs); text-transform: uppercase;
+       letter-spacing: var(--track-wide); color: #fff;
+       background: var(--c-accent); padding: var(--s-4) var(--s-8);
+       margin-top: var(--s-2); min-width: 14rem; }
+.btn:hover:not(:disabled) { background: var(--c-accent-hover); }
+.btn:disabled { opacity: 0.55; cursor: default; }
+
+.fine { font-size: var(--t-xs); color: var(--c-ink-muted); }
+.error { background: var(--c-accent-soft); border-inline-start: 3px solid var(--c-accent);
+         font-size: var(--t-sm); padding: var(--s-3) var(--s-4); }
+
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
+      clip-path: inset(50%); white-space: nowrap; }

@@ -1,0 +1,201 @@
+package com.fashion.commerce.admin;
+
+import com.fashion.commerce.catalog.api.*;
+import com.fashion.commerce.inventory.api.InventoryService;
+import com.fashion.commerce.pricing.api.PriceCommand;
+import com.fashion.commerce.pricing.api.PriceMaintenanceService;
+import com.fashion.commerce.user.api.StaffAudit;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Back-office writes, with the audit row in the same transaction.
+ *
+ * <p>A facade rather than controllers calling the modules directly, and the
+ * reason is the transaction. {@link StaffAudit} joins its caller's transaction
+ * on purpose — an audit row describing a price change that then rolled back is
+ * worse than no row, because it asserts something happened that did not. A
+ * controller is not transactional, so the boundary has to be here.
+ *
+ * <p>It also keeps the composition honest: publishing validates attributes,
+ * repricing announces the product, receiving stock announces it too. Those are
+ * module concerns already, and this layer adds only "who did it".
+ */
+@Service
+public class MerchandisingService {
+
+    private final ProductPublishingService publishing;
+    private final AttributeService attributes;
+    private final MediaService media;
+    private final CategoryService categories;
+    private final ProductReferenceService references;
+    private final PriceMaintenanceService prices;
+    private final InventoryService inventory;
+    private final StaffAudit audit;
+
+    MerchandisingService(ProductPublishingService publishing, AttributeService attributes,
+                         MediaService media, CategoryService categories,
+                         ProductReferenceService references, PriceMaintenanceService prices,
+                         InventoryService inventory, StaffAudit audit) {
+        this.publishing = publishing;
+        this.attributes = attributes;
+        this.media = media;
+        this.categories = categories;
+        this.references = references;
+        this.prices = prices;
+        this.inventory = inventory;
+        this.audit = audit;
+    }
+
+    // ------------------------------------------------------------- catalogue
+
+    @Transactional
+    public void publish(String productCode, String storeCode) {
+        publishing.publish(productCode, storeCode);
+        audit.record("PRODUCT_PUBLISHED", "PRODUCT", productCode, Map.of("store", storeCode));
+    }
+
+    @Transactional
+    public void unpublish(String productCode, String storeCode) {
+        publishing.unpublish(productCode, storeCode);
+        audit.record("PRODUCT_UNPUBLISHED", "PRODUCT", productCode, Map.of("store", storeCode));
+    }
+
+    @Transactional
+    public void setAttribute(String productCode, String attributeCode,
+                             String locale, AttributeValue value) {
+        if (locale == null) attributes.setValue(productCode, attributeCode, value);
+        else attributes.setValue(productCode, attributeCode, locale, value);
+        audit.record("ATTRIBUTE_SET", "PRODUCT", productCode,
+            Map.of("attribute", attributeCode, "value", String.valueOf(value)));
+    }
+
+    @Transactional
+    public void addAttribute(String productCode, String attributeCode, AttributeValue value) {
+        attributes.addValue(productCode, attributeCode, value);
+        audit.record("ATTRIBUTE_ADDED", "PRODUCT", productCode,
+            Map.of("attribute", attributeCode, "value", String.valueOf(value)));
+    }
+
+    @Transactional
+    public void assignCategory(String productCode, String categoryCode) {
+        categories.assignProduct(productCode, categoryCode);
+        audit.record("CATEGORY_ASSIGNED", "PRODUCT", productCode,
+            Map.of("category", categoryCode));
+    }
+
+    /**
+     * Reorders the departments in the main menu.
+     *
+     * <p>Audited like any other merchandising write, and worth auditing: menu
+     * order is a commercial decision, and "who moved Sale to the front" is a
+     * question someone eventually asks.
+     */
+    @Transactional
+    public void orderDepartments(List<String> codes) {
+        categories.orderDepartments(codes);
+        audit.record("DEPARTMENTS_REORDERED", "CATEGORY", "*", Map.of("order", String.join(",", codes)));
+    }
+
+    @Transactional
+    public void orderChildren(String parentCode, List<String> childCodes) {
+        categories.orderChildren(parentCode, childCodes);
+        audit.record("CATEGORY_CHILDREN_REORDERED", "CATEGORY", parentCode,
+            Map.of("order", String.join(",", childCodes)));
+    }
+
+    @Transactional
+    public UUID registerMedia(String storageKey, String mimeType, Integer width, Integer height) {
+        UUID id = media.register(storageKey, mimeType, width, height);
+        audit.record("MEDIA_REGISTERED", "MEDIA", id.toString(), Map.of("key", storageKey));
+        return id;
+    }
+
+    @Transactional
+    public void attachMedia(String productCode, UUID variantId, UUID mediaId,
+                            String usage, int position) {
+        media.attachToProduct(productCode, variantId, mediaId, usage, position);
+        audit.record("MEDIA_ATTACHED", "PRODUCT", productCode,
+            Map.of("media", mediaId.toString(), "usage", usage));
+    }
+
+    @Transactional
+    public void link(String sourceCode, String targetCode, String type, int position) {
+        references.link(sourceCode, targetCode, type, position);
+        audit.record("REFERENCE_LINKED", "PRODUCT", sourceCode,
+            Map.of("target", targetCode, "type", type));
+    }
+
+    @Transactional
+    public void unlink(String sourceCode, String targetCode, String type) {
+        references.unlink(sourceCode, targetCode, type);
+        audit.record("REFERENCE_UNLINKED", "PRODUCT", sourceCode,
+            Map.of("target", targetCode, "type", type));
+    }
+
+    // ---------------------------------------------------------------- prices
+
+    @Transactional
+    public UUID priceVariant(UUID variantId, PriceCommand command) {
+        UUID rowId = prices.priceVariant(variantId, command);
+        // The amount is recorded here as well as in price_row, because a
+        // withdrawn or superseded row is hard to correlate later and the
+        // question asked weeks afterwards is "who set 499", not "which row".
+        audit.record("PRICE_SET", "VARIANT", variantId.toString(),
+            Map.of("amount", command.amount().toPlainString(),
+                   "currency", command.currency(), "row", rowId.toString()));
+        return rowId;
+    }
+
+    @Transactional
+    public UUID priceProduct(UUID productId, PriceCommand command) {
+        UUID rowId = prices.priceProduct(productId, command);
+        audit.record("PRICE_SET", "PRODUCT", productId.toString(),
+            Map.of("amount", command.amount().toPlainString(),
+                   "currency", command.currency(), "row", rowId.toString()));
+        return rowId;
+    }
+
+    @Transactional
+    public void reprice(UUID priceRowId, BigDecimal amount, BigDecimal mrp) {
+        prices.reprice(priceRowId, amount, mrp);
+        audit.record("PRICE_CHANGED", "PRICE_ROW", priceRowId.toString(),
+            Map.of("amount", amount.toPlainString()));
+    }
+
+    @Transactional
+    public void withdrawPrice(UUID priceRowId) {
+        prices.withdraw(priceRowId);
+        audit.record("PRICE_WITHDRAWN", "PRICE_ROW", priceRowId.toString(), Map.of());
+    }
+
+    // ----------------------------------------------------------------- stock
+
+    @Transactional
+    public void receiveStock(UUID variantId, UUID warehouseId, int quantity, String reference) {
+        inventory.receive(variantId, warehouseId, quantity);
+        audit.record("STOCK_RECEIVED", "VARIANT", variantId.toString(),
+            Map.of("warehouse", warehouseId.toString(), "quantity", quantity,
+                   "reference", reference == null ? "" : reference));
+    }
+
+    @Transactional
+    public void countStock(UUID variantId, UUID warehouseId, int counted, String reason) {
+        inventory.adjust(variantId, warehouseId, counted, reason);
+        audit.record("STOCK_COUNTED", "VARIANT", variantId.toString(),
+            Map.of("warehouse", warehouseId.toString(), "counted", counted,
+                   "reason", reason == null ? "" : reason));
+    }
+
+    @Transactional
+    public void setSafetyStock(UUID variantId, UUID warehouseId, int safetyStock) {
+        inventory.setSafetyStock(variantId, warehouseId, safetyStock);
+        audit.record("SAFETY_STOCK_SET", "VARIANT", variantId.toString(),
+            Map.of("warehouse", warehouseId.toString(), "safetyStock", safetyStock));
+    }
+}

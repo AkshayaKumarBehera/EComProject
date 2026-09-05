@@ -1,0 +1,8 @@
+// Tokens are custom properties on :root, so they resolve at runtime
+// without importing anything here.
+
+.price { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--s-2); }
+.from { font-size: var(--t-xs); color: var(--c-ink-muted); }
+.now  { font-size: var(--t-base); font-weight: var(--w-semibold); color: var(--c-price); }
+.was  { font-size: var(--t-sm); color: var(--c-price-was); text-decoration: line-through; }
+.off  { font-size: var(--t-sm); font-weight: var(--w-medium); color: var(--c-discount); }

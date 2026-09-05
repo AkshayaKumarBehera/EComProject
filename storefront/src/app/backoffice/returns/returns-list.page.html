@@ -1,0 +1,36 @@
+<div class="head">
+  <h1>Returns</h1>
+  <p>Every return raised in the store, newest first.</p>
+</div>
+
+<div class="card">
+  @if (result(); as data) {
+    <table>
+      <thead>
+        <tr>
+          <th>Code</th>
+          <th>Order #</th>
+          <th>Status</th>
+          <th>Raised at</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (r of data.items; track r.id) {
+          <tr>
+            <td><a [routerLink]="['/backoffice/returns', r.code]">{{ r.code }}</a></td>
+            <td>{{ r.orderNumber }}</td>
+            <td><span class="pill">{{ r.status }}</span></td>
+            <td>{{ createdOn(r.createdAt) }}</td>
+          </tr>
+        } @empty {
+          <tr><td colspan="4" class="empty">No returns yet.</td></tr>
+        }
+      </tbody>
+    </table>
+
+    <app-pager [page]="data.page" [size]="data.size" [totalCount]="data.totalCount"
+               (pageChange)="goTo($event)" />
+  } @else if (loading()) {
+    <p class="empty">Loading…</p>
+  }
+</div>

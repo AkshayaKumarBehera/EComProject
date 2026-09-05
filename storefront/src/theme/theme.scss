@@ -1,0 +1,37 @@
+// ============================================================================
+// The stylesheet entry point. This is the only file angular.json references.
+//
+// ADDING A THEME
+//   1. create theme/<name>/tokens.scss defining the same @mixin tokens
+//   2. @use it alongside kala below
+//   3. emit it under [data-theme='<name>']
+//
+// Both themes then ship in one bundle — a few hundred bytes of custom
+// properties each — and the active one is chosen at runtime by setting
+// data-theme on <html>. That matters for this platform specifically: one
+// deployment serves several brands, resolved per request from the store
+// context, so a build per brand would be the wrong shape entirely.
+// ============================================================================
+
+// Sass requires every @use before any rule, so the imports sit together here
+// rather than beside the blocks that consume them.
+@use './kala/tokens' as kala;
+@use './base';
+
+// Kalā is the default, so it is emitted on :root as well as under its own
+// attribute. A page that sets no data-theme still renders fully themed rather
+// than unstyled.
+:root,
+[data-theme='kala'] {
+  @include kala.tokens;
+}
+
+// Respecting the OS setting is not a nicety here: a large share of Indian
+// mobile users browse with data saver and reduced motion enabled.
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

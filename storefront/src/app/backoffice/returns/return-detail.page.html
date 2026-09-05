@@ -1,0 +1,135 @@
+@if (view(); as r) {
+  <div class="head">
+    <h1>{{ r.code }}</h1>
+    <p>Order {{ r.orderNumber }} · <span class="pill">{{ r.status }}</span></p>
+  </div>
+
+  @if (error(); as message) {
+    <p class="error" role="alert">{{ message }}</p>
+  }
+
+  <div class="grid">
+    <div class="card">
+      <h2>Lines</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>SKU</th>
+            <th>Product</th>
+            <th>Qty</th>
+            <th>Refund</th>
+            <th>QC</th>
+            <th>Restocked</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (line of r.lines; track line.id) {
+            <tr>
+              <td>{{ line.sku ?? '—' }}</td>
+              <td>{{ line.productName ?? '—' }}</td>
+              <td>{{ line.quantity }}</td>
+              <td>{{ money(line.refundAmount) }}</td>
+              <td>{{ line.qcOutcome ?? '—' }}</td>
+              <td>{{ line.restocked ? 'Yes' : 'No' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>Summary</h2>
+      <dl>
+        <dt>Reason</dt><dd>{{ r.reason }}</dd>
+        <dt>Refund to</dt><dd>{{ r.refundDestination }}</dd>
+        <dt>Refund total</dt><dd>{{ money(r.refundTotal) }}</dd>
+        <dt>Credit note</dt><dd>{{ r.creditNoteNumber ?? '—' }}</dd>
+      </dl>
+    </div>
+
+    @if (canOperate()) {
+      <div class="card actions">
+        <h2>Actions</h2>
+
+        @if (r.status === 'REQUESTED') {
+          <div class="action">
+            <button type="button" class="btn" [disabled]="busy()" (click)="approve()">Approve</button>
+          </div>
+          <div class="action">
+            <label>Rejection reason
+              <input type="text" [(ngModel)]="rejectReason" placeholder="Why this is refused">
+            </label>
+            <button type="button" class="btn danger" [disabled]="busy() || !rejectReason.trim()"
+                    (click)="reject()">Reject</button>
+          </div>
+        }
+
+        @if (r.status === 'APPROVED') {
+          <div class="action">
+            <label>Carrier <input type="text" [(ngModel)]="pickupCarrier"></label>
+            <label>Tracking ID <input type="text" [(ngModel)]="pickupTrackingId"></label>
+            <button type="button" class="btn" [disabled]="busy()" (click)="schedulePickup()">
+              Schedule pickup
+            </button>
+          </div>
+        }
+
+        @if (r.status === 'PICKUP_SCHEDULED') {
+          <div class="action">
+            <button type="button" class="btn" [disabled]="busy()" (click)="markInTransit()">
+              Mark in transit
+            </button>
+          </div>
+        }
+
+        @if (r.status === 'IN_TRANSIT') {
+          <div class="action">
+            <button type="button" class="btn" [disabled]="busy()" (click)="markReceived()">
+              Mark received
+            </button>
+          </div>
+        }
+
+        @if (r.status === 'RECEIVED' && canInspectOrRefund()) {
+          <div class="action inspect">
+            <p class="hint">Inspect every line before submitting.</p>
+            @for (line of r.lines; track line.id) {
+              <div class="line-qc">
+                <span>{{ line.sku ?? line.productName }}</span>
+                <label class="pass">
+                  <input type="radio" [name]="'qc-' + line.id" [checked]="qcFor(line.id).passed"
+                         (change)="qcFor(line.id).passed = true">
+                  Passed
+                </label>
+                <label class="pass">
+                  <input type="radio" [name]="'qc-' + line.id" [checked]="!qcFor(line.id).passed"
+                         (change)="qcFor(line.id).passed = false">
+                  Failed
+                </label>
+                <input type="text" placeholder="Note" [ngModel]="qcFor(line.id).note"
+                       (ngModelChange)="qcFor(line.id).note = $event">
+              </div>
+            }
+            <button type="button" class="btn" [disabled]="busy()" (click)="submitInspection()">
+              Submit inspection
+            </button>
+          </div>
+        }
+
+        @if ((r.status === 'QC_PASSED' || r.status === 'QC_FAILED') && canInspectOrRefund()) {
+          <div class="action">
+            <button type="button" class="btn" [disabled]="busy()" (click)="refund()">
+              Issue refund
+            </button>
+          </div>
+        }
+
+        @if (['REFUNDED', 'REJECTED', 'CANCELLED'].includes(r.status)) {
+          <p class="hint">This return is closed.</p>
+        }
+      </div>
+    }
+  </div>
+} @else {
+  <p class="empty">Loading…</p>
+}

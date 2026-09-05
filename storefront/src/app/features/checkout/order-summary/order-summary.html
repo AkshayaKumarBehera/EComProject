@@ -1,0 +1,62 @@
+<aside class="rail" aria-labelledby="summary-h">
+  <section class="block">
+    <h2 id="summary-h">Bag details</h2>
+
+    <ul class="items">
+      @for (line of lines(); track line.entryId) {
+        <li>
+          @if (line.imageUrl; as image) {
+            <img class="thumb" [src]="image" [alt]="displayName(line)"
+                 width="44" height="59" loading="lazy" decoding="async">
+          } @else {
+            <span class="thumb" aria-hidden="true"></span>
+          }
+          <span class="name">
+            {{ displayName(line) }}
+            @if (delivery(); as quote) {
+              <em class="eta">Arrives by {{ arrivesOn(quote.estimatedDelivery) }}</em>
+            }
+          </span>
+          <span class="qty">Qty {{ line.quantity }}</span>
+        </li>
+      }
+    </ul>
+  </section>
+
+  <section class="block">
+    <h2>Order summary <span class="count">({{ cart.itemCount() }} items)</span></h2>
+
+    <dl>
+      <dt>Total MRP</dt>
+      <dd>{{ money(cart.cart()?.subtotal ?? 0) }}</dd>
+
+      @if ((cart.cart()?.discountTotal ?? 0) > 0) {
+        <dt>Discount</dt>
+        <dd class="save">−{{ money(cart.cart()!.discountTotal) }}</dd>
+      }
+
+      <dt>Delivery charges</dt>
+      <dd>
+        @if (deliveryWas(); as was) {
+          <s>{{ money(was) }}</s> <span class="free">FREE</span>
+        } @else {
+          {{ (cart.cart()?.deliveryCost ?? 0) === 0
+             ? 'Free' : money(cart.cart()!.deliveryCost) }}
+        }
+      </dd>
+
+      @if ((cart.cart()?.codSurcharge ?? 0) > 0) {
+        <dt>Cash on delivery</dt>
+        <dd>{{ money(cart.cart()!.codSurcharge) }}</dd>
+      }
+
+      <dt class="grand">Amount payable</dt>
+      <dd class="grand">{{ money(cart.cart()?.grandTotal ?? 0) }}</dd>
+    </dl>
+
+    <!-- Prices are GST-inclusive, so this is the amount charged, not a
+         preview of it. Saying so here removes the "+ taxes at checkout"
+         question entirely. -->
+    <p class="tax">Inclusive of {{ money(cart.cart()?.taxTotal ?? 0) }} GST</p>
+  </section>
+</aside>

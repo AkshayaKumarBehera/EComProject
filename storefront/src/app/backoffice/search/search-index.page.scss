@@ -1,0 +1,8 @@
+@use '../backoffice-ui' as ui;
+
+.head { @include ui.page-head; }
+.card { @include ui.card; display: grid; gap: var(--s-4); align-content: start; max-width: 480px; }
+.hint { color: var(--c-ink-muted); font-size: var(--t-sm); margin: 0; }
+.ok { color: var(--c-success); font-size: var(--t-sm); margin: 0; }
+.error { color: var(--c-danger); font-size: var(--t-sm); margin: 0; }
+.btn { @include ui.btn; justify-self: start; }

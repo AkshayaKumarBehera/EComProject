@@ -1,0 +1,36 @@
+<div class="head">
+  <h1>Reviews</h1>
+  <p>Awaiting moderation.</p>
+</div>
+
+@if (reviews(); as list) {
+  @if (list.length === 0) {
+    <div class="card"><p class="empty">Nothing waiting on you.</p></div>
+  }
+
+  @for (review of list; track review.id) {
+    <div class="card review">
+      <div class="meta">
+        <span class="stars">{{ review.rating }} ★</span>
+        <span class="product">{{ review.productCode }}</span>
+        @if (review.verifiedPurchase) { <span class="pill">Verified purchase</span> }
+        <span class="by">by {{ review.authorName }}</span>
+      </div>
+
+      <h3>{{ review.title }}</h3>
+      <p class="body">{{ review.body }}</p>
+      @if (review.fitFeedback) { <p class="fit">Fit: {{ review.fitFeedback }}</p> }
+
+      <div class="actions">
+        <button type="button" class="btn" [disabled]="busy() === review.id"
+                (click)="approve(review.id)">Approve</button>
+        <input type="text" placeholder="Reason for rejecting" [ngModel]="noteFor(review.id)"
+               (ngModelChange)="setNote(review.id, $event)">
+        <button type="button" class="btn danger" [disabled]="busy() === review.id || !noteFor(review.id).trim()"
+                (click)="reject(review.id)">Reject</button>
+      </div>
+    </div>
+  }
+} @else {
+  <p class="empty">Loading…</p>
+}

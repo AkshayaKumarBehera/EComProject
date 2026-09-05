@@ -1,0 +1,85 @@
+spring:
+  application.name: commerce-platform
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/commerce}
+    username: ${DB_USER:commerce}
+    password: ${DB_PASSWORD:commerce}
+  jpa:
+    hibernate.ddl-auto: validate     # Flyway owns the schema; Hibernate only verifies
+    open-in-view: false              # avoids lazy-loading in the view layer
+    properties.hibernate.jdbc.time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+
+server:
+  port: ${PORT:8080}
+  error.include-message: never       # messages come from ProblemDetail, not the servlet
+
+management:
+  endpoints.web.exposure.include: health,info,metrics
+  endpoint.health.probes.enabled: true
+
+springdoc:
+  api-docs.path: /v3/api-docs
+  swagger-ui.path: /swagger-ui.html
+
+commerce:
+  occ:
+    # The OCC compatibility surface is oauth2-secured, so a client has to exist
+    # before it can be used. Supplied by the environment; remove once real
+    # clients are registered.
+    bootstrap-client-id: ${COMMERCE_OCC_CLIENT_ID:}
+    bootstrap-client-secret: ${COMMERCE_OCC_CLIENT_SECRET:}
+  staff:
+    # The first administrator, created only when no staff account exists at all.
+    # Supplied by the environment because a password in a repository is a
+    # password everyone has. Remove both once the account is in use.
+    bootstrap-email: ${COMMERCE_STAFF_EMAIL:}
+    bootstrap-password: ${COMMERCE_STAFF_PASSWORD:}
+  media:
+    # A CDN origin in production; the default serves the seeded placeholders from
+    # this application's own static resources so a fresh clone renders images
+    # with no setup. Point local-directory at a folder to serve real files
+    # instead — that handler stays off until it is set.
+    base-url: ${COMMERCE_MEDIA_BASE_URL:/media}
+    local-directory: ${COMMERCE_MEDIA_DIR:}
+  payment:
+    # Every gateway below registers as its own bean when enabled; none of them
+    # replace another. Which one a payment actually uses is decided per
+    # merchant account (merchant_account.gateway), resolved at call time by
+    # PaymentGatewayRegistry — so more than one may be enabled at once, e.g.
+    # while migrating a legal entity from one aggregator to another. The stub
+    # gateway is always registered regardless, so a merchant account can point
+    # at it (as local development does) whatever else is configured, and no
+    # deployment is ever left with zero gateways.
+    razorpay:
+      # Disabled by default. When enabled, the app refuses to start unless all
+      # three secrets are present — a half-configured payment path should fail at
+      # boot, not at a customer's checkout. Never commit real values.
+      enabled: ${COMMERCE_RAZORPAY_ENABLED:false}
+      key-id: ${COMMERCE_RAZORPAY_KEY_ID:}
+      key-secret: ${COMMERCE_RAZORPAY_KEY_SECRET:}
+      webhook-secret: ${COMMERCE_RAZORPAY_WEBHOOK_SECRET:}
+      base-url: https://api.razorpay.com/v1
+    stripe:
+      # Same contract as razorpay above: disabled by default, and refuses to
+      # start half-configured. Never commit real values.
+      enabled: ${COMMERCE_STRIPE_ENABLED:false}
+      secret-key: ${COMMERCE_STRIPE_SECRET_KEY:}
+      publishable-key: ${COMMERCE_STRIPE_PUBLISHABLE_KEY:}
+      webhook-secret: ${COMMERCE_STRIPE_WEBHOOK_SECRET:}
+      base-url: https://api.stripe.com/v1
+  user:
+    # Development default only. Production must inject a real secret from the
+    # environment or a secret manager; the app refuses to start without one.
+    jwt-secret: ${COMMERCE_JWT_SECRET:dev-only-secret-do-not-use-in-production-32ch}
+    jwt-issuer: commerce-platform
+    otp-validity: 5m
+    otp-max-attempts: 5
+    otp-cooldown: 15m
+    otp-max-per-cooldown: 3
+    reset-token-validity: 30m
+    access-token-validity: 15m
+    refresh-token-validity: 30d

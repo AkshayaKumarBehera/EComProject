@@ -1,0 +1,1737 @@
+openapi: 3.1.0
+info:
+  title: Commerce Admin API
+  version: 1.0.0
+  description: |
+    Back-office API for the multi-store Indian fashion commerce platform.
+    Consumed by the custom Angular admin app that replaces SAP Backoffice.
+
+    Scope was derived from the capability list extracted from the 38 Backoffice
+    extensions classified REPLACE: catalog/product/variant/media/pricing,
+    CMS authoring, search configuration, promotion rule building, coupon
+    management, order operations, review moderation, translation management,
+    customer support, and store/inventory administration.
+
+    Conventions differ from the storefront API in three ways:
+      * Every mutating call requires a scope; roles are store-scoped
+        (a Mumbai merchandiser cannot publish to the Delhi store).
+      * Writes return the full updated resource, so the admin UI never
+        needs a follow-up GET.
+      * List endpoints use page/size (not cursors) — admin grids need
+        random access and total counts.
+servers:
+  - url: https://api.{host}/admin/v1
+    variables: { host: { default: example.com } }
+
+security:
+  - bearerAuth: []
+
+tags:
+  - { name: catalog,     description: Products, variants, categories, collections, attributes }
+  - { name: media,       description: Asset upload and renditions }
+  - { name: pricing,     description: Price books and tax }
+  - { name: inventory,   description: Stock, warehouses, movements }
+  - { name: promotion,   description: Rule builder, promotions, templates }
+  - { name: coupon,      description: Coupon and code generation }
+  - { name: order,       description: Order operations and returns }
+  - { name: review,      description: Review moderation }
+  - { name: content,     description: CMS authoring }
+  - { name: search,      description: Search configuration and merchandising }
+  - { name: translation, description: Label and content translation }
+  - { name: customer,    description: Customer support and lookup }
+  - { name: store,       description: Store and channel configuration }
+
+paths:
+
+  # ------------------------------------------------------------ catalog
+  /products:
+    get:
+      tags: [catalog]
+      summary: Search products (admin grid)
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [DRAFT, PENDING_APPROVAL, ACTIVE, ARCHIVED] } }
+        - { name: brandCode, in: query, schema: { type: string } }
+        - { name: categoryCode, in: query, schema: { type: string } }
+        - { name: collectionCode, in: query, schema: { type: string } }
+        - { name: storeCode, in: query, schema: { type: string } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - { name: sort, in: query, schema: { type: string, default: 'updatedAt,desc' } }
+      responses:
+        '200':
+          description: Paged products
+          content: { application/json: { schema: { $ref: '#/components/schemas/PagedAdminProducts' } } }
+    post:
+      tags: [catalog]
+      summary: Create a product (style)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AdminProductUpsert' } } }
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { $ref: '#/components/schemas/AdminProduct' } } }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /products/{code}:
+    get:
+      tags: [catalog]
+      summary: Get a product with all locales and variants
+      parameters: [ { name: code, in: path, required: true, schema: { type: string } } ]
+      responses:
+        '200':
+          description: Product
+          content: { application/json: { schema: { $ref: '#/components/schemas/AdminProduct' } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [catalog]
+      summary: Update a product
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AdminProductUpsert' } } }
+      responses:
+        '200':
+          description: Updated
+          content: { application/json: { schema: { $ref: '#/components/schemas/AdminProduct' } } }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /products/{code}/status:
+    put:
+      tags: [catalog]
+      summary: Change lifecycle status
+      description: Replaces SAP's ArticleApprovalStatus. Publishing requires the publish scope.
+      parameters: [ { name: code, in: path, required: true, schema: { type: string } } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [DRAFT, PENDING_APPROVAL, ACTIVE, ARCHIVED] }
+                note: { type: string }
+      responses:
+        '200':
+          description: Updated
+          content: { application/json: { schema: { $ref: '#/components/schemas/AdminProduct' } } }
+
+  /products/{code}/stores:
+    put:
+      tags: [catalog]
+      summary: Set per-store visibility and publish
+      parameters: [ { name: code, in: path, required: true, schema: { type: string } } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                type: object
+                required: [storeCode, visible]
+                properties:
+                  storeCode: { type: string }
+                  visible: { type: boolean }
+                  publishedAt: { type: string, format: date-time }
+      responses:
+        '200': { description: Updated }
+
+  /products/{code}/variants:
+    get:
+      tags: [catalog]
+      summary: List variants (SKUs)
+      parameters: [ { name: code, in: path, required: true, schema: { type: string } } ]
+      responses:
+        '200':
+          description: Variants
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AdminVariant' } }
+    post:
+      tags: [catalog]
+      summary: Create a variant
+      description: Axis values must cover every axis declared for the style; a duplicate combination is rejected.
+      parameters: [ { name: code, in: path, required: true, schema: { type: string } } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AdminVariantUpsert' } } }
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { $ref: '#/components/schemas/AdminVariant' } } }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /products/{code}/variants/generate:
+    post:
+      tags: [catalog]
+      summary: Bulk-generate the variant matrix
+      description: |
+        Given selected values per axis, creates every missing combination.
+        The workhorse of apparel onboarding — a 6-size × 4-colour style is
+        24 SKUs nobody should enter by hand.
+      parameters: [ { name: code, in: path, required: true, schema: { type: string } } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [axes, skuPattern]
+              properties:
+                axes:
+                  type: object
+                  additionalProperties: { type: array, items: { type: string } }
+                  description: 'axisCode -> selected value codes'
+                skuPattern: { type: string, description: 'e.g. {style}-{color}-{size}' }
+      responses:
+        '201':
+          description: Generated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  created: { type: integer }
+                  skipped: { type: integer }
+                  variants: { type: array, items: { $ref: '#/components/schemas/AdminVariant' } }
+
+  /products/{code}/attributes:
+    put:
+      tags: [catalog]
+      summary: Set descriptive attribute values (fabric, fit, occasion …)
+      parameters: [ { name: code, in: path, required: true, schema: { type: string } } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '#/components/schemas/AttributeValueInput' }
+      responses:
+        '200': { description: Updated }
+        '422':
+          description: Value not permitted by the category's attribute template
+          content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+
+  /categories:
+    get:
+      tags: [catalog]
+      summary: Category tree
+      responses:
+        '200':
+          description: Tree
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AdminCategory' } } } }
+    post:
+      tags: [catalog]
+      summary: Create a category
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AdminCategoryUpsert' } } }
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { $ref: '#/components/schemas/AdminCategory' } } }
+
+  /categories/{code}/attribute-template:
+    put:
+      tags: [catalog]
+      summary: Set which attributes products in this category carry
+      description: The mechanism that makes a Saree expose different fields from a Sneaker.
+      parameters: [ { name: code, in: path, required: true, schema: { type: string } } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                type: object
+                required: [attributeCode]
+                properties:
+                  attributeCode: { type: string }
+                  mandatory: { type: boolean }
+                  position: { type: integer }
+      responses:
+        '200': { description: Updated }
+
+  /collections:
+    get:
+      tags: [catalog]
+      summary: List collections
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [DRAFT, ACTIVE, ARCHIVED] } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Collections
+          content: { application/json: { schema: { $ref: '#/components/schemas/PagedCollections' } } }
+    post:
+      tags: [catalog]
+      summary: Create a collection
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AdminCollectionUpsert' } } }
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { $ref: '#/components/schemas/AdminCollection' } } }
+
+  /collections/{code}/products:
+    put:
+      tags: [catalog]
+      summary: Set collection membership and ordering
+      parameters: [ { name: code, in: path, required: true, schema: { type: string } } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                type: object
+                properties:
+                  productCode: { type: string }
+                  position: { type: integer }
+      responses:
+        '200': { description: Updated }
+
+  /attribute-definitions:
+    get:
+      tags: [catalog]
+      summary: List attribute definitions
+      responses:
+        '200':
+          description: Definitions
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AttributeDefinition' } } } }
+    post:
+      tags: [catalog]
+      summary: Create an attribute definition
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AttributeDefinition' } } }
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { $ref: '#/components/schemas/AttributeDefinition' } } }
+
+  /variant-axes:
+    get:
+      tags: [catalog]
+      summary: List variant axes and their values
+      responses:
+        '200':
+          description: Axes
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/VariantAxisAdmin' } } } }
+    post:
+      tags: [catalog]
+      summary: Create a variant axis
+      description: Adding an axis is a data change — no schema migration, no deploy.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/VariantAxisAdmin' } } }
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { $ref: '#/components/schemas/VariantAxisAdmin' } } }
+
+  # ------------------------------------------------------------ media
+  /media:
+    post:
+      tags: [media]
+      summary: Upload an asset
+      description: Renditions (thumbnail, zoom, hero) are generated asynchronously.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                altText: { type: string }
+      responses:
+        '201':
+          description: Uploaded
+          content: { application/json: { schema: { $ref: '#/components/schemas/AdminMedia' } } }
+
+  # ------------------------------------------------------------ pricing
+  /prices:
+    get:
+      tags: [pricing]
+      summary: Search price rows
+      parameters:
+        - { name: sku, in: query, schema: { type: string } }
+        - { name: productCode, in: query, schema: { type: string } }
+        - { name: storeCode, in: query, schema: { type: string } }
+        - { name: currency, in: query, schema: { type: string } }
+        - { name: activeOn, in: query, schema: { type: string, format: date-time } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Price rows
+          content: { application/json: { schema: { $ref: '#/components/schemas/PagedPriceRows' } } }
+    post:
+      tags: [pricing]
+      summary: Create a price row
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PriceRowUpsert' } } }
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { $ref: '#/components/schemas/PriceRow' } } }
+
+  /prices/bulk:
+    post:
+      tags: [pricing]
+      summary: Bulk price upload
+      description: |
+        Seasonal markdown across a collection is the common case.
+        Returns per-row outcomes; a partial failure does not roll back the batch.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rows]
+              properties:
+                rows: { type: array, items: { $ref: '#/components/schemas/PriceRowUpsert' } }
+      responses:
+        '200':
+          description: Per-row results
+          content: { application/json: { schema: { $ref: '#/components/schemas/BulkResult' } } }
+
+  /tax-classes:
+    get:
+      tags: [pricing]
+      summary: List GST tax classes and rates
+      responses:
+        '200':
+          description: Tax classes
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/TaxClass' } } } }
+
+  # ------------------------------------------------------------ inventory
+  /inventory/stock:
+    get:
+      tags: [inventory]
+      summary: Stock across warehouses
+      parameters:
+        - { name: sku, in: query, schema: { type: string } }
+        - { name: warehouseCode, in: query, schema: { type: string } }
+        - { name: belowSafetyStock, in: query, schema: { type: boolean } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Stock levels
+          content: { application/json: { schema: { $ref: '#/components/schemas/PagedStock' } } }
+
+  /inventory/movements:
+    post:
+      tags: [inventory]
+      summary: Record a stock movement
+      description: |
+        The ONLY sanctioned way to change stock. Absolute overwrites are not
+        permitted — a correction is a RECONCILIATION movement with a reason,
+        which keeps the ledger authoritative.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sku, warehouseCode, movementType, quantityDelta]
+              properties:
+                sku: { type: string }
+                warehouseCode: { type: string }
+                movementType:
+                  type: string
+                  enum: [RECEIPT, ADJUSTMENT, RECONCILIATION, DAMAGE, TRANSFER_IN, TRANSFER_OUT]
+                quantityDelta: { type: integer }
+                note: { type: string }
+      responses:
+        '201': { description: Recorded }
+
+  /warehouses:
+    get:
+      tags: [inventory]
+      summary: List warehouses and retail stores
+      responses:
+        '200':
+          description: Warehouses
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AdminWarehouse' } } } }
+    post:
+      tags: [inventory]
+      summary: Create a warehouse or pickup store
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AdminWarehouse' } } }
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { $ref: '#/components/schemas/AdminWarehouse' } } }
+
+  # ------------------------------------------------------------ promotion
+  /promotion-definitions/conditions:
+    get:
+      tags: [promotion]
+      summary: Condition palette for the rule builder
+      description: |
+        Returns the seeded rule_condition_definition rows with their JSON-Schema
+        parameter specs. The builder renders its palette entirely from this —
+        adding a condition type never requires a frontend release.
+      responses:
+        '200':
+          description: Condition definitions
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/RuleDefinition' } } } }
+
+  /promotion-definitions/actions:
+    get:
+      tags: [promotion]
+      summary: Action palette for the rule builder
+      responses:
+        '200':
+          description: Action definitions
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/RuleDefinition' } } } }
+
+  /promotions:
+    get:
+      tags: [promotion]
+      summary: Search promotions
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [UNPUBLISHED, PUBLISHED, MODIFIED, INACTIVE, ARCHIVED] } }
+        - { name: storeCode, in: query, schema: { type: string } }
+        - { name: activeOn, in: query, schema: { type: string, format: date-time } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Promotions
+          content: { application/json: { schema: { $ref: '#/components/schemas/PagedPromotions' } } }
+    post:
+      tags: [promotion]
+      summary: Create a promotion
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PromotionUpsert' } } }
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { $ref: '#/components/schemas/AdminPromotion' } } }
+
+  /promotions/{code}:
+    get:
+      tags: [promotion]
+      summary: Get a promotion with its condition/action tree
+      parameters: [ { name: code, in: path, required: true, schema: { type: string } } ]
+      responses:
+        '200':
+          description: Promotion
+          content: { application/json: { schema: { $ref: '#/components/schemas/AdminPromotion' } } }
+    put:
+      tags: [promotion]
+      summary: Update a promotion
+      description: A published promotion moves to MODIFIED; the live version keeps serving until republished.
+      parameters: [ { name: code, in: path, required: true, schema: { type: string } } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PromotionUpsert' } } }
+      responses:
+        '200':
+          description: Updated
+          content: { application/json: { schema: { $ref: '#/components/schemas/AdminPromotion' } } }
+
+  /promotions/{code}/validate:
+    post:
+      tags: [promotion]
+      summary: Compile without publishing
+      description: Runs the RuleCompiler and returns diagnostics. Lets the builder show errors before anything goes live.
+      parameters: [ { name: code, in: path, required: true, schema: { type: string } } ]
+      responses:
+        '200':
+          description: Compilation result
+          content: { application/json: { schema: { $ref: '#/components/schemas/CompileResult' } } }
+
+  /promotions/{code}/publish:
+    post:
+      tags: [promotion]
+      summary: Publish a promotion
+      description: Compiles, stores a CompiledRule, increments the version and rebuilds the product/category index.
+      parameters: [ { name: code, in: path, required: true, schema: { type: string } } ]
+      responses:
+        '200':
+          description: Published
+          content: { application/json: { schema: { $ref: '#/components/schemas/AdminPromotion' } } }
+        '422':
+          description: Compilation failed
+          content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+
+  /promotions/{code}/simulate:
+    post:
+      tags: [promotion]
+      summary: Dry-run against a sample cart
+      description: |
+        Evaluates the promotion against a synthetic cart and returns what would
+        fire, with consumed entries. The single most valuable feature for
+        merchandiser confidence — and the cheapest defence against a mispriced
+        campaign reaching production.
+      parameters: [ { name: code, in: path, required: true, schema: { type: string } } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/SimulationRequest' } } }
+      responses:
+        '200':
+          description: Simulation result
+          content: { application/json: { schema: { $ref: '#/components/schemas/SimulationResult' } } }
+
+  /promotions/{code}/versions:
+    get:
+      tags: [promotion]
+      summary: Publish history
+      parameters: [ { name: code, in: path, required: true, schema: { type: string } } ]
+      responses:
+        '200':
+          description: Versions
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PromotionVersion' } } } }
+
+  /promotion-templates:
+    get:
+      tags: [promotion]
+      summary: List rule templates
+      responses:
+        '200':
+          description: Templates
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PromotionTemplate' } } } }
+
+  # ------------------------------------------------------------ coupon
+  /coupons:
+    get:
+      tags: [coupon]
+      summary: Search coupons
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: active, in: query, schema: { type: boolean } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Coupons
+          content: { application/json: { schema: { $ref: '#/components/schemas/PagedCoupons' } } }
+    post:
+      tags: [coupon]
+      summary: Create a coupon
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CouponUpsert' } } }
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { $ref: '#/components/schemas/AdminCoupon' } } }
+
+  /coupons/{code}/generate:
+    post:
+      tags: [coupon]
+      summary: Generate codes for a multi-code coupon
+      description: Codes are signature-derived, so verification needs no database lookup. Returns a download reference.
+      parameters: [ { name: code, in: path, required: true, schema: { type: string } } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quantity]
+              properties: { quantity: { type: integer, minimum: 1, maximum: 1000000 } }
+      responses:
+        '202':
+          description: Generation started
+          content: { application/json: { schema: { $ref: '#/components/schemas/AsyncJob' } } }
+
+  /coupons/{code}/redemptions:
+    get:
+      tags: [coupon]
+      summary: Redemption history
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Redemptions
+          content: { application/json: { schema: { $ref: '#/components/schemas/PagedRedemptions' } } }
+
+  # ------------------------------------------------------------ order
+  /orders:
+    get:
+      tags: [order]
+      summary: Search orders
+      parameters:
+        - { name: q, in: query, description: Order number, email or phone, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: storeCode, in: query, schema: { type: string } }
+        - { name: placedFrom, in: query, schema: { type: string, format: date-time } }
+        - { name: placedTo, in: query, schema: { type: string, format: date-time } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Orders
+          content: { application/json: { schema: { $ref: '#/components/schemas/PagedOrders' } } }
+
+  /orders/{orderNumber}:
+    get:
+      tags: [order]
+      summary: Full order detail incl. saga state and payment ledger
+      parameters: [ { name: orderNumber, in: path, required: true, schema: { type: string } } ]
+      responses:
+        '200':
+          description: Order
+          content: { application/json: { schema: { $ref: '#/components/schemas/AdminOrder' } } }
+
+  /orders/{orderNumber}/cancel:
+    post:
+      tags: [order]
+      summary: Cancel an order
+      description: Releases stock reservations and reverses coupon redemptions.
+      parameters: [ { name: orderNumber, in: path, required: true, schema: { type: string } } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties: { reason: { type: string }, note: { type: string } }
+      responses:
+        '200': { description: Cancelled }
+
+  /returns:
+    get:
+      tags: [order]
+      summary: Return queue
+      parameters:
+        - { name: status, in: query, schema: { type: string } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Returns
+          content: { application/json: { schema: { $ref: '#/components/schemas/PagedReturns' } } }
+
+  /returns/{code}/qc:
+    post:
+      tags: [order]
+      summary: Record the QC outcome
+      description: |
+        The gate before any refund. QC_PASSED triggers refund and restock;
+        QC_FAILED does neither. Refund amount is recomputed by re-evaluating
+        promotions over the retained lines, never taken as a client input.
+      parameters: [ { name: code, in: path, required: true, schema: { type: string } } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [outcome]
+              properties:
+                outcome: { type: string, enum: [QC_PASSED, QC_FAILED] }
+                note: { type: string }
+                restockTo: { type: string, description: Warehouse code; quarantine if omitted on failure }
+      responses:
+        '200':
+          description: Recorded
+          content: { application/json: { schema: { $ref: '#/components/schemas/AdminReturn' } } }
+
+  # ------------------------------------------------------------ review
+  /reviews/moderation-queue:
+    get:
+      tags: [review]
+      summary: Reviews awaiting moderation
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [PENDING, FLAGGED], default: PENDING } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Queue
+          content: { application/json: { schema: { $ref: '#/components/schemas/PagedReviews' } } }
+
+  /reviews/{id}/moderate:
+    post:
+      tags: [review]
+      summary: Approve or reject a review
+      description: Approval recomputes the product's average rating and review count.
+      parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [APPROVED, REJECTED] }
+                note: { type: string }
+      responses:
+        '200': { description: Moderated }
+
+  # ------------------------------------------------------------ content
+  /cms/pages:
+    get:
+      tags: [content]
+      summary: List CMS pages
+      parameters:
+        - { name: storeCode, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Pages
+          content: { application/json: { schema: { $ref: '#/components/schemas/PagedCmsPages' } } }
+    post:
+      tags: [content]
+      summary: Create a page
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CmsPageUpsert' } } }
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { $ref: '#/components/schemas/AdminCmsPage' } } }
+
+  /cms/pages/{id}/slots/{slotCode}:
+    put:
+      tags: [content]
+      summary: Set the components in a slot
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: slotCode, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                type: object
+                properties:
+                  componentId: { type: string, format: uuid }
+                  position: { type: integer }
+      responses:
+        '200': { description: Updated }
+
+  /cms/pages/{id}/publish:
+    post:
+      tags: [content]
+      summary: Publish a page
+      parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '200': { description: Published }
+
+  /cms/components:
+    post:
+      tags: [content]
+      summary: Create a CMS component
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CmsComponentUpsert' } } }
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { $ref: '#/components/schemas/AdminCmsComponent' } } }
+
+  # ------------------------------------------------------------ search
+  /search/synonyms:
+    get:
+      tags: [search]
+      summary: List synonym groups
+      responses:
+        '200':
+          description: Synonyms
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Synonym' } } } }
+    post:
+      tags: [search]
+      summary: Create a synonym group
+      description: 'Critical for the Indian market: kurta/kurti, dupatta/stole, chappal/sandal.'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/Synonym' } } }
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { $ref: '#/components/schemas/Synonym' } } }
+
+  /search/boost-rules:
+    get:
+      tags: [search]
+      summary: List merchandising rules
+      responses:
+        '200':
+          description: Boost rules
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/BoostRule' } } } }
+    post:
+      tags: [search]
+      summary: Create a boost/bury/pin rule
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/BoostRule' } } }
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { $ref: '#/components/schemas/BoostRule' } } }
+
+  /search/reindex:
+    post:
+      tags: [search]
+      summary: Trigger a reindex
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mode: { type: string, enum: [FULL, INCREMENTAL], default: INCREMENTAL }
+                storeCode: { type: string }
+      responses:
+        '202':
+          description: Started
+          content: { application/json: { schema: { $ref: '#/components/schemas/AsyncJob' } } }
+
+  # ------------------------------------------------------------ translation
+  /translations/labels:
+    get:
+      tags: [translation]
+      summary: Search UI labels
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: locale, in: query, schema: { type: string } }
+        - { name: storeCode, in: query, schema: { type: string } }
+        - { name: missingOnly, in: query, schema: { type: boolean }, description: Untranslated keys for this locale }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Labels
+          content: { application/json: { schema: { $ref: '#/components/schemas/PagedLabels' } } }
+    put:
+      tags: [translation]
+      summary: Upsert labels
+      description: Editable without a deploy; invalidates the label cache on write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: array, items: { $ref: '#/components/schemas/LocalizedLabel' } }
+      responses:
+        '200': { description: Updated }
+
+  # ------------------------------------------------------------ customer
+  /customers:
+    get:
+      tags: [customer]
+      summary: Customer lookup for support
+      parameters:
+        - { name: q, in: query, description: Email, phone or order number, schema: { type: string } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Customers
+          content: { application/json: { schema: { $ref: '#/components/schemas/PagedCustomers' } } }
+
+  /customers/{id}/overview:
+    get:
+      tags: [customer]
+      summary: Customer 360
+      description: |
+        Assembled from pluggable section providers, so new sections can be added
+        without changing this endpoint's contract.
+      parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '200':
+          description: Overview
+          content: { application/json: { schema: { $ref: '#/components/schemas/Customer360' } } }
+
+  # ------------------------------------------------------------ store
+  /stores:
+    get:
+      tags: [store]
+      summary: List stores (sales channels)
+      responses:
+        '200':
+          description: Stores
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AdminStore' } } } }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+
+  parameters:
+    Page: { name: page, in: query, schema: { type: integer, default: 0, minimum: 0 } }
+    Size: { name: size, in: query, schema: { type: integer, default: 50, minimum: 1, maximum: 500 } }
+    IfMatch:
+      name: If-Match
+      in: header
+      description: Row version for optimistic locking; rejects a stale overwrite.
+      schema: { type: string }
+
+  responses:
+    NotFound:
+      description: Not found
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    Conflict:
+      description: Conflict (stale version or duplicate)
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    UnprocessableEntity:
+      description: Validation failed
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+
+  schemas:
+    Problem:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        errors:
+          type: array
+          items:
+            type: object
+            properties: { field: { type: string }, code: { type: string }, message: { type: string } }
+
+    PageMeta:
+      type: object
+      properties:
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer }
+        totalPages: { type: integer }
+
+    Money:
+      type: object
+      properties: { amount: { type: number }, currency: { type: string } }
+
+    LocalizedText:
+      type: object
+      additionalProperties: { type: string }
+      description: 'locale -> value'
+
+    BulkResult:
+      type: object
+      properties:
+        succeeded: { type: integer }
+        failed: { type: integer }
+        results:
+          type: array
+          items:
+            type: object
+            properties:
+              index: { type: integer }
+              ok: { type: boolean }
+              error: { type: string }
+
+    AsyncJob:
+      type: object
+      properties:
+        jobId: { type: string, format: uuid }
+        status: { type: string, enum: [QUEUED, RUNNING, COMPLETED, FAILED] }
+        resultUrl: { type: string }
+
+    AdminProduct:
+      type: object
+      properties:
+        code: { type: string }
+        status: { type: string }
+        brandCode: { type: string }
+        gender: { type: string, enum: [WOMEN, MEN, UNISEX, GIRLS, BOYS, BABY] }
+        ageGroup: { type: string, enum: [ADULT, TEEN, KIDS, INFANT] }
+        seasonCode: { type: string }
+        name: { $ref: '#/components/schemas/LocalizedText' }
+        summary: { $ref: '#/components/schemas/LocalizedText' }
+        description: { $ref: '#/components/schemas/LocalizedText' }
+        categoryCodes: { type: array, items: { type: string } }
+        collectionCodes: { type: array, items: { type: string } }
+        taxClassCode: { type: string }
+        attributes: { type: array, items: { $ref: '#/components/schemas/AttributeValueInput' } }
+        variantCount: { type: integer }
+        averageRating: { type: number }
+        reviewCount: { type: integer }
+        stores:
+          type: array
+          items:
+            type: object
+            properties: { storeCode: { type: string }, visible: { type: boolean }, publishedAt: { type: string, format: date-time } }
+        rowVersion: { type: integer }
+        updatedAt: { type: string, format: date-time }
+
+    AdminProductUpsert:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string }
+        brandCode: { type: string }
+        gender: { type: string }
+        ageGroup: { type: string }
+        seasonCode: { type: string }
+        name: { $ref: '#/components/schemas/LocalizedText' }
+        summary: { $ref: '#/components/schemas/LocalizedText' }
+        description: { $ref: '#/components/schemas/LocalizedText' }
+        categoryCodes: { type: array, items: { type: string } }
+        collectionCodes: { type: array, items: { type: string } }
+        taxClassCode: { type: string }
+
+    PagedAdminProducts:
+      type: object
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/AdminProduct' } }
+        page: { $ref: '#/components/schemas/PageMeta' }
+
+    AdminVariant:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        sku: { type: string }
+        ean: { type: string }
+        status: { type: string, enum: [ACTIVE, DISCONTINUED] }
+        axisValues:
+          type: object
+          additionalProperties: { type: string }
+        position: { type: integer }
+
+    AdminVariantUpsert:
+      type: object
+      required: [sku, axisValues]
+      properties:
+        sku: { type: string }
+        ean: { type: string }
+        axisValues:
+          type: object
+          additionalProperties: { type: string }
+
+    VariantAxisAdmin:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string }
+        name: { $ref: '#/components/schemas/LocalizedText' }
+        position: { type: integer }
+        values:
+          type: array
+          items:
+            type: object
+            properties:
+              code: { type: string }
+              name: { $ref: '#/components/schemas/LocalizedText' }
+              position: { type: integer }
+              swatchMediaId: { type: string, format: uuid }
+
+    AttributeDefinition:
+      type: object
+      required: [code, dataType]
+      properties:
+        code: { type: string }
+        name: { $ref: '#/components/schemas/LocalizedText' }
+        dataType: { type: string, enum: [STRING, NUMBER, BOOLEAN, ENUM, DATE] }
+        multiValued: { type: boolean }
+        localized: { type: boolean }
+        facetable: { type: boolean }
+        searchable: { type: boolean }
+        unit: { type: string }
+        position: { type: integer }
+        options:
+          type: array
+          items:
+            type: object
+            properties:
+              code: { type: string }
+              label: { $ref: '#/components/schemas/LocalizedText' }
+              position: { type: integer }
+
+    AttributeValueInput:
+      type: object
+      required: [attributeCode]
+      properties:
+        attributeCode: { type: string }
+        optionCodes: { type: array, items: { type: string } }
+        stringValue: { type: string }
+        numberValue: { type: number }
+        booleanValue: { type: boolean }
+        dateValue: { type: string, format: date }
+        locale: { type: string }
+
+    AdminCategory:
+      type: object
+      properties:
+        code: { type: string }
+        status: { type: string }
+        name: { $ref: '#/components/schemas/LocalizedText' }
+        parentCodes: { type: array, items: { type: string } }
+        productCount: { type: integer }
+        children: { type: array, items: { $ref: '#/components/schemas/AdminCategory' } }
+
+    AdminCategoryUpsert:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string }
+        name: { $ref: '#/components/schemas/LocalizedText' }
+        description: { $ref: '#/components/schemas/LocalizedText' }
+        parentCodes: { type: array, items: { type: string } }
+
+    AdminCollection:
+      type: object
+      properties:
+        code: { type: string }
+        collectionType: { type: string, enum: [SEASONAL, CAMPAIGN, CAPSULE, COLLAB, EVERGREEN] }
+        status: { type: string }
+        seasonCode: { type: string }
+        name: { $ref: '#/components/schemas/LocalizedText' }
+        launchAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        productCount: { type: integer }
+
+    AdminCollectionUpsert:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string }
+        collectionType: { type: string }
+        seasonCode: { type: string }
+        name: { $ref: '#/components/schemas/LocalizedText' }
+        description: { $ref: '#/components/schemas/LocalizedText' }
+        launchAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        heroMediaId: { type: string, format: uuid }
+        storeCodes: { type: array, items: { type: string } }
+
+    PagedCollections:
+      type: object
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/AdminCollection' } }
+        page: { $ref: '#/components/schemas/PageMeta' }
+
+    AdminMedia:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        url: { type: string }
+        mimeType: { type: string }
+        width: { type: integer }
+        height: { type: integer }
+        renditions:
+          type: object
+          additionalProperties: { type: string }
+
+    PriceRow:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        sku: { type: string }
+        productCode: { type: string }
+        priceGroupCode: { type: string }
+        segmentCode: { type: string }
+        storeCode: { type: string }
+        currency: { type: string }
+        minQty: { type: integer }
+        amount: { type: number }
+        mrp: { type: number }
+        validFrom: { type: string, format: date-time }
+        validTo: { type: string, format: date-time }
+
+    PriceRowUpsert:
+      type: object
+      required: [currency, amount]
+      properties:
+        sku: { type: string }
+        productCode: { type: string }
+        priceGroupCode: { type: string }
+        segmentCode: { type: string }
+        storeCode: { type: string }
+        currency: { type: string }
+        minQty: { type: integer, default: 1 }
+        amount: { type: number }
+        mrp: { type: number }
+        validFrom: { type: string, format: date-time }
+        validTo: { type: string, format: date-time }
+
+    PagedPriceRows:
+      type: object
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/PriceRow' } }
+        page: { $ref: '#/components/schemas/PageMeta' }
+
+    TaxClass:
+      type: object
+      properties:
+        code: { type: string }
+        name: { type: string }
+        hsnCode: { type: string }
+        rates:
+          type: array
+          items:
+            type: object
+            properties:
+              rate: { type: number }
+              minItemValue: { type: number }
+              region: { type: string }
+              validFrom: { type: string, format: date-time }
+
+    AdminWarehouse:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: string }
+        name: { type: string }
+        warehouseType: { type: string, enum: [DISTRIBUTION_CENTER, RETAIL_STORE, DARK_STORE, PARTNER_3PL] }
+        pickupEnabled: { type: boolean }
+        shipsOrders: { type: boolean }
+        line1: { type: string }
+        city: { type: string }
+        state: { type: string }
+        postalCode: { type: string }
+        latitude: { type: number }
+        longitude: { type: number }
+        phone: { type: string }
+        active: { type: boolean }
+
+    PagedStock:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            type: object
+            properties:
+              sku: { type: string }
+              warehouseCode: { type: string }
+              quantityOnHand: { type: integer }
+              quantityReserved: { type: integer }
+              safetyStock: { type: integer }
+              available: { type: integer }
+        page: { $ref: '#/components/schemas/PageMeta' }
+
+    RuleDefinition:
+      type: object
+      description: A condition or action building block; parameterSchema is JSON Schema.
+      properties:
+        code: { type: string }
+        category: { type: string }
+        position: { type: integer }
+        allowsChildren: { type: boolean }
+        parameterSchema: { type: object, additionalProperties: true }
+        label: { $ref: '#/components/schemas/LocalizedText' }
+
+    AdminPromotion:
+      type: object
+      properties:
+        code: { type: string }
+        status: { type: string, enum: [UNPUBLISHED, PUBLISHED, MODIFIED, INACTIVE, ARCHIVED] }
+        priority: { type: integer }
+        ruleGroupCode: { type: string }
+        maxRunsPerOrder: { type: integer }
+        startAt: { type: string, format: date-time }
+        endAt: { type: string, format: date-time }
+        storeCodes: { type: array, items: { type: string } }
+        conditions: { type: array, items: { type: object, additionalProperties: true } }
+        actions: { type: array, items: { type: object, additionalProperties: true } }
+        name: { $ref: '#/components/schemas/LocalizedText' }
+        firedMessage: { $ref: '#/components/schemas/LocalizedText' }
+        publishedVersion: { type: integer }
+        rowVersion: { type: integer }
+
+    PromotionUpsert:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string }
+        priority: { type: integer, default: 500 }
+        ruleGroupCode: { type: string }
+        maxRunsPerOrder: { type: integer }
+        startAt: { type: string, format: date-time }
+        endAt: { type: string, format: date-time }
+        storeCodes: { type: array, items: { type: string } }
+        conditions: { type: array, items: { type: object, additionalProperties: true } }
+        actions: { type: array, items: { type: object, additionalProperties: true } }
+        name: { $ref: '#/components/schemas/LocalizedText' }
+        firedMessage: { $ref: '#/components/schemas/LocalizedText' }
+
+    PagedPromotions:
+      type: object
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/AdminPromotion' } }
+        page: { $ref: '#/components/schemas/PageMeta' }
+
+    CompileResult:
+      type: object
+      properties:
+        valid: { type: boolean }
+        compilerVersion: { type: string }
+        diagnostics:
+          type: array
+          items:
+            type: object
+            properties:
+              severity: { type: string, enum: [ERROR, WARNING] }
+              path: { type: string, description: JSON pointer into the condition/action tree }
+              message: { type: string }
+
+    PromotionVersion:
+      type: object
+      properties:
+        version: { type: integer }
+        publishedAt: { type: string, format: date-time }
+        publishedBy: { type: string }
+
+    PromotionTemplate:
+      type: object
+      properties:
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        category: { type: string }
+        conditions: { type: array, items: { type: object, additionalProperties: true } }
+        actions: { type: array, items: { type: object, additionalProperties: true } }
+
+    SimulationRequest:
+      type: object
+      required: [entries]
+      properties:
+        storeCode: { type: string }
+        currency: { type: string }
+        customerSegmentCodes: { type: array, items: { type: string } }
+        couponCodes: { type: array, items: { type: string } }
+        entries:
+          type: array
+          items:
+            type: object
+            required: [sku, quantity]
+            properties:
+              sku: { type: string }
+              quantity: { type: integer }
+
+    SimulationResult:
+      type: object
+      properties:
+        fired: { type: boolean }
+        totalDiscount: { $ref: '#/components/schemas/Money' }
+        grandTotal: { $ref: '#/components/schemas/Money' }
+        appliedActions:
+          type: array
+          items:
+            type: object
+            properties:
+              actionCode: { type: string }
+              amount: { $ref: '#/components/schemas/Money' }
+        consumedEntries:
+          type: array
+          items:
+            type: object
+            properties:
+              sku: { type: string }
+              quantity: { type: integer }
+              adjustedUnitPrice: { type: number }
+        trace:
+          type: array
+          description: Per-condition evaluation outcome — why it did or did not fire.
+          items:
+            type: object
+            properties:
+              conditionCode: { type: string }
+              matched: { type: boolean }
+              detail: { type: string }
+
+    AdminCoupon:
+      type: object
+      properties:
+        code: { type: string }
+        name: { type: string }
+        couponType: { type: string, enum: [SINGLE_CODE, MULTI_CODE] }
+        active: { type: boolean }
+        startAt: { type: string, format: date-time }
+        endAt: { type: string, format: date-time }
+        maxTotalRedemptions: { type: integer }
+        maxRedemptionsPerCustomer: { type: integer }
+        redemptionCount: { type: integer }
+        promotionCodes: { type: array, items: { type: string } }
+
+    CouponUpsert:
+      type: object
+      required: [code, name, couponType]
+      properties:
+        code: { type: string }
+        name: { type: string }
+        couponType: { type: string, enum: [SINGLE_CODE, MULTI_CODE] }
+        startAt: { type: string, format: date-time }
+        endAt: { type: string, format: date-time }
+        maxTotalRedemptions: { type: integer }
+        maxRedemptionsPerCustomer: { type: integer }
+        promotionCodes: { type: array, items: { type: string } }
+        generationConfigCode: { type: string }
+
+    PagedCoupons:
+      type: object
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/AdminCoupon' } }
+        page: { $ref: '#/components/schemas/PageMeta' }
+
+    PagedRedemptions:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            type: object
+            properties:
+              couponCode: { type: string }
+              orderNumber: { type: string }
+              customerId: { type: string, format: uuid }
+              redeemedAt: { type: string, format: date-time }
+        page: { $ref: '#/components/schemas/PageMeta' }
+
+    AdminOrder:
+      type: object
+      properties:
+        orderNumber: { type: string }
+        status: { type: string }
+        paymentStatus: { type: string }
+        fulfilmentType: { type: string }
+        storeCode: { type: string }
+        customerEmail: { type: string }
+        placedAt: { type: string, format: date-time }
+        totals: { type: object, additionalProperties: true }
+        entries: { type: array, items: { type: object, additionalProperties: true } }
+        consignments: { type: array, items: { type: object, additionalProperties: true } }
+        statusHistory:
+          type: array
+          items:
+            type: object
+            properties:
+              fromStatus: { type: string }
+              toStatus: { type: string }
+              changedBy: { type: string }
+              changedAt: { type: string, format: date-time }
+        sagaState:
+          type: object
+          properties:
+            currentState: { type: string }
+            status: { type: string }
+            waitingFor: { type: string }
+        paymentLedger:
+          type: array
+          items:
+            type: object
+            properties:
+              entryType: { type: string }
+              amount: { type: number }
+              outcome: { type: string }
+              gatewayReference: { type: string }
+              createdAt: { type: string, format: date-time }
+        appliedPromotions: { type: array, items: { type: object, additionalProperties: true } }
+
+    PagedOrders:
+      type: object
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/AdminOrder' } }
+        page: { $ref: '#/components/schemas/PageMeta' }
+
+    AdminReturn:
+      type: object
+      properties:
+        code: { type: string }
+        orderNumber: { type: string }
+        status: { type: string }
+        reason: { type: string }
+        refundTotal: { $ref: '#/components/schemas/Money' }
+        entries:
+          type: array
+          items:
+            type: object
+            properties:
+              sku: { type: string }
+              quantity: { type: integer }
+              refundAmount: { type: number }
+        createdAt: { type: string, format: date-time }
+
+    PagedReturns:
+      type: object
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/AdminReturn' } }
+        page: { $ref: '#/components/schemas/PageMeta' }
+
+    PagedReviews:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              productCode: { type: string }
+              rating: { type: integer }
+              title: { type: string }
+              body: { type: string }
+              authorName: { type: string }
+              verifiedPurchase: { type: boolean }
+              status: { type: string }
+              mediaUrls: { type: array, items: { type: string } }
+              createdAt: { type: string, format: date-time }
+        page: { $ref: '#/components/schemas/PageMeta' }
+
+    AdminCmsPage:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        storeCode: { type: string }
+        pageType: { type: string }
+        templateCode: { type: string }
+        status: { type: string }
+        title: { $ref: '#/components/schemas/LocalizedText' }
+        slots:
+          type: array
+          items:
+            type: object
+            properties:
+              slotCode: { type: string }
+              components: { type: array, items: { $ref: '#/components/schemas/AdminCmsComponent' } }
+
+    CmsPageUpsert:
+      type: object
+      required: [code, storeCode, templateCode]
+      properties:
+        code: { type: string }
+        storeCode: { type: string }
+        templateCode: { type: string }
+        pageType: { type: string }
+        boundCategoryCode: { type: string }
+        title: { $ref: '#/components/schemas/LocalizedText' }
+        validFrom: { type: string, format: date-time }
+        validTo: { type: string, format: date-time }
+
+    PagedCmsPages:
+      type: object
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/AdminCmsPage' } }
+        page: { $ref: '#/components/schemas/PageMeta' }
+
+    AdminCmsComponent:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        componentType: { type: string }
+        name: { type: string }
+        status: { type: string }
+        config: { type: object, additionalProperties: true }
+        content:
+          type: object
+          additionalProperties: { type: object, additionalProperties: true }
+          description: 'locale -> localized content'
+
+    CmsComponentUpsert:
+      type: object
+      required: [componentType, name, storeCode]
+      properties:
+        storeCode: { type: string }
+        componentType: { type: string }
+        name: { type: string }
+        config: { type: object, additionalProperties: true }
+        content: { type: object, additionalProperties: true }
+
+    Synonym:
+      type: object
+      required: [locale, terms]
+      properties:
+        id: { type: string, format: uuid }
+        storeCode: { type: string }
+        locale: { type: string }
+        terms: { type: array, items: { type: string } }
+        active: { type: boolean }
+
+    BoostRule:
+      type: object
+      required: [storeCode, ruleType, productCode]
+      properties:
+        id: { type: string, format: uuid }
+        storeCode: { type: string }
+        categoryCode: { type: string }
+        queryText: { type: string }
+        ruleType: { type: string, enum: [BOOST, BURY, PIN] }
+        productCode: { type: string }
+        weight: { type: number }
+        pinPosition: { type: integer }
+        validFrom: { type: string, format: date-time }
+        validTo: { type: string, format: date-time }
+        active: { type: boolean }
+
+    LocalizedLabel:
+      type: object
+      required: [labelKey, locale, value]
+      properties:
+        labelKey: { type: string }
+        locale: { type: string }
+        storeCode: { type: string }
+        scope: { type: string, enum: [STOREFRONT, ADMIN] }
+        value: { type: string }
+
+    PagedLabels:
+      type: object
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/LocalizedLabel' } }
+        page: { $ref: '#/components/schemas/PageMeta' }
+
+    PagedCustomers:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              email: { type: string }
+              phone: { type: string }
+              firstName: { type: string }
+              lastName: { type: string }
+              orderCount: { type: integer }
+              createdAt: { type: string, format: date-time }
+        page: { $ref: '#/components/schemas/PageMeta' }
+
+    Customer360:
+      type: object
+      properties:
+        customer: { type: object, additionalProperties: true }
+        sections:
+          type: array
+          description: Pluggable — orders, carts, wishlist, reviews, returns, tickets.
+          items:
+            type: object
+            properties:
+              sectionId: { type: string }
+              title: { type: string }
+              data: { type: object, additionalProperties: true }
+
+    AdminStore:
+      type: object
+      properties:
+        code: { type: string }
+        name: { type: string }
+        defaultLocale: { type: string }
+        defaultCurrency: { type: string }
+        country: { type: string }
+        returnWindowDays: { type: integer }
+        orderProcessCode: { type: string }
+        active: { type: boolean }

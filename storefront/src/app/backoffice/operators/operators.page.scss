@@ -1,0 +1,22 @@
+@use '../backoffice-ui' as ui;
+
+.head { @include ui.page-head; }
+.card { @include ui.card; margin-bottom: var(--s-4); }
+table { @include ui.table; }
+.pill { @include ui.pill(success); }
+.pill.danger { @include ui.pill(danger); }
+.error { color: var(--c-danger); font-size: var(--t-sm); }
+.empty { color: var(--c-ink-muted); font-size: var(--t-sm); }
+
+.roles { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); }
+.roles label { display: flex; align-items: center; gap: 4px; font-size: var(--t-xs);
+               white-space: nowrap; }
+
+.row-actions { display: flex; gap: var(--s-2); white-space: nowrap; }
+.btn { @include ui.btn; }
+.btn.ghost { @include ui.btn(ghost); }
+.btn.danger { @include ui.btn(danger); }
+
+h2 { font-size: var(--t-base); margin: 0 0 var(--s-4); }
+.new-form { display: grid; gap: var(--s-3); max-width: 420px; }
+.new-form label:not(.roles label) { @include ui.field; }

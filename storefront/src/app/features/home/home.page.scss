@@ -1,0 +1,102 @@
+// Tokens are custom properties on :root, so they resolve at runtime
+// without importing anything here.
+
+.hero { position: relative; background: var(--c-ink); }
+.slide { position: relative; }
+.slide[hidden] { display: none; }
+.hero-img { width: 100%; height: clamp(340px, 44vw, 560px); object-fit: cover; opacity: 0.82; }
+.hero-inner { position: absolute; inset: 0; display: flex; align-items: center;
+              justify-content: flex-end; }
+.slide:not(.right) .hero-inner { justify-content: flex-start; }
+.hero-copy { max-width: 26rem; color: #fff; text-align: center; }
+
+/* Serif display, generous leading, no tightening: the heritage voice reads
+   as unhurried, and negative tracking undoes that immediately. */
+.hero-copy h1 { font-family: var(--f-display); font-size: var(--t-4xl);
+                font-weight: var(--w-regular); line-height: 1.1; text-wrap: balance;
+                text-shadow: 0 1px 24px rgb(42 31 28 / 0.4); }
+.hero-copy p { margin-block: var(--s-4) var(--s-6); font-size: var(--t-base);
+               opacity: 0.92; text-wrap: balance; }
+
+.btn { display: inline-block; background: var(--c-surface-deep); color: var(--c-ink);
+       padding: var(--s-4) var(--s-8); border: 0; cursor: pointer;
+       font-size: var(--t-xs); font-weight: var(--w-medium);
+       text-transform: uppercase; letter-spacing: var(--track-wide); }
+.btn:hover { background: var(--c-surface); }
+.btn-sm { padding: var(--s-3) var(--s-5); background: var(--c-accent); color: #fff; }
+.btn-sm:hover { background: var(--c-accent-hover); }
+
+.arrow { position: absolute; inset-block-start: 50%; transform: translateY(-50%);
+         width: 38px; height: 38px; border-radius: 50%; border: 0; cursor: pointer;
+         background: rgb(255 255 255 / 0.75); color: var(--c-ink); font-size: 22px;
+         line-height: 1; display: grid; place-items: center; }
+.arrow:hover { background: #fff; }
+.prev { inset-inline-start: var(--s-4); }
+.next { inset-inline-end: var(--s-4); }
+
+.dots { position: absolute; inset-block-end: var(--s-4); inset-inline: 0;
+        display: flex; justify-content: center; gap: var(--s-2); }
+.dots button { width: 7px; height: 7px; border-radius: 50%; border: 0; padding: 0;
+               background: rgb(255 255 255 / 0.5); cursor: pointer; }
+.dots .on { background: var(--c-accent); }
+
+.check { margin-top: var(--s-6); }
+.check-form { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap;
+              background: var(--c-surface); border: 1px solid var(--c-border);
+              border-radius: var(--radius); padding: var(--s-4); }
+.check-form label { font-size: var(--t-sm); font-weight: var(--w-medium); }
+.check-form input { width: 8rem; padding: var(--s-2) var(--s-3); font-size: var(--t-base);
+                    border: 1px solid var(--c-border-strong); border-radius: var(--radius); }
+.check-note { font-size: var(--t-xs); color: var(--c-ink-muted); }
+
+.section { margin-top: var(--s-12); }
+.section-head { display: flex; align-items: flex-end; justify-content: space-between;
+                gap: var(--s-4); margin-bottom: var(--s-5); }
+.section-head h2 { font-family: var(--f-display); font-size: var(--t-2xl);
+                   font-weight: var(--w-regular); }
+.sub { font-size: var(--t-sm); color: var(--c-ink-soft); margin-top: var(--s-1); }
+.view-all { font-size: var(--t-sm); font-weight: var(--w-medium);
+            border-bottom: 1px solid currentColor; padding-bottom: 1px; white-space: nowrap; }
+
+/* Title beside the rail, not above it. On a wide screen the heading becomes
+   a fixed anchor while the merchandise scrolls past it, which is what gives
+   this pattern its editorial feel; below 900px it stacks. */
+.finds { margin-top: var(--s-12); background: var(--c-surface-warm);
+         padding: var(--s-10) var(--s-6); display: grid; gap: var(--s-8); }
+@media (min-width: 900px) {
+  .finds { grid-template-columns: 220px 1fr; align-items: center;
+           padding-inline: var(--s-10); }
+}
+.finds-title h2 { font-family: var(--f-display); font-size: var(--t-3xl);
+                  font-weight: var(--w-regular); line-height: 1.05; color: var(--c-ink); }
+.finds-title p { margin-top: var(--s-3); font-size: var(--t-sm); color: var(--c-ink-soft); }
+
+.cats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(190px, 1fr);
+        gap: var(--s-4); overflow-x: auto; scroll-snap-type: x mandatory;
+        padding-bottom: var(--s-2); }
+.cats > li { scroll-snap-align: start; }
+.cats a { position: relative; display: block; }
+.cats img { aspect-ratio: 3 / 4; object-fit: cover; width: 100%; height: auto; }
+/* Caption sits on the image with a scrim: a label below the tile competes
+   with the product cards further down and flattens the page hierarchy. */
+.cats span { position: absolute; inset-inline-start: var(--s-4);
+             inset-block-end: var(--s-4); color: #fff; font-family: var(--f-display);
+             font-size: var(--t-lg); text-shadow: 0 1px 12px rgb(42 31 28 / 0.6); }
+.cats a::after { content: ""; position: absolute; inset: 0;
+                 background: linear-gradient(to top, rgb(42 31 28 / 0.55), transparent 45%); }
+
+.rail { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(180px, 1fr);
+        gap: var(--s-4); overflow-x: auto; scroll-snap-type: x mandatory;
+        padding-bottom: var(--s-2); scrollbar-width: thin; }
+.rail > li { scroll-snap-align: start; }
+@media (min-width: 900px) {
+  .rail { grid-auto-columns: minmax(220px, 1fr); }
+}
+
+.trust { margin-top: var(--s-12); }
+.trust ul { display: grid; gap: var(--s-4);
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.trust li { display: grid; gap: 2px; padding: var(--s-4); background: var(--c-surface);
+            border: 1px solid var(--c-border); border-radius: var(--radius); }
+.trust strong { font-size: var(--t-sm); font-weight: var(--w-semibold); }
+.trust span { font-size: var(--t-xs); color: var(--c-ink-soft); }

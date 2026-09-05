@@ -1,0 +1,100 @@
+// Tokens are custom properties on :root, so they resolve at runtime
+// without importing anything here.
+
+.crumbs { padding-block: var(--s-5) var(--s-4); font-size: var(--t-xs);
+          color: var(--c-ink-muted); }
+.crumbs a { color: var(--c-ink-muted); }
+.crumbs a:hover { color: var(--c-accent); }
+.crumbs [aria-current] { color: var(--c-ink); }
+
+.account-layout { display: grid; gap: var(--s-6); grid-template-columns: 1fr; }
+@media (min-width: 860px) {
+  .account-layout { grid-template-columns: 220px 1fr; align-items: start; }
+}
+
+// ------------------------------------------------------------------ sidebar
+.side-nav { display: grid; border: 1px solid var(--c-border); }
+.side-nav button, .side-nav .soon {
+  display: block; width: 100%; text-align: start; padding: var(--s-4);
+  font: var(--t-sm) var(--f-sans); color: var(--c-ink); background: none; border: 0;
+  border-bottom: 1px solid var(--c-border); cursor: pointer;
+}
+.side-nav button:last-child, .side-nav .soon:last-child { border-bottom: 0; }
+.side-nav button:hover { color: var(--c-accent); background: var(--c-surface-warm); }
+.side-nav button.on { color: var(--c-accent); font-weight: var(--w-semibold);
+                       background: var(--c-surface-warm); }
+.side-nav .soon { color: var(--c-ink-muted); cursor: default; }
+.side-nav .soon em { display: block; font-style: normal; font-size: 10px;
+                      text-transform: uppercase; letter-spacing: var(--track-wide);
+                      color: var(--c-ink-muted); margin-top: 2px; }
+
+// --------------------------------------------------------------- main panel
+.main-panel { display: grid; gap: var(--s-6); }
+
+.profile-card { background: var(--c-surface-sunk); border: 1px solid var(--c-border);
+                 padding: var(--s-8); }
+.identity { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-4); }
+.fields { display: grid; gap: var(--s-2); font-size: var(--t-sm); }
+.name { font-size: var(--t-lg); font-weight: var(--w-semibold); }
+.fields p { margin: 0; display: flex; align-items: center; gap: var(--s-2); }
+
+.ok   { font-size: 10px; text-transform: uppercase; letter-spacing: var(--track-wide);
+        color: var(--c-success); border: 1px solid var(--c-success); padding: 0 var(--s-2); }
+.warn { font-size: 10px; text-transform: uppercase; letter-spacing: var(--track-wide);
+        color: var(--c-urgent); border: 1px solid var(--c-urgent); padding: 0 var(--s-2); }
+.muted { color: var(--c-ink-muted); }
+
+.link { background: none; border: 0; padding: 0; cursor: pointer; font-size: var(--t-sm);
+        color: var(--c-accent); text-decoration: underline; text-underline-offset: 3px;
+        justify-self: start; margin-top: var(--s-1); }
+.link:hover { color: var(--c-accent-hover); }
+.link:disabled { opacity: 0.6; cursor: default; }
+.reset-sent { color: var(--c-success); font-size: var(--t-xs); margin-top: var(--s-1); }
+
+.edit { background: var(--c-surface); border: 1px solid var(--c-border-strong);
+        width: 32px; height: 32px; border-radius: var(--radius-pill); cursor: pointer;
+        display: grid; place-items: center; flex: none; }
+.edit:hover { border-color: var(--c-accent); color: var(--c-accent); }
+
+.edit-form { display: grid; gap: var(--s-3); max-width: 360px; }
+.edit-form label { display: grid; gap: var(--s-1); font-size: var(--t-xs);
+                    color: var(--c-ink-muted); text-transform: uppercase;
+                    letter-spacing: var(--track-wide); }
+.edit-form input { font: var(--t-sm) var(--f-sans); padding: var(--s-2) var(--s-3);
+                    border: 1px solid var(--c-border-strong); background: var(--c-surface);
+                    color: var(--c-ink); text-transform: none; letter-spacing: normal; }
+.edit-actions { display: flex; gap: var(--s-3); margin-top: var(--s-1); }
+.btn { font: inherit; font-size: var(--t-sm); font-weight: var(--w-semibold);
+       padding: var(--s-2) var(--s-5); background: var(--c-accent); color: #fff;
+       border: 1px solid transparent; cursor: pointer; }
+.btn:hover { background: var(--c-accent-hover); }
+.btn:disabled { opacity: 0.6; cursor: default; }
+.btn.ghost { background: transparent; border-color: var(--c-border-strong); color: var(--c-ink); }
+
+// ----------------------------------------------------------------- cards
+.cards-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-5); }
+@media (max-width: 700px) { .cards-grid { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 460px) { .cards-grid { grid-template-columns: 1fr; } }
+
+.feature-card { position: relative; display: grid; justify-items: center; text-align: center;
+                gap: var(--s-2); padding: var(--s-6) var(--s-4); border: 1px solid var(--c-border);
+                background: var(--c-surface); color: var(--c-ink); font-family: inherit; }
+button.feature-card { cursor: pointer; width: 100%; }
+button.feature-card:hover { border-color: var(--c-accent); box-shadow: var(--shadow-sm); }
+.feature-card.disabled { color: var(--c-ink-muted); }
+
+.card-label { font-size: var(--t-sm); font-weight: var(--w-semibold); }
+.card-hint { font-size: var(--t-xs); color: var(--c-ink-muted); }
+.feature-card.disabled .card-hint { color: var(--c-ink-muted); }
+
+.soon-badge { position: absolute; top: var(--s-3); inset-inline-end: var(--s-3);
+              font-size: 9px; text-transform: uppercase; letter-spacing: var(--track-wide);
+              color: var(--c-ink-muted); background: var(--c-surface-deep);
+              padding: 2px var(--s-2); border-radius: var(--radius-pill); }
+
+// ------------------------------------------------------------------ sign out
+.signout-row { display: flex; justify-content: center; padding-block: var(--s-10); }
+.btn-signout { font: inherit; font-size: var(--t-sm); font-weight: var(--w-semibold);
+               padding: var(--s-3) var(--s-10); background: var(--c-accent); color: #fff;
+               border: none; border-radius: var(--radius-pill); cursor: pointer; }
+.btn-signout:hover { background: var(--c-accent-hover); }

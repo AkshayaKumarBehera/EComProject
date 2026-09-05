@@ -1,0 +1,54 @@
+// Tokens are custom properties on :root, so they resolve at runtime
+// without importing anything here.
+
+.wrap { display: grid; place-items: start center; padding-block: var(--s-12) var(--s-16);
+        padding-inline: var(--s-4); }
+.panel { width: 100%; max-width: 26rem; background: var(--c-surface);
+         border: 1px solid var(--c-border); padding: var(--s-8); }
+h1 { font-family: var(--f-display); font-size: var(--t-2xl); font-weight: var(--w-regular); }
+
+/* Numbered because the flow genuinely is a sequence — the customer cannot
+   reach step three without finishing step two. */
+.steps { display: flex; gap: var(--s-2); margin-block: var(--s-5); counter-reset: step; }
+.steps li { flex: 1; font-size: 10px; text-transform: uppercase;
+            letter-spacing: var(--track-wide); color: var(--c-ink-muted);
+            padding-top: var(--s-2); border-top: 2px solid var(--c-border); }
+.steps li::before { counter-increment: step; content: counter(step) ". "; }
+.steps .on   { color: var(--c-accent); border-top-color: var(--c-accent); }
+.steps .done { color: var(--c-ink-soft); border-top-color: var(--c-ink-soft); }
+
+.lede { font-size: var(--t-sm); color: var(--c-ink-soft); margin-bottom: var(--s-5); }
+form { display: grid; gap: var(--s-2); }
+.row { display: grid; gap: var(--s-3); grid-template-columns: 1fr 1fr; }
+label { font-size: var(--t-xs); text-transform: uppercase;
+        letter-spacing: var(--track-wide); color: var(--c-ink-soft); margin-top: var(--s-3); }
+input { width: 100%; padding: var(--s-3) var(--s-4); font-size: var(--t-base);
+        border: 1px solid var(--c-border-strong); border-radius: var(--radius);
+        background: var(--c-surface-sunk); }
+input:focus { background: var(--c-surface); border-color: var(--c-accent); }
+.hint { font-size: var(--t-xs); color: var(--c-ink-muted); margin-top: var(--s-1); }
+
+.phone-field { display: flex; }
+.cc { display: grid; place-items: center; padding-inline: var(--s-3);
+      border: 1px solid var(--c-border-strong); border-inline-end: 0;
+      background: var(--c-surface-deep); font-size: var(--t-sm); color: var(--c-ink-soft);
+      border-radius: var(--radius) 0 0 var(--radius); }
+.phone-field input { border-radius: 0 var(--radius) var(--radius) 0; }
+.otp { letter-spacing: 0.5em; font-size: var(--t-xl); text-align: center;
+       font-variant-numeric: tabular-nums; }
+
+.btn { margin-top: var(--s-5); background: var(--c-accent); color: #fff; border: 0;
+       cursor: pointer; padding: var(--s-4); font-size: var(--t-xs);
+       text-transform: uppercase; letter-spacing: var(--track-wide); }
+.btn:hover:not(:disabled) { background: var(--c-accent-hover); }
+.btn:disabled { opacity: 0.6; cursor: default; }
+
+.error { background: var(--c-accent-soft); border-inline-start: 3px solid var(--c-accent);
+         font-size: var(--t-sm); padding: var(--s-3) var(--s-4); margin-bottom: var(--s-4); }
+.alt { margin-top: var(--s-4); font-size: var(--t-sm); }
+.link { background: none; border: 0; cursor: pointer; color: var(--c-accent);
+        font-size: inherit; text-decoration: underline; text-underline-offset: 2px; padding: 0; }
+.fine { margin-top: var(--s-8); padding-top: var(--s-5);
+        border-top: 1px solid var(--c-border); font-size: var(--t-sm);
+        color: var(--c-ink-soft); }
+.fine a { color: var(--c-accent); text-decoration: underline; text-underline-offset: 2px; }

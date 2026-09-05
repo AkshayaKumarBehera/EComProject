@@ -1,0 +1,100 @@
+<app-checkout-header [stage]="stage()" />
+
+<main id="main" class="wrap">
+
+  @if (store.step() === 'placed') {
+    <section class="confirm">
+      <p class="tick" aria-hidden="true">✓</p>
+      <h1>Order placed</h1>
+
+      @if (store.order(); as order) {
+        <p class="number">{{ order.orderNumber }} · {{ money(order.grandTotal) }}</p>
+
+        @if (store.payment(); as payment) {
+          @if (paidFor(payment.status)) {
+            <p class="lede">Payment confirmed. Your GST invoice is on its way by email.</p>
+          } @else if (payment.methodType === 'COD') {
+            <p class="lede">Please keep {{ money(order.grandTotal) }} ready for the courier.</p>
+          } @else {
+            <!-- Pending is the truth here, not a delay to paper over: the
+                 provider authorises in the browser and confirms by webhook. -->
+            <p class="lede">
+              We are waiting for your bank to confirm the payment. This usually
+              takes a few seconds, and we will email you either way.
+            </p>
+          }
+        }
+
+        @for (consignment of order.consignments; track consignment.id) {
+          @if (consignment.invoiceNumber) {
+            <p class="invoice">Invoice {{ consignment.invoiceNumber }}</p>
+          }
+        }
+
+        @if (order.guestLookupToken) {
+          <div class="token">
+            <p><strong>Save this link.</strong> It is the only way to track this
+               order without an account.</p>
+            <code>{{ trackingLink(order) }}</code>
+          </div>
+        }
+
+        <div class="actions">
+          <a class="btn" [href]="path('c/women')">Continue shopping</a>
+          @if (auth.isSignedIn()) {
+            <a class="btn ghost" [href]="path('account')">View my orders</a>
+          }
+        </div>
+      }
+    </section>
+
+  } @else if (cart.isEmpty()) {
+    <section class="confirm">
+      <h1>Your bag is empty</h1>
+      <p class="lede">There is nothing here to check out.</p>
+      <div class="actions">
+        <a class="btn" [href]="path('c/women')">Start shopping</a>
+      </div>
+    </section>
+
+  } @else {
+    <div class="layout">
+      <div class="steps">
+        @if (store.error(); as message) {
+          @if (store.step() === 'address') {
+            <p class="error" role="alert">{{ message }}</p>
+          }
+        }
+
+        @if (store.step() === 'address') {
+          <app-address-step (confirmed)="onAddress($event)" />
+        } @else {
+          <p class="back">
+            Delivering to
+            @if (store.address(); as address) {
+              <strong>{{ address.line1 }}, {{ address.city }} {{ address.postalCode }}</strong>
+            }
+            <button type="button" (click)="store.backToAddress()">Change</button>
+          </p>
+          <app-payment-step />
+        }
+      </div>
+
+      <app-order-summary />
+    </div>
+  }
+</main>
+
+<!-- Raised rather than applied quietly: a total that moves between screens is
+     the moment a customer stops trusting the number. -->
+@if (store.notice(); as message) {
+  <div class="scrim" role="presentation">
+    <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="notice-h">
+      <h2 id="notice-h">Your total has changed</h2>
+      <p>{{ message }}</p>
+      <button type="button" class="btn" (click)="store.dismissNotice()">Got it</button>
+    </div>
+  </div>
+}
+
+<app-trust-footer />

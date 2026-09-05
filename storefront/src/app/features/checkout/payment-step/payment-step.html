@@ -1,0 +1,124 @@
+<section class="step">
+  <h2 class="head">Modes of payment</h2>
+
+  <div class="split">
+    <nav class="rail" aria-label="Payment methods">
+      <ul>
+        @for (method of methods; track method.id) {
+          <li>
+            <button type="button"
+                    [class.on]="active() === method.id"
+                    [disabled]="!available(method.id)"
+                    [attr.aria-current]="active() === method.id ? 'true' : null"
+                    (click)="choose(method.id)">
+              <span class="icon" aria-hidden="true">{{ method.icon }}</span>
+              <span>{{ method.label }}</span>
+            </button>
+          </li>
+        }
+      </ul>
+
+      @if (cod(); as option) {
+        @if (!option.available && option.unavailableReason) {
+          <!-- Shown rather than hidden: a silently missing COD option is the
+               single most common support question in Indian checkout. -->
+          <p class="unavailable">{{ option.unavailableReason }}</p>
+        }
+      }
+    </nav>
+
+    <div class="panel">
+      @switch (active()) {
+
+        @case ('UPI') {
+          <h3>Pay by UPI</h3>
+          <p class="lede">
+            Approve {{ money(payable) }} in your UPI app. Works with GPay,
+            PhonePe, Paytm, BHIM and any other UPI app.
+          </p>
+          <p class="field">
+            <label for="upiId">UPI ID <span class="opt">(optional)</span></label>
+            <input id="upiId" name="upiId" placeholder="yourname&#64;bank"
+                   autocomplete="off" spellcheck="false">
+            <small>Leave this blank to scan a QR code or choose your app on the
+                   next screen.</small>
+          </p>
+        }
+
+        @case ('CARD') {
+          <h3>Credit or debit card</h3>
+          <p class="lede">
+            Visa, Mastercard, RuPay, American Express and Diners Club.
+          </p>
+          <!-- Stated plainly rather than implied by a missing form: a customer
+               who expects card fields here should know why there aren't any. -->
+          <p class="secured">
+            Your card details are entered on our payment provider's secure page,
+            never on ours. We only ever see whether the payment succeeded.
+          </p>
+        }
+
+        @case ('NETBANKING') {
+          <h3>Net banking</h3>
+          <p class="lede">Choose your bank and approve {{ money(payable) }}.</p>
+          <fieldset class="banks">
+            <legend class="sr">Bank</legend>
+            @for (bank of banks; track bank) {
+              <label class="chip">
+                <input type="radio" name="bank" [value]="bank">
+                <span>{{ bank }}</span>
+              </label>
+            }
+          </fieldset>
+          <p class="small">Every other major bank is available on the next screen.</p>
+        }
+
+        @case ('WALLET') {
+          <h3>Wallets</h3>
+          <p class="lede">Pay {{ money(payable) }} from a wallet balance.</p>
+          <fieldset class="banks">
+            <legend class="sr">Wallet</legend>
+            @for (wallet of wallets; track wallet) {
+              <label class="chip">
+                <input type="radio" name="wallet" [value]="wallet">
+                <span>{{ wallet }}</span>
+              </label>
+            }
+          </fieldset>
+        }
+
+        @case ('COD') {
+          <h3>Cash on delivery</h3>
+          @if (cod(); as option) {
+            <p class="lede">
+              Pay {{ money(payable) }} to the courier when your order arrives.
+              @if (option.surcharge > 0) {
+                A handling fee of {{ money(option.surcharge) }} applies and is
+                already included in the amount above.
+              }
+            </p>
+          }
+          <p class="small">
+            Please keep the exact amount ready. Cards are not accepted at the door.
+          </p>
+        }
+      }
+
+      @if (checkout.error(); as message) {
+        <p class="error" role="alert">{{ message }}</p>
+      }
+
+      <button type="button" class="btn primary" (click)="pay()"
+              [disabled]="checkout.busy() || !cart.cart()?.calculated">
+        {{ checkout.busy()
+           ? 'Placing your order…'
+           : (active() === 'COD' ? 'Place order' : 'Pay ' + money(payable)) }}
+      </button>
+
+      <p class="fine">
+        Your order is placed when you {{ active() === 'COD' ? 'confirm' : 'pay' }}.
+        Nothing is charged before that.
+      </p>
+    </div>
+  </div>
+</section>

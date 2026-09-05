@@ -1,0 +1,98 @@
+package com.fashion.commerce.sales.domain;
+
+import com.fashion.commerce.catalog.api.ProductQueryService;
+import com.fashion.commerce.inventory.api.WarehouseDirectory;
+import com.fashion.commerce.sales.api.OrderQueryService;
+import com.fashion.commerce.sales.api.OrderView;
+import com.fashion.commerce.sales.persistence.CustomerOrderQueryRepository;
+import com.fashion.commerce.shared.error.BusinessException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.UUID;
+
+@Service
+class DefaultOrderQueryService implements OrderQueryService {
+
+    private final CustomerOrderQueryRepository orders;
+    private final WarehouseDirectory warehouses;
+    private final ProductQueryService products;
+
+    DefaultOrderQueryService(CustomerOrderQueryRepository orders, WarehouseDirectory warehouses,
+                             ProductQueryService products) {
+        this.orders = orders;
+        this.warehouses = warehouses;
+        this.products = products;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public OrderView byNumberForCustomer(String orderNumber, UUID customerId) {
+        return view(orders.findByOrderNumberAndCustomerId(orderNumber, customerId)
+            .orElseThrow(() -> BusinessException.notFound("Order", orderNumber)));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public OrderView byNumberForGuest(String orderNumber, String lookupToken) {
+        return view(orders.findByOrderNumberAndGuestLookupToken(orderNumber, lookupToken)
+            .orElseThrow(() -> BusinessException.notFound("Order", orderNumber)));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<OrderSummary> historyFor(UUID customerId) {
+        return orders.findByCustomerIdOrderByPlacedAtDesc(customerId).stream()
+            .map(o -> new OrderSummary(o.getId(), o.getOrderNumber(), o.getStatus(),
+                o.getGrandTotal(), o.getPlacedAt()))
+            .toList();
+    }
+
+    private OrderView view(CustomerOrder order) {
+        List<OrderView.ConsignmentView> consignments = order.getConsignments().stream()
+            .map(c -> new OrderView.ConsignmentView(c.getId(), c.getCode(), c.getWarehouseId(),
+                warehouses.byId(c.getWarehouseId())
+                    .map(w -> w.stateCode()).orElse(null),
+                c.getPlaceOfSupplyState(), c.getTaxTreatment(),
+                c.getInvoiceNumber(), c.getStatus()))
+            .toList();
+
+        List<OrderView.OrderLineView> lines = order.getEntries().stream()
+            .map(e -> new OrderView.OrderLineView(e.getSku(), e.getProductName(),
+                e.getVariantId() == null ? null : products.primaryImageUrl(e.getVariantId()).orElse(null),
+                e.getQuantity(), e.getBaseUnitPrice(), e.getDiscountAmount(),
+                e.getTaxAmount(), e.getLineTotal()))
+            .toList();
+
+        OrderView.ShippingAddress shipping = new OrderView.ShippingAddress(
+            order.getShipRecipientName(), order.getShipPhone(), order.getShipLine1(),
+            order.getShipLine2(), order.getShipCity(), order.getShipState(), order.getShipPostalCode());
+
+        // Deliberately null on read: the token was handed over once at placement.
+        return new OrderView(order.getId(), order.getOrderNumber(), order.getStatus(),
+            order.getSubtotal(), order.getDiscountTotal(), order.getTaxTotal(),
+            order.getDeliveryCost(), order.getCodSurcharge(), order.getGrandTotal(),
+            order.getPaymentMethod(), order.getPlacedAt(), shipping, null, lines, consignments);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Optional<UUID> deliveredPurchaseOf(UUID customerId, UUID productId) {
+        return orders.deliveredPurchaseOf(customerId, productId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AdminOrderPage findAll(int page, int size) {
+        var pageable = PageRequest.of(page, Math.min(size, 100), Sort.by(Sort.Direction.DESC, "placedAt"));
+        var result = orders.findAll(pageable);
+        List<AdminOrderSummary> items = result.getContent().stream()
+            .map(o -> new AdminOrderSummary(o.getId(), o.getOrderNumber(), o.getStatus(),
+                o.getCustomerId(), o.getGuestEmail(), o.getGrandTotal(), o.getPlacedAt()))
+            .toList();
+        return new AdminOrderPage(items, result.getTotalElements(), page, size);
+    }
+}

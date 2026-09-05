@@ -1,0 +1,106 @@
+<footer class="footer">
+  <!-- The signup band leads the footer rather than hiding under it: this is the
+       one thing the footer is genuinely trying to win, and a field buried below
+       four link columns never gets filled in. -->
+  <div class="signup">
+    <div class="container signup-inner">
+      <div class="signup-copy">
+        <h2>Join the Kalā family</h2>
+        <p>New arrivals, the stories behind the craft, and early access to every sale.</p>
+      </div>
+      <form class="signup-form" (submit)="subscribe($event)">
+        <label class="visually-hidden" for="news-email">Email address</label>
+        <input id="news-email" name="email" type="email" required
+               placeholder="Your email address" autocomplete="email">
+        <button type="submit">Subscribe</button>
+      </form>
+      @if (subscribed()) {
+        <p class="signed-up" role="status">Thank you — please check your inbox.</p>
+      }
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="columns">
+      <section>
+        <h2>Let us help you</h2>
+        <ul>
+          <li><a [href]="marketPath('account')">Order tracking</a></li>
+          <li><a href="/stores">Store locator</a></li>
+          <li><a href="#">Gift cards</a></li>
+          <li><a href="#">Bulk &amp; corporate orders</a></li>
+          <li><a href="#">Franchise enquiry</a></li>
+          <li><a href="#">Size guide</a></li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>Support</h2>
+        <ul>
+          <li><a href="#">Customer service</a></li>
+          <li><a href="#">How to order</a></li>
+          <li><a href="#">Billing &amp; payments</a></li>
+          <li><a href="#">Shipping &amp; delivery</a></li>
+          <li><a href="#">Returns &amp; exchanges</a></li>
+          <li><a href="#">FAQs</a></li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>Company</h2>
+        <ul>
+          <li><a href="#">About us</a></li>
+          <li><a href="#">Contact us</a></li>
+          <li><a href="#">In the news</a></li>
+          <li><a href="#">Careers</a></li>
+          <li><a href="#">Terms of use</a></li>
+          <li><a href="#">Privacy policy</a></li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>About Kalā</h2>
+        <ul>
+          <li><a href="#">Our philosophy</a></li>
+          <li><a href="#">The artisans</a></li>
+          <li><a href="#">Craft clusters</a></li>
+          <li><a href="#">Sustainability</a></li>
+          <li><a href="#">Kalā family</a></li>
+          <li><a href="#">Journal</a></li>
+        </ul>
+      </section>
+    </div>
+
+    <div class="connect">
+      <div class="social">
+        <h2>Follow us</h2>
+        <ul>
+          @for (channel of social; track channel.name) {
+            <li>
+              <a [href]="channel.href" [attr.aria-label]="channel.name" rel="noopener">
+                <span aria-hidden="true">{{ channel.glyph }}</span>
+              </a>
+            </li>
+          }
+        </ul>
+      </div>
+
+      <div class="pay">
+        <h2>We accept</h2>
+        <ul class="methods">
+          @for (method of payments; track method) {
+            <li>{{ method }}</li>
+          }
+        </ul>
+        <p class="note">All prices include GST.</p>
+      </div>
+    </div>
+
+    <div class="legal">
+      <p><strong>Kalā Retail Private Limited</strong> · Registered office: Kolkata,
+         West Bengal · CIN: —</p>
+      <p>Grievance Officer: — · grievance&#64;example.com · Response within 48 hours</p>
+      <p class="copy">© {{ year }} Kalā. All rights reserved.</p>
+    </div>
+  </div>
+</footer>

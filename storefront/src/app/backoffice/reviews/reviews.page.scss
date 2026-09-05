@@ -1,0 +1,21 @@
+@use '../backoffice-ui' as ui;
+
+.head { @include ui.page-head; }
+.card { @include ui.card; margin-bottom: var(--s-4); }
+.pill { @include ui.pill(warn); }
+.empty { color: var(--c-ink-muted); font-size: var(--t-sm); }
+
+.review .meta { display: flex; align-items: center; gap: var(--s-3); font-size: var(--t-xs);
+                color: var(--c-ink-muted); margin-bottom: var(--s-2); }
+.stars { color: var(--c-gold); font-weight: var(--w-semibold); }
+.product { font-weight: var(--w-semibold); color: var(--c-ink); }
+
+h3 { margin: 0 0 var(--s-1); font-size: var(--t-base); }
+.body { margin: 0 0 var(--s-2); font-size: var(--t-sm); color: var(--c-ink-soft); }
+.fit { margin: 0 0 var(--s-3); font-size: var(--t-xs); color: var(--c-ink-muted); }
+
+.actions { display: flex; gap: var(--s-3); align-items: center; }
+.actions input { flex: 1; max-width: 320px; font: inherit; padding: var(--s-2) var(--s-3);
+                  border: 1px solid var(--c-border-strong); border-radius: var(--radius); }
+.btn { @include ui.btn; }
+.btn.danger { @include ui.btn(danger); }

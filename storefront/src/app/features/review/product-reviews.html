@@ -1,0 +1,151 @@
+<section id="reviews" class="reviews" aria-labelledby="reviews-h">
+  <h2 id="reviews-h">Ratings and reviews</h2>
+
+  <div class="layout">
+    <aside class="sidebar" aria-label="Rating summary">
+      <div class="score">
+        @if (summary().average !== null) {
+          <p class="avg">
+            <strong>{{ summary().average }}</strong><span class="of">out of 5</span>
+          </p>
+          <p class="stars" [attr.aria-label]="summary().average + ' out of 5'">
+            @for (position of positions; track position) {
+              <span aria-hidden="true" [class.on]="filled(position, summary().average)">★</span>
+            }
+          </p>
+          <p class="count">
+            {{ summary().reviewCount }}
+            {{ summary().reviewCount === 1 ? 'global rating' : 'global ratings' }}
+          </p>
+          @if (summary().fitResponses > 0) {
+            <p class="fitline">
+              Fit: <strong>{{ fit(summary().fitVerdict) }}</strong>
+              <span class="of">from {{ summary().fitResponses }}</span>
+            </p>
+          }
+        } @else {
+          <p class="none">No ratings yet</p>
+        }
+      </div>
+
+      @if (summary().reviewCount > 0) {
+        <ul class="bars">
+          @for (bar of bars(); track bar.stars) {
+            <li>
+              <span class="label">{{ bar.stars }} star</span>
+              <span class="track">
+                <span class="fill" [style.width.%]="bar.percent"></span>
+              </span>
+              <span class="pct">{{ bar.percent }}%</span>
+            </li>
+          }
+        </ul>
+      }
+
+      <div class="write-cta">
+        <h3>Review this product</h3>
+        <p>Share your thoughts with other customers</p>
+        @if (signedIn()) {
+          <button type="button" class="btn ghost wide" (click)="startWriting()">Write a customer review</button>
+        } @else {
+          <!-- Not hidden from a signed-out customer: knowing reviews come from
+               buyers is the reason to trust the ones on the page. -->
+          <a class="btn ghost wide" [href]="signInHref()">Sign in to write a review</a>
+        }
+      </div>
+    </aside>
+
+    <div class="main">
+      <!-- The refusals are worth reading: "once your order has been delivered"
+           tells a customer when they will be able to write one. -->
+      @if (store.error(); as failure) {
+        <p class="failure" role="alert">{{ failure }}</p>
+      }
+
+      @if (store.submitted()) {
+        <p class="posted" role="status">
+          Thank you — your review is with our team and appears once it has been checked.
+        </p>
+      } @else if (writing()) {
+        <form class="write" (submit)="submit($event)">
+          <fieldset class="rating">
+            <legend>Your rating</legend>
+            <div class="picker">
+              @for (position of positions; track position) {
+                <label>
+                  <input type="radio" name="rating" [value]="position" required>
+                  <span aria-hidden="true">★</span>
+                  <span class="visually-hidden">{{ position }} of 5</span>
+                </label>
+              }
+            </div>
+          </fieldset>
+
+          <label for="review-title">Title</label>
+          <input id="review-title" name="title" type="text" maxlength="200"
+                 placeholder="Sums it up in a few words">
+
+          <label for="review-body">Your review</label>
+          <textarea id="review-body" name="body" rows="4" maxlength="4000"
+                    placeholder="How does it wear? Would you buy it again?"></textarea>
+
+          <label for="review-fit">How does it fit?</label>
+          <select id="review-fit" name="fitFeedback">
+            <option value="">Prefer not to say</option>
+            <option value="RUNS_SMALL">Runs small</option>
+            <option value="TRUE_TO_SIZE">True to size</option>
+            <option value="RUNS_LARGE">Runs large</option>
+          </select>
+
+          <div class="write-actions">
+            <button type="submit" class="btn primary" [disabled]="store.submitting()">
+              {{ store.submitting() ? 'Posting…' : 'Post review' }}
+            </button>
+            <button type="button" class="btn ghost" (click)="writing.set(false)">Cancel</button>
+          </div>
+        </form>
+      }
+
+      @if (store.status() === 'loading') {
+        <p class="loading">Loading reviews…</p>
+      } @else if (store.isEmpty()) {
+        @if (!writing()) {
+          <p class="none">No written reviews yet. Reviews come from customers who bought this.</p>
+        }
+      } @else {
+        <h3 class="list-h">Top reviews</h3>
+        <ol class="list">
+          @for (review of store.reviews(); track review.id) {
+            <li class="review">
+              <p class="stars" [attr.aria-label]="review.rating + ' out of 5'">
+                @for (position of positions; track position) {
+                  <span aria-hidden="true" [class.on]="filled(position, review.rating)">★</span>
+                }
+              </p>
+
+              @if (review.title) { <h4>{{ review.title }}</h4> }
+
+              <p class="by">
+                <span class="who">{{ review.authorName }}</span>
+                @if (review.verifiedPurchase) {
+                  <span class="verified">✓ Verified purchase</span>
+                }
+                <span class="on">{{ when(review.createdAt) }}</span>
+                @if (fit(review.fitFeedback); as verdict) {
+                  <span class="fit">{{ verdict }}</span>
+                }
+              </p>
+
+              @if (review.body) { <p class="body">{{ review.body }}</p> }
+
+              <button type="button" class="helpful" (click)="voteHelpful(review.id)"
+                      [disabled]="store.voted()(review.id)">
+                Helpful@if (review.helpfulCount > 0) { <span> ({{ review.helpfulCount }})</span> }
+              </button>
+            </li>
+          }
+        </ol>
+      }
+    </div>
+  </div>
+</section>

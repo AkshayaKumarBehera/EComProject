@@ -1,0 +1,81 @@
+<div class="head">
+  <h1>Stock</h1>
+  <p>Look up a product and variant to see current levels by warehouse.</p>
+</div>
+
+<div class="card lookup">
+  <label>Product code
+    <input type="text" [(ngModel)]="productCode" placeholder="e.g. SAREE-ZARI-063">
+  </label>
+  <button type="button" class="btn ghost" (click)="lookUp()">Look up</button>
+
+  @if (lookedUp(); as product) {
+    <div class="preview">
+      <strong>{{ product.copy?.name ?? product.product.name }}</strong>
+      @for (variant of product.variants; track variant.id) {
+        <button type="button" class="btn ghost sm" (click)="useVariant(variant.id)">
+          Use {{ variant.sku }} ({{ variant.inStock ? 'in stock' : 'out of stock' }})
+        </button>
+      }
+    </div>
+  }
+</div>
+
+@if (status(); as message) { <p class="ok">{{ message }}</p> }
+@if (error(); as message) { <p class="error" role="alert">{{ message }}</p> }
+
+<div class="card target">
+  <label>Variant id <input type="text" [(ngModel)]="variantId" (change)="loadLevels()"></label>
+  <label>Warehouse id <input type="text" [(ngModel)]="warehouseId"></label>
+</div>
+
+@if (levels(); as list) {
+  <div class="card rows">
+    <h2>Current levels</h2>
+    @if (list.length === 0) {
+      <p class="hint">No stock recorded for this variant in any warehouse yet.</p>
+    } @else {
+      <table>
+        <thead>
+          <tr><th>Warehouse</th><th>On hand</th><th>Reserved</th><th>Safety</th><th>Available</th><th></th></tr>
+        </thead>
+        <tbody>
+          @for (level of list; track level.warehouseId) {
+            <tr>
+              <td>{{ level.warehouseName ?? level.warehouseId }} @if (level.warehouseCode) { ({{ level.warehouseCode }}) }</td>
+              <td>{{ level.quantityOnHand }}</td>
+              <td>{{ level.quantityReserved }}</td>
+              <td>{{ level.safetyStock }}</td>
+              <td>{{ level.quantityAvailable }}</td>
+              <td><button type="button" class="btn ghost sm" (click)="useWarehouse(level)">Use</button></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </div>
+}
+
+<div class="grid">
+  <div class="card">
+    <h2>Receive stock</h2>
+    <p class="hint">A purchase-order receipt — adds to what's on hand.</p>
+    <label>Quantity <input type="number" [(ngModel)]="receiveQuantity"></label>
+    <label>Reference (optional) <input type="text" [(ngModel)]="receiveReference"></label>
+    <button type="button" class="btn" [disabled]="busy()" (click)="receive()">Receive</button>
+  </div>
+
+  <div class="card">
+    <h2>Record a count</h2>
+    <p class="hint">Sets the on-hand quantity to exactly this number.</p>
+    <label>Counted quantity <input type="number" [(ngModel)]="countValue"></label>
+    <label>Reason (optional) <input type="text" [(ngModel)]="countReason"></label>
+    <button type="button" class="btn" [disabled]="busy()" (click)="count()">Save count</button>
+  </div>
+
+  <div class="card">
+    <h2>Safety stock</h2>
+    <label>Threshold <input type="number" [(ngModel)]="safetyStock"></label>
+    <button type="button" class="btn" [disabled]="busy()" (click)="saveSafetyStock()">Save threshold</button>
+  </div>
+</div>

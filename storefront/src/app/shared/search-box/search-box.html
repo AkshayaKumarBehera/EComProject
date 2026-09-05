@@ -1,0 +1,47 @@
+<div class="searchbox" (focusout)="onFocusOut($event)">
+  <form class="search" role="search" (submit)="submit($event)">
+    <label class="visually-hidden" for="q">Search products</label>
+    <input #query id="q" name="q" type="search" autocomplete="off"
+           placeholder="Search for kurtas, sarees, home…"
+           role="combobox" aria-controls="search-suggestions" aria-autocomplete="list"
+           [attr.aria-expanded]="showing()"
+           [attr.aria-activedescendant]="activeId()"
+           (input)="onInput($event)" (keydown)="onKey($event)" (focus)="reopen()">
+    <button type="submit" class="search-go" aria-label="Search">
+      <span aria-hidden="true">⌕</span>
+    </button>
+  </form>
+
+  @if (showing()) {
+    <ul class="suggestions" id="search-suggestions" role="listbox"
+        aria-label="Search suggestions">
+      @for (suggestion of suggestions(); track suggestion.value; let i = $index) {
+        <!-- mousedown is swallowed so the field keeps focus long enough for the
+             click to land; without it focusout closes the list first. -->
+        <li role="option" [id]="'suggestion-' + i"
+            [attr.aria-selected]="i === active()" [class.active]="i === active()"
+            (mousedown)="$event.preventDefault()" (click)="choose(suggestion)">
+          <!-- One representative product's photo, not the phrase's own — a
+               brand or category name has no image of its own to show. -->
+          @if (suggestion.imageUrl) {
+            <img class="thumb" [src]="suggestion.imageUrl" alt="" width="36" height="48"
+                 loading="lazy" decoding="async">
+          } @else {
+            <span class="thumb placeholder" aria-hidden="true"></span>
+          }
+          <span class="phrase">{{ suggestion.value }}</span>
+          <!-- What the phrase would actually find. One result and forty are
+               different offers, and without the number they look the same. -->
+          <span class="hits">{{ suggestion.hits }}</span>
+        </li>
+      }
+
+      <li class="all" role="option" [id]="'suggestion-' + suggestions().length"
+          [attr.aria-selected]="active() === suggestions().length"
+          [class.active]="active() === suggestions().length"
+          (mousedown)="$event.preventDefault()" (click)="seeAll()">
+        Search for &ldquo;{{ term() }}&rdquo;
+      </li>
+    </ul>
+  }
+</div>

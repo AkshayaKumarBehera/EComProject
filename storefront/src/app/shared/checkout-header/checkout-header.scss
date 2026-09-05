@@ -1,0 +1,44 @@
+.bar { position: sticky; top: 0; z-index: 20; background: var(--c-surface);
+       border-bottom: 1px solid var(--c-border); }
+.inner { max-width: var(--container); margin-inline: auto;
+         padding: var(--s-4) var(--s-5);
+         display: grid; grid-template-columns: auto 1fr; align-items: center;
+         gap: var(--s-5); }
+@media (min-width: 900px) { .inner { grid-template-columns: 12rem 1fr 12rem; } }
+
+.wordmark { font-family: var(--f-display); font-size: var(--t-2xl); color: var(--c-accent);
+            text-decoration: none; letter-spacing: 0.02em; line-height: 1; }
+
+.rail ol { display: flex; align-items: center; justify-content: flex-end; list-style: none;
+           margin: 0; padding: 0; }
+@media (min-width: 900px) { .rail ol { justify-content: center; } }
+
+.rail li { display: flex; align-items: center; gap: var(--s-2);
+           font-size: var(--t-xs); text-transform: uppercase;
+           letter-spacing: var(--track-wide); color: var(--c-ink-muted); }
+
+// The connector belongs to the step it leads into, so the line between two
+// steps is filled exactly when the later one has been reached.
+.rail li + li::before { content: ''; width: 2rem; height: 1px;
+                        background: var(--c-border-strong); margin-inline: var(--s-3); }
+@media (min-width: 700px) { .rail li + li::before { width: 5rem; } }
+
+.dot { width: 8px; height: 8px; border-radius: 50%;
+       border: 1px solid var(--c-border-strong); background: var(--c-surface); }
+
+.rail li[data-state='current'] { color: var(--c-accent); font-weight: var(--w-semibold); }
+.rail li[data-state='current'] .dot { background: var(--c-accent); border-color: var(--c-accent); }
+.rail li[data-state='done'] { color: var(--c-ink-soft); }
+.rail li[data-state='done'] .dot { background: var(--c-ink-soft); border-color: var(--c-ink-soft); }
+.rail li[data-state='done'] + li::before,
+.rail li[data-state='current'] + li::before { background: var(--c-border-strong); }
+.rail li[data-state='done'] + li[data-state='done']::before,
+.rail li[data-state='done'] + li[data-state='current']::before { background: var(--c-ink-soft); }
+
+.secure { display: none; font-size: var(--t-xs); color: var(--c-ink-muted);
+          text-align: end; }
+@media (min-width: 900px) { .secure { display: block; } }
+.lock { font-size: 10px; }
+
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
+      clip-path: inset(50%); white-space: nowrap; }

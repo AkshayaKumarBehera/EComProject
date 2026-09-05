@@ -1,0 +1,61 @@
+// Tokens are custom properties on :root, so they resolve at runtime
+// without importing anything here.
+
+.crumbs { padding-block: var(--s-5) var(--s-4); font-size: var(--t-xs);
+          color: var(--c-ink-muted); }
+.crumbs a { color: var(--c-ink-muted); }
+.crumbs a:hover { color: var(--c-accent); }
+.crumbs [aria-current] { color: var(--c-ink); }
+
+.head { padding-block: 0 var(--s-6); }
+.eyebrow { font-size: var(--t-xs); text-transform: uppercase;
+           letter-spacing: var(--track-wide); color: var(--c-ink-muted); margin: 0; }
+.head h1 { font-family: var(--f-display); font-size: var(--t-2xl);
+           font-weight: var(--w-regular); margin: var(--s-1) 0 0; }
+.placed { font-size: var(--t-sm); color: var(--c-ink-soft); margin: var(--s-1) 0 0; }
+
+.layout { display: grid; gap: var(--s-5); grid-template-columns: 1fr; padding-bottom: var(--s-10); }
+@media (min-width: 900px) {
+  .layout { grid-template-columns: 2fr 1fr; }
+  .items { grid-column: 1; grid-row: 1 / 3; }
+}
+
+.block { background: var(--c-surface); border: 1px solid var(--c-border); padding: var(--s-6); }
+.block-head { margin-bottom: var(--s-5); }
+.block-head h2 { font-family: var(--f-display); font-size: var(--t-lg);
+                 font-weight: var(--w-regular); }
+
+// ------------------------------------------------------------------- items
+.lines { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-5); }
+.line { display: grid; grid-template-columns: 72px 1fr auto; gap: var(--s-4); align-items: start; }
+.line img { width: 72px; height: 96px; object-fit: cover; border-radius: var(--radius); }
+.ph { width: 72px; height: 96px; background: var(--c-surface-deep); border-radius: var(--radius); }
+
+.name { font-size: var(--t-sm); font-weight: var(--w-semibold); margin: 0; }
+.sku { font-size: var(--t-xs); color: var(--c-ink-muted); margin: 2px 0 0; }
+.qty { font-size: var(--t-xs); color: var(--c-ink-soft); margin: var(--s-1) 0 0; }
+.discount { font-size: var(--t-xs); color: var(--c-discount); margin: 2px 0 0; }
+.total { font-size: var(--t-sm); font-weight: var(--w-semibold);
+         font-variant-numeric: tabular-nums; margin: 0; }
+
+// ----------------------------------------------------------------- address
+.address .name { margin-bottom: var(--s-1); }
+.address p { font-size: var(--t-sm); color: var(--c-ink-soft); margin: 0 0 var(--s-1); }
+.address .phone { color: var(--c-ink-muted); }
+
+// ----------------------------------------------------------------- summary
+dl { display: grid; grid-template-columns: 1fr auto; gap: var(--s-2) var(--s-4);
+     font-size: var(--t-sm); margin: 0; }
+dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
+.save { color: var(--c-discount); }
+.grand { font-size: var(--t-base); font-weight: var(--w-semibold);
+         padding-top: var(--s-3); border-top: 1px solid var(--c-border); }
+
+.payment { font-size: var(--t-xs); color: var(--c-ink-muted); margin: var(--s-4) 0 0; }
+
+.consignments { margin-top: var(--s-4); padding-top: var(--s-4); border-top: 1px solid var(--c-border);
+                display: grid; gap: var(--s-2); }
+.consignment { font-size: var(--t-xs); color: var(--c-ink-soft); margin: 0; }
+.invoice { color: var(--c-ink-muted); margin-inline-start: var(--s-2); }
+
+.missing, .loading { padding-block: var(--s-16); text-align: center; color: var(--c-ink-muted); }

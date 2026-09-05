@@ -1,0 +1,131 @@
+package com.fashion.commerce.sales.persistence;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import com.fashion.commerce.sales.api.CheckoutOptionsService;
+import org.springframework.stereotype.Repository;
+
+import java.math.BigDecimal;
+import java.util.*;
+
+/**
+ * The delivery threshold ladder.
+ *
+ * <p>A ladder row says "from this order value upward, delivery costs this much".
+ * Free shipping is therefore just a row with cost 0 and a min_order_value — no
+ * separate free-shipping flag, and no special case in the calculation.
+ */
+@Repository
+public class DeliveryCostRepository {
+
+    private final JdbcTemplate jdbc;
+
+    public DeliveryCostRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+
+    public record Rung(String modeCode, BigDecimal minOrderValue, BigDecimal cost) {}
+
+    /**
+     * The applicable rung per mode: the highest {@code min_order_value} the
+     * subtotal reaches. {@code DISTINCT ON} picks it in one pass rather than
+     * fetching the whole ladder and filtering in Java.
+     */
+    public List<Rung> applicableRungs(UUID storeId, String currency, BigDecimal subtotal) {
+        return jdbc.query("""
+            SELECT DISTINCT ON (dm.code)
+                   dm.code AS mode_code, dc.min_order_value, dc.cost
+              FROM delivery_cost dc
+              JOIN delivery_mode dm ON dm.id = dc.delivery_mode_id
+             WHERE dc.store_id = ? AND dc.currency = ? AND dm.active
+               AND dc.min_order_value <= ?
+             ORDER BY dm.code, dc.min_order_value DESC
+            """,
+            (rs, n) -> new Rung(rs.getString("mode_code"),
+                rs.getBigDecimal("min_order_value"), rs.getBigDecimal("cost")),
+            storeId, currency, subtotal);
+    }
+
+    /**
+     * The bottom rung per mode: what this mode charges a cart that reaches no
+     * threshold at all. That is the number a struck-through "was" price refers
+     * to, so it is read from the ladder rather than assumed by the caller.
+     */
+    public Map<String, BigDecimal> baseCosts(UUID storeId, String currency) {
+        Map<String, BigDecimal> costs = new HashMap<>();
+        jdbc.query("""
+            SELECT DISTINCT ON (dm.code) dm.code AS mode_code, dc.cost
+              FROM delivery_cost dc
+              JOIN delivery_mode dm ON dm.id = dc.delivery_mode_id
+             WHERE dc.store_id = ? AND dc.currency = ? AND dm.active
+             ORDER BY dm.code, dc.min_order_value ASC
+            """,
+            rs -> { costs.put(rs.getString("mode_code"), rs.getBigDecimal("cost")); },
+            storeId, currency);
+        return costs;
+    }
+
+    /** Working days from dispatch to delivery, per mode. */
+    public Map<String, Integer> leadTimes() {
+        Map<String, Integer> days = new HashMap<>();
+        jdbc.query("SELECT code, lead_time_days FROM delivery_mode WHERE active",
+            rs -> { days.put(rs.getString("code"), rs.getInt("lead_time_days")); });
+        return days;
+    }
+
+    /** The cheapest rung above the current subtotal — powers "spend ₹X more for free delivery". */
+    public Optional<BigDecimal> nextFreeThreshold(UUID storeId, String currency,
+                                                  String modeCode, BigDecimal subtotal) {
+        return jdbc.queryForList("""
+            SELECT dc.min_order_value
+              FROM delivery_cost dc
+              JOIN delivery_mode dm ON dm.id = dc.delivery_mode_id
+             WHERE dc.store_id = ? AND dc.currency = ? AND dm.code = ?
+               AND dc.cost = 0 AND dc.min_order_value > ?
+             ORDER BY dc.min_order_value ASC LIMIT 1
+            """, BigDecimal.class, storeId, currency, modeCode, subtotal)
+            .stream().findFirst();
+    }
+
+    public boolean storeOffers(UUID storeId, String currency, String modeCode) {
+        Integer n = jdbc.queryForObject("""
+            SELECT count(*) FROM delivery_cost dc
+              JOIN delivery_mode dm ON dm.id = dc.delivery_mode_id
+             WHERE dc.store_id = ? AND dc.currency = ? AND dm.code = ? AND dm.active
+            """, Integer.class, storeId, currency, modeCode);
+        return n != null && n > 0;
+    }
+
+    public record CodPolicy(boolean enabled, BigDecimal surcharge, BigDecimal maxOrderValue) {}
+
+    public CodPolicy codPolicy(UUID storeId) {
+        return jdbc.queryForObject("""
+            SELECT cod_enabled, cod_surcharge, cod_max_order_value FROM store WHERE id = ?
+            """, (rs, n) -> new CodPolicy(rs.getBoolean("cod_enabled"),
+                rs.getBigDecimal("cod_surcharge"), rs.getBigDecimal("cod_max_order_value")),
+            storeId);
+    }
+
+    /**
+     * The modes a store offers, at their entry price.
+     *
+     * <p>{@code DISTINCT ON} takes the bottom rung per mode — the cost with no
+     * threshold met — because that is the number a site-configuration answer
+     * means by "delivery from".
+     */
+    public List<CheckoutOptionsService.StoreDeliveryMode> storeModes(UUID storeId) {
+        return jdbc.query("""
+            SELECT DISTINCT ON (dm.code)
+                   dm.code, dm.lead_time_days, dc.cost, dc.currency,
+                   COALESCE(dmt.name, dm.code) AS name, dmt.description
+              FROM delivery_cost dc
+              JOIN delivery_mode dm ON dm.id = dc.delivery_mode_id
+              LEFT JOIN delivery_mode_translation dmt
+                     ON dmt.delivery_mode_id = dm.id AND dmt.locale = 'en-IN'
+             WHERE dc.store_id = ? AND dm.active
+             ORDER BY dm.code, dc.min_order_value ASC
+            """,
+            (rs, n) -> new CheckoutOptionsService.StoreDeliveryMode(rs.getString("code"),
+                rs.getString("name"), rs.getString("description"),
+                rs.getBigDecimal("cost"), rs.getString("currency"),
+                rs.getInt("lead_time_days")),
+            storeId);
+    }
+}

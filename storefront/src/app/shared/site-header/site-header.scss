@@ -1,0 +1,88 @@
+// Tokens are custom properties on :root, so they resolve at runtime
+// without importing anything here.
+
+// ------------------------------------------------------------- utility band
+/* Quiet by design. It carries errands, not merchandising, so it sits back from
+   the brand row instead of competing with it — a full-width accent strip here
+   is what makes a storefront read as a promotion rather than a shop. */
+.utilitybar { background: var(--c-surface-sunk); border-bottom: 1px solid var(--c-border);
+              font-size: var(--t-xs); }
+.utility-inner { display: flex; align-items: center; justify-content: space-between;
+                 gap: var(--s-6); min-height: 34px; }
+.promo { color: var(--c-ink-soft); }
+.promo strong { font-weight: var(--w-semibold); color: var(--c-ink); }
+.promo a { color: var(--c-accent); text-decoration: underline; text-underline-offset: 2px; }
+
+.utility-links { display: flex; align-items: center; gap: var(--s-5); white-space: nowrap; }
+.utility-links > a { color: var(--c-ink-soft); }
+.utility-links > a:hover { color: var(--c-accent); }
+
+@media (max-width: 900px) {
+  .promo { display: none; }
+  .utility-inner { justify-content: center; }
+  .utility-links { gap: var(--s-4); overflow-x: auto; scrollbar-width: none; }
+}
+
+.market { position: relative; }
+.market-toggle { display: flex; align-items: center; gap: var(--s-2); background: none;
+                 border: 0; cursor: pointer; font-size: var(--t-xs); color: var(--c-ink-soft);
+                 font-family: inherit; }
+.market-toggle:hover { color: var(--c-accent); }
+.globe { color: var(--c-accent); font-size: var(--t-sm); }
+.caret { font-size: 9px; }
+.market-menu { position: absolute; inset-inline-end: 0; margin-top: var(--s-2); z-index: 30;
+               background: var(--c-surface); border: 1px solid var(--c-border);
+               box-shadow: var(--shadow); min-width: 190px; }
+.market-menu a { display: flex; justify-content: space-between; gap: var(--s-4);
+                 padding: var(--s-3) var(--s-4); font-size: var(--t-sm); }
+.market-menu a:hover { background: var(--c-surface-warm); }
+.market-menu [aria-current] { font-weight: var(--w-semibold); color: var(--c-accent); }
+.ccy { color: var(--c-ink-muted); }
+
+// --------------------------------------------------------------- brand band
+.brandbar { background: var(--c-surface); }
+.brandbar-inner { display: flex; align-items: center; gap: var(--s-8);
+                  min-height: 84px; }
+
+.logo { display: grid; justify-items: center; gap: 1px; flex: none; }
+.wordmark { font-family: var(--f-display); font-size: 2rem; font-weight: var(--w-semibold);
+            color: var(--c-accent); line-height: 1; letter-spacing: -0.01em; }
+.tagline { font-size: 8.5px; text-transform: uppercase; letter-spacing: var(--track-wide);
+           color: var(--c-ink-muted); }
+
+/* The field itself lives in app-search-box, which owns its dropdown too. */
+@media (max-width: 860px) { app-search-box { display: none; } }
+
+.utils { display: flex; align-items: center; gap: var(--s-6); flex: none; }
+.utils a { display: grid; justify-items: center; gap: 2px; color: var(--c-ink); }
+.utils a:hover { color: var(--c-accent); }
+.ico { position: relative; font-size: var(--t-lg); line-height: 1; color: var(--c-accent); }
+.label { font-size: 10px; text-transform: uppercase; letter-spacing: var(--track-wide);
+         color: var(--c-ink-soft); }
+.utils a:hover .label { color: var(--c-accent); }
+.count { position: absolute; top: -6px; right: -10px; background: var(--c-accent); color: #fff;
+         font-size: 10px; min-width: 16px; height: 16px; border-radius: var(--radius-pill);
+         display: grid; place-items: center; padding-inline: 4px;
+         font-family: var(--f-sans); }
+@media (max-width: 520px) { .label { display: none; } .utils { gap: var(--s-5); } }
+
+.account { position: relative; }
+.account-toggle { display: grid; justify-items: center; gap: 2px; background: none; border: 0;
+                   cursor: pointer; font-family: inherit; color: var(--c-ink); }
+.account-toggle:hover { color: var(--c-accent); }
+.account-toggle:hover .label { color: var(--c-accent); }
+.account-menu { position: absolute; inset-inline-end: 0; margin-top: var(--s-3); z-index: 30;
+                background: var(--c-surface); border: 1px solid var(--c-border);
+                box-shadow: var(--shadow); min-width: 160px; list-style: none;
+                padding: var(--s-2) 0; }
+.account-menu::before { content: ''; position: absolute; top: -6px; inset-inline-end: 14px;
+                         width: 10px; height: 10px; background: var(--c-surface);
+                         border-inline-start: 1px solid var(--c-border);
+                         border-block-start: 1px solid var(--c-border); transform: rotate(45deg); }
+.account-menu a, .account-menu button {
+  display: block; width: 100%; text-align: start; padding: var(--s-2) var(--s-4);
+  font-size: var(--t-sm); color: var(--c-ink); background: none; border: 0; cursor: pointer;
+  font-family: inherit;
+}
+.account-menu a:hover, .account-menu button:hover { background: var(--c-surface-warm);
+                                                     color: var(--c-accent); }

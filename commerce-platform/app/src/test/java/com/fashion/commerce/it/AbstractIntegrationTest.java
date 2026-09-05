@@ -1,0 +1,51 @@
+package com.fashion.commerce.it;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+/**
+ * Real PostgreSQL, real Flyway. Testing price resolution or reservation
+ * concurrency against H2 or a mock would prove nothing — both behaviours
+ * depend on the database's actual semantics.
+ */
+@SpringBootTest
+@Testcontainers
+public abstract class AbstractIntegrationTest {
+
+    static final PostgreSQLContainer<?> POSTGRES =
+        new PostgreSQLContainer<>("postgres:16")
+            .withDatabaseName("commerce").withUsername("commerce").withPassword("commerce");
+
+    static { POSTGRES.start(); }   // shared across all ITs; ryuk reaps it
+
+    @DynamicPropertySource
+    static void datasource(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+
+        // Added rather than replacing application.yml: a test resource of the same
+        // name shadows the main one entirely, which silently drops every other
+        // property in it — including the JWT secret the identity module needs.
+        // Effectively disables the scheduled poller; tests call drain() explicitly
+        // so their assertions describe a cycle instead of racing a background thread.
+        registry.add("commerce.outbox.poll-interval", () -> 3_600_000);
+        registry.add("commerce.outbox.initial-delay", () -> 3_600_000);
+    }
+
+    @Autowired private JdbcTemplate jdbc;
+
+    protected TestFixtures fixtures;
+
+    @BeforeEach
+    void resetFixtures() {
+        fixtures = new TestFixtures(jdbc);
+        fixtures.reset();
+    }
+}

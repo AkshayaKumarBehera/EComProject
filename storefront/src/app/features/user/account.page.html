@@ -1,0 +1,107 @@
+<app-site-header />
+
+<main id="main" class="container">
+  <nav class="crumbs" aria-label="Breadcrumb">
+    <a [href]="link('')">Home</a> / <span aria-current="page">{{ sectionTitle() }}</span>
+  </nav>
+
+  <div class="account-layout">
+    <aside class="side-nav" aria-label="Account sections">
+      <button type="button" [class.on]="section() === 'profile'" (click)="select('profile')">
+        My Profile
+      </button>
+      <button type="button" [class.on]="section() === 'addresses'" (click)="select('addresses')">
+        My Addresses
+      </button>
+      <span class="soon">Fabfamily <em>Coming soon</em></span>
+      <button type="button" [class.on]="section() === 'orders'" (click)="select('orders')">
+        My Orders
+      </button>
+      <span class="soon">Saved Cards <em>Coming soon</em></span>
+      <span class="soon">Saved UPI <em>Coming soon</em></span>
+      <span class="soon">Unsubscribe <em>Coming soon</em></span>
+      <span class="soon">Delete my Account <em>Coming soon</em></span>
+    </aside>
+
+    <div class="main-panel">
+      <div [hidden]="section() !== 'profile'">
+        <section class="profile-card" aria-labelledby="profile-h">
+          <h1 id="profile-h" class="visually-hidden">My Profile</h1>
+
+          @if (store.profile(); as profile) {
+            @if (!editing()) {
+              <div class="identity">
+                <div class="fields">
+                  <strong class="name">{{ profile.firstName }} {{ profile.lastName }}</strong>
+                  <p>
+                    {{ profile.phone ?? 'No phone on file' }}
+                    @if (profile.phone && profile.phoneVerified) { <span class="ok">Verified</span> }
+                  </p>
+                  <p>
+                    {{ profile.email }}
+                    @if (!profile.emailVerified) { <span class="warn">Not verified</span> }
+                  </p>
+
+                  @if (resetSent()) {
+                    <p class="reset-sent">Check your email for a reset link.</p>
+                  } @else {
+                    <button type="button" class="link" [disabled]="resettingPassword()"
+                            (click)="changePassword()">
+                      {{ resettingPassword() ? 'Sending…' : 'Change Password' }}
+                    </button>
+                  }
+                </div>
+                <button type="button" class="edit" aria-label="Edit profile" (click)="startEdit()">✎</button>
+              </div>
+            } @else {
+              <form class="edit-form" (ngSubmit)="saveProfile()">
+                <label>First name <input type="text" name="firstName" required [(ngModel)]="editFirstName"></label>
+                <label>Last name <input type="text" name="lastName" [(ngModel)]="editLastName"></label>
+                <label>Email <input type="email" name="email" required [(ngModel)]="editEmail"></label>
+                <div class="edit-actions">
+                  <button type="submit" class="btn" [disabled]="savingProfile()">
+                    {{ savingProfile() ? 'Saving…' : 'Save' }}
+                  </button>
+                  <button type="button" class="btn ghost" (click)="cancelEdit()">Cancel</button>
+                </div>
+              </form>
+            }
+          } @else {
+            <p class="muted">Loading your details…</p>
+          }
+        </section>
+
+        <div class="cards-grid">
+          @for (card of cards; track card.label) {
+            @if (card.section; as target) {
+              <button type="button" class="feature-card" (click)="select(target)">
+                <span class="card-label">{{ card.label }}</span>
+                <span class="card-hint">{{ card.hint }}</span>
+              </button>
+            } @else {
+              <div class="feature-card disabled" aria-disabled="true">
+                <span class="card-label">{{ card.label }}</span>
+                <span class="card-hint">{{ card.hint }}</span>
+                <span class="soon-badge">Coming soon</span>
+              </div>
+            }
+          }
+        </div>
+      </div>
+
+      <div [hidden]="section() !== 'addresses'">
+        <app-address-book />
+      </div>
+
+      <div [hidden]="section() !== 'orders'">
+        <app-order-history />
+      </div>
+    </div>
+  </div>
+
+  <div class="signout-row">
+    <button type="button" class="btn-signout" (click)="signOut()">Sign Out</button>
+  </div>
+</main>
+
+<app-site-footer />

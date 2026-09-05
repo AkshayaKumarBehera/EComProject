@@ -1,0 +1,106 @@
+package com.fashion.commerce.catalog.web;
+
+import com.fashion.commerce.catalog.api.*;
+import com.fashion.commerce.shared.context.StoreContext;
+import com.fashion.commerce.shared.context.StoreContextHolder;
+import com.fashion.commerce.shared.error.BusinessException;
+import com.fashion.commerce.shared.store.StoreDirectory;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import org.springframework.util.MultiValueMap;
+
+import java.math.BigDecimal;
+import java.util.*;
+
+/**
+ * Navigation and listing endpoints.
+ *
+ * <p>Both are store-scoped: the navigation tree is shared, but a listing shows
+ * only what is published to this store, so the same category returns different
+ * products per brand.
+ */
+@RestController
+@RequestMapping("/storefront/v1")
+class CatalogBrowseController {
+
+    private final CatalogNavigationService navigation;
+    private final ProductListingService listings;
+    private final StoreDirectory stores;
+
+    CatalogBrowseController(CatalogNavigationService navigation,
+                            ProductListingService listings, StoreDirectory stores) {
+        this.navigation = navigation;
+        this.listings = listings;
+        this.stores = stores;
+    }
+
+    /** The whole tree in one call — the mega menu needs it on first paint. */
+    @GetMapping("/navigation")
+    List<CategoryNode> navigation() {
+        return navigation.navigationTree(StoreContextHolder.require().locale().toLanguageTag());
+    }
+
+    @GetMapping("/categories/{code}")
+    CategoryNode category(@PathVariable String code) {
+        String locale = StoreContextHolder.require().locale().toLanguageTag();
+        return navigation.category(code, locale)
+            .orElseThrow(() -> BusinessException.notFound("Category", code));
+    }
+
+    @GetMapping("/categories/{code}/breadcrumb")
+    List<CategoryNode> breadcrumb(@PathVariable String code) {
+        return navigation.breadcrumb(code, StoreContextHolder.require().locale().toLanguageTag());
+    }
+
+    /**
+     * The listing, filtered.
+     *
+     * <p>Facet selections arrive as their own query parameters — {@code
+     * ?fabric=cotton,linen&occasion=festive} — rather than one packed {@code
+     * filter} string. That keeps the URL readable and shareable, which is what
+     * a filtered listing URL is for.
+     *
+     * <p>Anything that is not a known facet is ignored rather than rejected:
+     * tracking parameters get appended to shared links constantly, and a listing
+     * that 400s because of a {@code utm_source} is worse than one that quietly
+     * disregards it.
+     */
+    @GetMapping("/categories/{code}/products")
+    ProductPage products(@PathVariable String code,
+                         @RequestParam(defaultValue = "newest") String sort,
+                         @RequestParam(required = false) BigDecimal priceMin,
+                         @RequestParam(required = false) BigDecimal priceMax,
+                         @RequestParam(required = false) Integer minDiscountPercent,
+                         @RequestParam(defaultValue = "0") int page,
+                         @RequestParam(defaultValue = "24") int size,
+                         @RequestParam MultiValueMap<String, String> allParams) {
+        StoreContext context = StoreContextHolder.require();
+        UUID storeId = stores.idForCode(context.storeCode())
+            .orElseThrow(() -> BusinessException.notFound("Store", context.storeCode()));
+
+        return listings.inCategory(code, storeId, context.locale().toLanguageTag(),
+            filterFrom(allParams, priceMin, priceMax, minDiscountPercent), sort, page, size);
+    }
+
+    private static final Set<String> RESERVED =
+        Set.of("sort", "page", "size", "priceMin", "priceMax", "minDiscountPercent");
+
+    private ProductFilter filterFrom(MultiValueMap<String, String> params,
+                                     BigDecimal priceMin, BigDecimal priceMax,
+                                     Integer minDiscountPercent) {
+        Map<String, Set<String>> attributes = new LinkedHashMap<>();
+        params.forEach((key, values) -> {
+            if (RESERVED.contains(key)) return;
+            // Repeated (?fabric=cotton&fabric=linen) and comma-separated
+            // (?fabric=cotton,linen) both work — links get built both ways and
+            // neither is worth a support ticket.
+            Set<String> codes = values.stream()
+                .flatMap(v -> Arrays.stream(v.split(",")))
+                .map(String::trim).filter(v -> !v.isEmpty())
+                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+            if (!codes.isEmpty()) attributes.put(key, codes);
+        });
+        return new ProductFilter(attributes, priceMin, priceMax, minDiscountPercent);
+    }
+}

@@ -1,0 +1,101 @@
+// Tokens are custom properties on :root, so they resolve at runtime
+// without importing anything here.
+
+.head { display: flex; align-items: baseline; gap: var(--s-4);
+        padding-block: var(--s-8) var(--s-6); }
+.head h1 { font-family: var(--f-display); font-size: var(--t-3xl);
+           font-weight: var(--w-regular); }
+.count { font-size: var(--t-sm); color: var(--c-ink-muted); }
+
+.back { background: none; border: 0; cursor: pointer; padding: 0; font-size: var(--t-xs);
+        color: var(--c-ink-muted); display: block; margin-bottom: var(--s-2); }
+.back:hover { color: var(--c-accent); }
+
+.error { background: var(--c-accent-soft); border-inline-start: 3px solid var(--c-accent);
+         font-size: var(--t-sm); padding: var(--s-3); margin-bottom: var(--s-4); }
+
+.prompt { display: grid; justify-items: center; gap: var(--s-5);
+          padding-block: var(--s-16); text-align: center; color: var(--c-ink-soft); }
+
+.grid { display: grid; gap: var(--s-5);
+        grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+@media (min-width: 900px) {
+  .grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+}
+.skeleton { aspect-ratio: 3 / 4.8; background: var(--c-surface-deep); }
+
+.card { background: var(--c-surface); border: 1px solid var(--c-border); }
+.card.unavailable { opacity: 0.72; }
+.media { position: relative; display: block; }
+.media img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; }
+.ph { display: block; aspect-ratio: 3 / 4; background: var(--c-surface-deep); }
+.oos { position: absolute; inset-block-end: var(--s-3); inset-inline-start: var(--s-3);
+       background: var(--c-ink); color: #fff; font-size: var(--t-xs);
+       padding: 2px var(--s-2); }
+
+.body { padding: var(--s-4); display: grid; gap: var(--s-2); }
+.body h2 { font-size: var(--t-sm); font-weight: var(--w-regular); }
+.size { font-size: var(--t-xs); color: var(--c-ink-soft); }
+.muted { color: var(--c-ink-muted); font-style: italic; }
+
+.price { display: flex; align-items: baseline; gap: var(--s-2); flex-wrap: wrap; }
+.now { font-weight: var(--w-semibold); }
+.was { font-size: var(--t-sm); color: var(--c-price-was); text-decoration: line-through; }
+.off { font-size: var(--t-sm); color: var(--c-discount); }
+
+.actions { display: flex; align-items: center; gap: var(--s-3); margin-top: var(--s-2);
+           flex-wrap: wrap; }
+.btn { background: var(--c-ink); color: #fff; border: 0; cursor: pointer;
+       padding: var(--s-3) var(--s-6); font-size: var(--t-xs);
+       text-transform: uppercase; letter-spacing: var(--track-wide);
+       display: inline-block; }
+.btn:hover { background: var(--c-accent); }
+.btn:disabled { opacity: 0.6; cursor: default; }
+.btn:disabled:hover { background: var(--c-ink); }
+.btn-sm { padding: var(--s-2) var(--s-4); }
+.ghost { background: transparent; color: var(--c-ink); border: 1px solid var(--c-border-strong); }
+.ghost:hover { background: var(--c-surface-sunk); color: var(--c-ink); }
+.link { background: none; border: 0; cursor: pointer; font-size: var(--t-xs);
+        color: var(--c-ink-muted); text-decoration: underline; text-underline-offset: 2px; }
+.link:hover { color: var(--c-accent); }
+
+.move-picker { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-2);
+               padding-top: var(--s-2); border-top: 1px solid var(--c-border); }
+.move-picker button { background: var(--c-surface-sunk); border: 1px solid var(--c-border-strong);
+                       cursor: pointer; padding: var(--s-1) var(--s-3); font-size: var(--t-xs);
+                       font-family: inherit; }
+.move-picker button:hover { border-color: var(--c-accent); color: var(--c-accent); }
+.move-picker p { font-size: var(--t-xs); color: var(--c-ink-muted); margin: 0; }
+
+// ----------------------------------------------------------------- list cards
+.cards { display: grid; gap: var(--s-5);
+         grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+
+.list-card { background: var(--c-surface); border: 1px solid var(--c-border);
+             padding: var(--s-5); display: grid; gap: var(--s-2); align-content: start;
+             cursor: pointer; }
+.list-card:hover { border-color: var(--c-accent); box-shadow: var(--shadow-sm); }
+.list-card .ph { aspect-ratio: 3 / 2; margin-bottom: var(--s-2); border-radius: var(--radius); }
+.list-card img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover;
+                  margin-bottom: var(--s-2); border-radius: var(--radius); }
+.list-card h2 { font-size: var(--t-base); font-weight: var(--w-semibold);
+                display: flex; align-items: center; gap: var(--s-2); }
+.tag { font-size: 10px; text-transform: uppercase; letter-spacing: var(--track-wide);
+       color: var(--c-ink-muted); border: 1px solid var(--c-border-strong); padding: 1px var(--s-2); }
+
+.card-actions { display: flex; gap: var(--s-4); margin-top: var(--s-1); }
+
+.skeleton-card { aspect-ratio: 4 / 3; background: var(--c-surface-deep); border: 1px solid var(--c-border); }
+
+.list-card.new, .list-card.new-btn {
+  display: grid; justify-items: center; align-content: center; gap: var(--s-2);
+  text-align: center; color: var(--c-ink-muted); border-style: dashed;
+  background: transparent; font: inherit;
+}
+.list-card.new-btn:hover { border-color: var(--c-accent); color: var(--c-accent); }
+.plus { font-size: var(--t-2xl); line-height: 1; color: var(--c-accent); }
+
+.list-card form { display: grid; gap: var(--s-3); }
+.list-card form input { font: inherit; font-size: var(--t-sm); padding: var(--s-2) var(--s-3);
+                         border: 1px solid var(--c-border-strong); border-radius: var(--radius); }
+.list-card .row { display: flex; align-items: center; gap: var(--s-3); }

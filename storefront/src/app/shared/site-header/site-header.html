@@ -1,0 +1,93 @@
+<!-- Band one: service links and the market, not marketing alone. These are the
+     errands a returning customer arrives to run — tracking a parcel, finding a
+     shop — and they belong above the brand rather than hidden behind glyphs. -->
+<div class="utilitybar">
+  <div class="container utility-inner">
+    <p class="promo">
+      Discover <strong>Svarnim</strong> — a festive collection crafted for every celebration.
+      <a href="/in/c/festive">Shop now</a>
+    </p>
+
+    <nav class="utility-links" aria-label="Customer services">
+      <a href="/stores">Store Locator</a>
+      <a [href]="marketPath('account')">Track Order</a>
+      <a href="#">Gift Card</a>
+      <a href="#">Bulk Orders</a>
+
+      <div class="market">
+        <button type="button" class="market-toggle"
+                [attr.aria-expanded]="marketsOpen()"
+                (click)="marketsOpen.set(!marketsOpen())">
+          <span class="globe" aria-hidden="true">⊕</span>
+          {{ context.market().name }} · {{ context.market().currency }}
+          <span class="caret" aria-hidden="true">▾</span>
+          <span class="visually-hidden">Change country</span>
+        </button>
+        @if (marketsOpen()) {
+          <ul class="market-menu">
+            @for (market of context.markets; track market.code) {
+              <li>
+                <a [href]="'/' + market.urlPrefix"
+                   [attr.aria-current]="market.code === context.market().code ? 'true' : null">
+                  {{ market.name }} <span class="ccy">{{ market.currency }}</span>
+                </a>
+              </li>
+            }
+          </ul>
+        }
+      </div>
+    </nav>
+  </div>
+</div>
+
+<!-- Band two: identity, search, and the three things a shopper acts on. -->
+<div class="brandbar">
+  <div class="container brandbar-inner">
+    <a class="logo" [href]="'/' + context.market().urlPrefix">
+      <span class="wordmark">Kalā</span>
+      <span class="tagline">Handmade in India</span>
+    </a>
+
+    <app-search-box />
+
+    <nav class="utils" aria-label="Account and cart">
+      <!-- Labelled, not glyph-only: a lone outline shape is a guess, and the
+           label is what makes the target reliable on a phone. -->
+      @if (auth.isSignedIn()) {
+        <div class="account">
+          <button type="button" class="account-toggle" [attr.aria-expanded]="accountMenuOpen()"
+                  (click)="accountMenuOpen.set(!accountMenuOpen())">
+            <span class="ico" aria-hidden="true">◌</span>
+            <span class="label">Account</span>
+          </button>
+          @if (accountMenuOpen()) {
+            <ul class="account-menu">
+              <li><a [href]="marketPath('account')">Profile</a></li>
+              <li><a [href]="marketPath('account') + '#orders'">Orders</a></li>
+              <li><button type="button" (click)="signOut()">Log Out</button></li>
+            </ul>
+          }
+        </div>
+      } @else {
+        <a [href]="accountHref()">
+          <span class="ico" aria-hidden="true">◌</span>
+          <span class="label">Sign in</span>
+        </a>
+      }
+      <a [href]="marketPath('wishlist')">
+        <span class="ico" aria-hidden="true">♡</span>
+        <span class="label">Wishlist</span>
+      </a>
+      <a class="cart" [href]="marketPath('cart')"
+         [attr.aria-label]="'Bag, ' + cart.itemCount() + ' item(s)'">
+        <span class="ico" aria-hidden="true">⛉
+          @if (cart.itemCount()) { <span class="count">{{ cart.itemCount() }}</span> }
+        </span>
+        <span class="label">Bag</span>
+      </a>
+    </nav>
+  </div>
+</div>
+
+<app-mega-menu [tree]="navigation.tree()"
+               [marketPrefix]="context.market().urlPrefix" />

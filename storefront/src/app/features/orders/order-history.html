@@ -1,0 +1,22 @@
+<section class="block" aria-labelledby="orders-h">
+  <header class="block-head">
+    <h2 id="orders-h">Orders</h2>
+  </header>
+
+  @if (orders().length === 0) {
+    <p class="empty">You have not placed an order yet.</p>
+  } @else {
+    <ul class="rows">
+      @for (order of orders(); track order.orderNumber) {
+        <li class="row">
+          <a class="meta" [href]="link(order)">
+            <p class="number">{{ order.orderNumber }}</p>
+            <p class="date">{{ placedOn(order) }}</p>
+          </a>
+          <span class="status" [class.done]="isComplete(order)">{{ statusOf(order) }}</span>
+          <p class="total">{{ money(order.grandTotal) }}</p>
+        </li>
+      }
+    </ul>
+  }
+</section>

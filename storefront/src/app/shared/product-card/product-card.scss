@@ -1,0 +1,107 @@
+// Tokens are custom properties on :root, so they resolve at runtime
+// without importing anything here.
+
+.card { display: block; background: var(--c-surface); border-radius: var(--radius);
+        overflow: visible; }
+.frame { position: relative; border-radius: var(--radius); overflow: hidden;
+         transition: box-shadow 160ms var(--ease); }
+.frame:hover { box-shadow: var(--shadow); }
+
+.link { display: block; color: inherit; text-decoration: none; }
+
+.media { position: relative; margin: 0; background: var(--c-surface-sunk); }
+.media img { aspect-ratio: 3 / 4; object-fit: cover; width: 100%; height: auto; }
+
+.badge { position: absolute; inset-block-start: var(--s-2); inset-inline-start: var(--s-2);
+         background: var(--c-accent); color: #fff; font-size: var(--t-xs);
+         font-weight: var(--w-medium); padding: 2px var(--s-2);
+         border-radius: var(--radius-sm); letter-spacing: 0.02em; }
+
+.body { padding: var(--s-3); display: grid; gap: var(--s-2); }
+.brand { font-size: var(--t-xs); font-weight: var(--w-medium); color: var(--c-ink-soft);
+         text-transform: uppercase; letter-spacing: 0.04em; }
+.name  { font-size: var(--t-sm); font-weight: var(--w-regular); color: var(--c-ink);
+         /* Two lines then ellipsis: uneven tile heights make a grid look broken. */
+         display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+         overflow: hidden; min-height: 2.6em; }
+
+.swatches { display: flex; gap: var(--s-1); align-items: center; }
+.swatches li { width: 14px; height: 14px; border-radius: 50%;
+               border: 1px solid var(--c-border-strong); }
+.swatches .more { width: auto; height: auto; border: 0; font-size: var(--t-xs);
+                  color: var(--c-ink-muted); }
+
+.rating { display: flex; align-items: center; gap: 2px; font-size: var(--t-xs);
+          color: var(--c-ink-soft); }
+.star { color: var(--c-urgent); }
+.count { color: var(--c-ink-muted); }
+
+// -------------------------------------------------------------- wishlist
+.wishlist-btn { position: absolute; inset-block-start: var(--s-2); inset-inline-end: var(--s-2);
+                width: 30px; height: 30px; display: grid; place-items: center;
+                background: var(--c-surface); border: 0; border-radius: 50%;
+                font-size: var(--t-base); line-height: 1; color: var(--c-ink-soft);
+                cursor: pointer; box-shadow: var(--shadow-sm); }
+.wishlist-btn:hover { color: var(--c-accent); }
+.wishlist-btn.on { color: var(--c-accent); }
+
+// -------------------------------------------------------------- quick add
+.quick-add { position: relative; padding: 0 var(--s-3) var(--s-3); }
+.card:not(.list) .quick-add { padding-top: var(--s-2); }
+
+.add-btn { width: 100%; border: 1px solid var(--c-border-strong); background: var(--c-surface);
+           color: var(--c-ink); cursor: pointer; padding: var(--s-2) var(--s-3);
+           font-size: var(--t-xs); text-transform: uppercase; letter-spacing: var(--track-wide); }
+.add-btn:hover:not(:disabled) { border-color: var(--c-accent); color: var(--c-accent); }
+.add-btn:disabled { opacity: 0.6; cursor: default; }
+
+.popover { position: absolute; top: calc(100% + var(--s-2)); inset-inline: var(--s-3); z-index: 20;
+           background: var(--c-surface); border: 1px solid var(--c-border);
+           box-shadow: var(--shadow); padding: var(--s-3); display: grid; gap: var(--s-3); }
+.state { font-size: var(--t-xs); color: var(--c-ink-muted); text-align: center; padding: var(--s-2) 0; }
+.state.error { color: var(--c-urgent); }
+
+.picker { border: 0; padding: 0; margin: 0; display: grid; gap: var(--s-2); }
+.picker legend { font-size: var(--t-xs); text-transform: uppercase;
+                 letter-spacing: var(--track-wide); color: var(--c-ink-soft); padding: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: var(--s-1); }
+.chip { position: relative; cursor: pointer; }
+.chip input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.chip span { display: grid; place-items: center; min-width: 36px; padding: var(--s-1) var(--s-2);
+             border: 1px solid var(--c-border-strong); font-size: var(--t-xs); }
+.chip:hover span { border-color: var(--c-ink); }
+.chip.selected span { border-color: var(--c-accent); color: var(--c-accent);
+                      box-shadow: inset 0 0 0 1px var(--c-accent); }
+.chip.out span { color: var(--c-ink-muted); border-style: dashed;
+                 background: repeating-linear-gradient(135deg, transparent 0 5px,
+                             var(--c-surface-deep) 5px 6px); cursor: not-allowed; }
+.chip input:focus-visible + span { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+
+.btn { border: 0; cursor: pointer; padding: var(--s-2) var(--s-3);
+       font-size: var(--t-xs); text-transform: uppercase; letter-spacing: var(--track-wide); }
+.primary { background: var(--c-accent); color: #fff; }
+.primary:hover:not(:disabled) { background: var(--c-accent-hover); }
+.primary:disabled { opacity: 0.5; cursor: default; }
+
+.confirm { margin-top: var(--s-2); font-size: var(--t-xs); color: var(--c-ink-soft); }
+.confirm a { color: var(--c-accent); }
+
+// ------------------------------------------------------------- list view
+// A horizontal row: image fixed-width on the left, everything else flowing
+// to the right, so a longer name or a wider price range never fights the
+// photo for space the way a narrow grid tile would.
+.card.list { display: flex; align-items: stretch; border: 1px solid var(--c-border); }
+.card.list .frame { display: flex; flex: 1; min-width: 0; }
+.card.list .link { display: flex; flex: 1; min-width: 0; }
+.card.list .media { flex: 0 0 120px; }
+.card.list .media img { aspect-ratio: 3 / 4; height: 100%; }
+.card.list .body { flex: 1; min-width: 0; align-content: start; }
+.card.list .name { -webkit-line-clamp: 1; min-height: 0; }
+.card.list .wishlist-btn { position: static; margin: var(--s-3) var(--s-3) 0 0;
+                            align-self: flex-start; box-shadow: none; border: 1px solid var(--c-border); }
+.card.list .quick-add { flex: 0 0 180px; padding: var(--s-3); align-self: center; }
+.card.list .popover { inset-inline: auto; inset-inline-end: 0; width: 220px; }
+
+@media (min-width: 600px) {
+  .card.list .media { flex-basis: 160px; }
+}

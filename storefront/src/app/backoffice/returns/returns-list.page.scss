@@ -1,0 +1,9 @@
+@use '../backoffice-ui' as ui;
+
+.head { @include ui.page-head; }
+.card { @include ui.card; }
+table { @include ui.table; }
+.pill { @include ui.pill; }
+.empty { color: var(--c-ink-muted); font-size: var(--t-sm); padding: var(--s-4) 0; }
+a { color: var(--c-accent); font-weight: var(--w-semibold); text-decoration: none; }
+a:hover { text-decoration: underline; }

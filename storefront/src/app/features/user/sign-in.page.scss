@@ -1,0 +1,52 @@
+// Tokens are custom properties on :root, so they resolve at runtime
+// without importing anything here.
+
+.wrap { display: grid; place-items: start center; padding-block: var(--s-12) var(--s-16);
+        padding-inline: var(--s-4); }
+.panel { width: 100%; max-width: 26rem; background: var(--c-surface);
+         border: 1px solid var(--c-border); padding: var(--s-8); }
+
+h1 { font-family: var(--f-display); font-size: var(--t-2xl); font-weight: var(--w-regular);
+     margin-bottom: var(--s-3); }
+.lede { font-size: var(--t-sm); color: var(--c-ink-soft); margin-bottom: var(--s-6); }
+
+form { display: grid; gap: var(--s-2); }
+label { font-size: var(--t-xs); text-transform: uppercase;
+        letter-spacing: var(--track-wide); color: var(--c-ink-soft);
+        margin-top: var(--s-3); }
+input { padding: var(--s-3) var(--s-4); font-size: var(--t-base);
+        border: 1px solid var(--c-border-strong); border-radius: var(--radius);
+        background: var(--c-surface-sunk); color: var(--c-ink); width: 100%; }
+input:focus { background: var(--c-surface); border-color: var(--c-accent); }
+
+/* Country code shown as a fixed affix rather than a selector: this market is
+   India-only for now, and a one-option dropdown is a decision nobody needs. */
+.phone-field { display: flex; align-items: stretch; }
+.cc { display: grid; place-items: center; padding-inline: var(--s-3);
+      border: 1px solid var(--c-border-strong); border-inline-end: 0;
+      background: var(--c-surface-deep); font-size: var(--t-sm);
+      color: var(--c-ink-soft); border-radius: var(--radius) 0 0 var(--radius); }
+.phone-field input { border-radius: 0 var(--radius) var(--radius) 0; }
+
+.otp { letter-spacing: 0.5em; font-size: var(--t-xl); text-align: center;
+       font-variant-numeric: tabular-nums; }
+
+.btn { margin-top: var(--s-5); background: var(--c-accent); color: #fff; border: 0;
+       cursor: pointer; padding: var(--s-4); font-size: var(--t-xs);
+       text-transform: uppercase; letter-spacing: var(--track-wide); }
+.btn:hover:not(:disabled) { background: var(--c-accent-hover); }
+.btn:disabled { opacity: 0.6; cursor: default; }
+
+.error { background: var(--c-accent-soft); border-inline-start: 3px solid var(--c-accent);
+         color: var(--c-ink); font-size: var(--t-sm); padding: var(--s-3) var(--s-4);
+         margin-bottom: var(--s-5); }
+
+.alt { margin-top: var(--s-5); font-size: var(--t-sm); color: var(--c-ink-soft); }
+.link { background: none; border: 0; cursor: pointer; color: var(--c-accent);
+        font-size: inherit; text-decoration: underline; text-underline-offset: 2px;
+        padding: 0; }
+
+.fine { margin-top: var(--s-8); padding-top: var(--s-5);
+        border-top: 1px solid var(--c-border); font-size: var(--t-sm);
+        color: var(--c-ink-soft); }
+.fine a { color: var(--c-accent); text-decoration: underline; text-underline-offset: 2px; }

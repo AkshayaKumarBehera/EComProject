@@ -1,0 +1,67 @@
+.wrap { max-width: var(--container); margin-inline: auto;
+        padding: var(--s-6) var(--s-5) var(--s-12); }
+
+.layout { display: grid; gap: var(--s-5); align-items: start; }
+@media (min-width: 1000px) { .layout { grid-template-columns: 1fr 23rem; } }
+
+.steps { display: grid; gap: var(--s-4); }
+
+// The address is restated on the payment step so the customer never has to go
+// back to check where they are sending it.
+.back { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-2);
+        font-size: var(--t-sm); color: var(--c-ink-soft);
+        background: var(--c-surface); border: 1px solid var(--c-border);
+        padding: var(--s-4) var(--s-5); }
+.back strong { color: var(--c-ink); font-weight: var(--w-medium); }
+.back button { background: none; border: 0; cursor: pointer; font: inherit;
+               font-size: var(--t-sm); color: var(--c-accent); padding: 0;
+               margin-inline-start: auto; }
+.back button:hover { text-decoration: underline; }
+
+.error { background: var(--c-accent-soft); border-inline-start: 3px solid var(--c-accent);
+         font-size: var(--t-sm); padding: var(--s-3) var(--s-4); }
+
+// ------------------------------------------------------------ confirmation
+.confirm { max-width: 34rem; margin-inline: auto; text-align: center;
+           background: var(--c-surface); border: 1px solid var(--c-border);
+           padding: var(--s-10) var(--s-6); }
+.tick { width: 48px; height: 48px; margin: 0 auto var(--s-5); border-radius: 50%;
+        display: grid; place-items: center; font-size: var(--t-xl);
+        background: var(--c-success); color: #fff; }
+.confirm h1 { font-family: var(--f-display); font-size: var(--t-2xl);
+              font-weight: var(--w-regular); }
+.number { margin-top: var(--s-3); font-size: var(--t-base);
+          font-weight: var(--w-semibold); font-variant-numeric: tabular-nums; }
+.lede { margin-top: var(--s-4); font-size: var(--t-sm); color: var(--c-ink-soft); }
+.invoice { margin-top: var(--s-2); font-size: var(--t-xs); color: var(--c-ink-muted); }
+
+.token { margin-top: var(--s-6); padding: var(--s-4); text-align: start;
+         background: var(--c-surface-warm); font-size: var(--t-sm); }
+.token code { display: block; margin-top: var(--s-2); font-size: var(--t-xs);
+              word-break: break-all; color: var(--c-ink-soft); }
+
+.actions { display: flex; gap: var(--s-3); justify-content: center;
+           flex-wrap: wrap; margin-top: var(--s-8); }
+.btn { display: inline-block; text-align: center; text-decoration: none;
+       border: 0; cursor: pointer; font: inherit; font-size: var(--t-xs);
+       text-transform: uppercase; letter-spacing: var(--track-wide);
+       padding: var(--s-4) var(--s-6); color: #fff; background: var(--c-accent); }
+.btn:hover { background: var(--c-accent-hover); }
+.btn.ghost { background: transparent; color: var(--c-ink);
+             border: 1px solid var(--c-border-strong); }
+
+// ------------------------------------------------------------------ modal
+.scrim { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center;
+         background: rgb(42 31 28 / 0.5); padding: var(--s-5); }
+.modal { background: var(--c-surface); max-width: 26rem; width: 100%;
+         padding: var(--s-6); display: grid; gap: var(--s-4);
+         box-shadow: var(--shadow); }
+.modal h2 { font-family: var(--f-display); font-size: var(--t-lg);
+            font-weight: var(--w-regular); }
+.modal p { font-size: var(--t-sm); color: var(--c-ink-soft); }
+.modal .btn { justify-self: end; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .modal { animation: rise 160ms var(--ease); }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+}

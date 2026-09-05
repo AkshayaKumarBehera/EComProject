@@ -1,0 +1,176 @@
+<app-site-header />
+
+<main id="main" class="container">
+  <header class="head">
+    @if (store.openId()) {
+      <div>
+        <button type="button" class="back" (click)="backToLists()">&larr; All wishlists</button>
+        <h1>{{ store.active()?.name ?? 'Wishlist' }}</h1>
+        @if (store.active(); as list) {
+          @if (list.items.length) { <p class="count">{{ list.items.length }} saved</p> }
+        }
+      </div>
+    } @else {
+      <h1>Wishlists</h1>
+    }
+  </header>
+
+  @if (!auth.isSignedIn()) {
+    <div class="prompt">
+      <p>Sign in to see the pieces you have saved.</p>
+      <a class="btn" [href]="'/' + context.market().urlPrefix + '/sign-in'">Sign in</a>
+    </div>
+  } @else if (store.openId()) {
+
+    <!-- ==================================================== one list's items -->
+    @if (store.error(); as message) { <p class="error" role="alert">{{ message }}</p> }
+
+    @if (store.activeStatus() === 'loading') {
+      <ul class="grid" aria-busy="true">
+        @for (slot of skeletons; track slot) { <li class="skeleton"></li> }
+      </ul>
+    } @else if (store.activeStatus() === 'error') {
+      <div class="prompt">
+        <p>We could not load this list just now.</p>
+        <button type="button" class="btn" (click)="retryOpen()">Try again</button>
+      </div>
+    } @else if (store.active(); as list) {
+      @if (list.items.length === 0) {
+        <div class="prompt">
+          <p>Nothing saved here yet. Tap the heart on anything you like the look of.</p>
+          <a class="btn" [href]="'/' + context.market().urlPrefix + '/c/women'">Start browsing</a>
+        </div>
+      } @else {
+      <ul class="grid">
+        @for (item of list.items; track item.entryId) {
+          <li class="card" [class.unavailable]="!item.available">
+            <a class="media" [href]="productHref(item)">
+              @if (item.imageUrl; as image) {
+                <img [src]="image" [alt]="item.productName" width="240" height="320"
+                     loading="lazy" decoding="async">
+              } @else {
+                <span class="ph" aria-hidden="true"></span>
+              }
+              @if (!item.available) { <span class="oos">Unavailable</span> }
+            </a>
+
+            <div class="body">
+              <h2><a [href]="productHref(item)">{{ item.productName }}</a></h2>
+
+              @if (item.variantSku) {
+                <p class="size">{{ item.variantSku }}</p>
+              } @else {
+                <!-- Saved before a size was picked, which is allowed — but the
+                     customer has to choose one before it can be bought. -->
+                <p class="size muted">Size not chosen</p>
+              }
+
+              @if (item.price !== null) {
+                <p class="price">
+                  <span class="now">{{ money(item.price) }}</span>
+                  @if (item.mrp && item.discountPercent) {
+                    <span class="was">{{ money(item.mrp) }}</span>
+                    <span class="off">{{ item.discountPercent }}% off</span>
+                  }
+                </p>
+              }
+
+              <div class="actions">
+                @if (item.variantId && item.available) {
+                  <button type="button" class="btn btn-sm" [disabled]="movingToCartId() === item.entryId"
+                          (click)="moveToCart(item)">
+                    {{ movingToCartId() === item.entryId ? 'Moving…' : 'Move to bag' }}
+                  </button>
+                } @else if (item.available) {
+                  <a class="btn btn-sm ghost" [href]="productHref(item)">Choose size</a>
+                }
+                <button type="button" class="link" (click)="startMove(item)">Move to&hellip;</button>
+                <button type="button" class="link" (click)="remove(item)">Remove</button>
+              </div>
+
+              @if (movingEntryId() === item.entryId) {
+                <div class="move-picker">
+                  @for (other of otherLists(); track other.id) {
+                    <button type="button" (click)="moveTo(item, other.id)">{{ other.name }}</button>
+                  } @empty {
+                    <p class="muted">Create another list to move this into.</p>
+                  }
+                </div>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+      }
+    }
+
+  } @else {
+
+    <!-- ============================================================ cards -->
+    @if (store.error(); as message) { <p class="error" role="alert">{{ message }}</p> }
+
+    @if (store.listsStatus() === 'loading') {
+      <div class="cards" aria-busy="true">
+        @for (slot of skeletons; track slot) { <div class="list-card skeleton-card"></div> }
+      </div>
+    } @else if (store.listsStatus() === 'error') {
+      <div class="prompt">
+        <p>We could not load your wishlists just now.</p>
+        <button type="button" class="btn" (click)="reload()">Try again</button>
+      </div>
+    } @else {
+      <div class="cards">
+        @for (list of store.lists(); track list.id) {
+          <div class="list-card" (click)="open(list)">
+            @if (renamingId() === list.id) {
+              <form (submit)="submitRename(list, $event)" (click)="$event.stopPropagation()">
+                <input type="text" [(ngModel)]="renameValue" name="renameValue" required>
+                <div class="row">
+                  <button type="submit" class="btn btn-sm">Save</button>
+                  <button type="button" class="link" (click)="cancelRename($event)">Cancel</button>
+                </div>
+              </form>
+            } @else {
+              @if (list.coverImageUrl; as image) {
+                <img [src]="image" [alt]="''" width="220" height="147"
+                     loading="lazy" decoding="async">
+              } @else {
+                <span class="ph" aria-hidden="true"></span>
+              }
+              <h2>
+                {{ list.name }}
+                @if (list.defaultList) { <span class="tag">Default</span> }
+              </h2>
+              <p class="count">{{ list.itemCount }} {{ list.itemCount === 1 ? 'item' : 'items' }}</p>
+              <div class="card-actions">
+                <button type="button" class="link" (click)="startRename(list, $event)">Rename</button>
+                @if (!list.defaultList) {
+                  <button type="button" class="link" (click)="deleteList(list, $event)">Delete</button>
+                }
+              </div>
+            }
+          </div>
+        }
+
+        @if (creating()) {
+          <form class="list-card new" (submit)="submitCreate()">
+            <label class="visually-hidden" for="newListName">List name</label>
+            <input id="newListName" type="text" [(ngModel)]="newListName" name="newListName"
+                   placeholder="e.g. Diwali shopping" required>
+            <div class="row">
+              <button type="submit" class="btn btn-sm">Create</button>
+              <button type="button" class="link" (click)="cancelCreate()">Cancel</button>
+            </div>
+          </form>
+        } @else {
+          <button type="button" class="list-card new-btn" (click)="startCreate()">
+            <span class="plus" aria-hidden="true">+</span>
+            Create a new wishlist
+          </button>
+        }
+      </div>
+    }
+  }
+</main>
+
+<app-site-footer />

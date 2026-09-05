@@ -1,0 +1,96 @@
+<div class="card" [class.list]="layout() === 'list'">
+  <div class="frame">
+    <a class="link" [href]="href()">
+      <figure class="media">
+        <img [src]="product().imageUrl" [alt]="product().name"
+             width="360" height="480" loading="lazy" decoding="async">
+        @if (product().badge; as badge) {
+          <span class="badge">{{ badge }}</span>
+        }
+      </figure>
+
+      <div class="body">
+        @if (product().brand; as brand) {
+          <p class="brand">{{ brand }}</p>
+        }
+        <h3 class="name">{{ product().name }}</h3>
+
+        <app-price [range]="product().price" />
+
+        @if (product().swatches.length > 1) {
+          <ul class="swatches" [attr.aria-label]="product().swatches.length + ' colours available'">
+            @for (swatch of product().swatches.slice(0, 5); track swatch) {
+              <li [style.background]="swatch"></li>
+            }
+            @if (product().swatches.length > 5) {
+              <li class="more">+{{ product().swatches.length - 5 }}</li>
+            }
+          </ul>
+        }
+
+        @if (product().rating; as rating) {
+          <p class="rating">
+            <span class="star" aria-hidden="true">★</span>{{ rating }}
+            <span class="count">({{ product().reviewCount }})</span>
+          </p>
+        }
+      </div>
+    </a>
+
+    <button type="button" class="wishlist-btn" [class.on]="saved()"
+            [attr.aria-pressed]="saved()"
+            [attr.aria-label]="saved() ? 'Remove from wishlist' : 'Save to wishlist'"
+            (click)="toggleWishlist($event)">
+      {{ saved() ? '♥' : '♡' }}
+    </button>
+  </div>
+
+  <div class="quick-add">
+    <button type="button" class="add-btn" [disabled]="adding() || quickAddLoading()"
+            (click)="onAddToBag($event)">
+      {{ buttonLabel() }}
+    </button>
+
+    @if (quickAddOpen()) {
+      <div class="popover" role="dialog" [attr.aria-label]="'Add ' + product().name + ' to bag'">
+        @if (quickAddLoading()) {
+          <p class="state">Loading options…</p>
+        } @else if (quickAddError(); as message) {
+          <p class="state error">{{ message }}</p>
+        } @else {
+          @for (axis of axes(); track axis.code) {
+            <fieldset class="picker">
+              <legend>{{ label(axis.code) }}</legend>
+              <div class="chips">
+                @for (option of axis.options; track option.value) {
+                  <label class="chip" [class.selected]="chosen()[axis.code] === option.value"
+                         [class.out]="!option.inStock">
+                    <input type="radio" [name]="axis.code + '-' + product().code" [value]="option.value"
+                           [disabled]="!option.inStock"
+                           [checked]="chosen()[axis.code] === option.value"
+                           (change)="choose(axis.code, option.value)">
+                    <span>{{ label(option.value) }}</span>
+                  </label>
+                }
+              </div>
+            </fieldset>
+          }
+
+          <button type="button" class="btn primary" [disabled]="!selectedVariant()?.inStock || adding()"
+                  (click)="confirmAdd($event)">
+            {{ selectedVariant() ? 'Add to bag' : prompt() }}
+          </button>
+        }
+      </div>
+    }
+
+    <!-- Confirmed here rather than by navigating to the bag: a shopper still
+         browsing the grid should not be pulled off it. Same wording as the
+         product page's own confirmation. -->
+    @if (added()) {
+      <p class="confirm" role="status">
+        Added to your bag. <a [href]="cartHref()">View bag</a>
+      </p>
+    }
+  </div>
+</div>

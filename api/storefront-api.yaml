@@ -1,0 +1,1564 @@
+openapi: 3.1.0
+info:
+  title: Storefront Commerce API
+  version: 1.0.0
+  description: |
+    Public storefront API for the multi-store Indian fashion commerce platform.
+
+    Deliberately NOT an OCC clone. Differences from SAP Commerce OCC, and why:
+
+    * No `baseSiteId` path prefix. Store is resolved from the `X-Store` header or
+      subdomain into a request-scoped StoreContext (see `StoreContext` parameter).
+    * No `fields=DEFAULT|FULL` projection strings. Each endpoint returns one
+      explicit, versioned DTO. JPA entities are never exposed.
+    * No endpoint-config indirection layer — we own both ends of this contract.
+    * Errors are RFC 9457 `application/problem+json`, not OCC error lists.
+    * Cursor pagination on unbounded collections rather than page/offset.
+
+    Auth: OAuth2/OIDC bearer tokens. Guest flows use a `guestToken` instead.
+servers:
+  - url: https://api.{host}/storefront/v1
+    variables: { host: { default: example.com } }
+
+tags:
+  - { name: catalog,      description: Categories, collections, brands }
+  - { name: product,      description: Products, variants, media }
+  - { name: search,       description: Search and faceted browse }
+  - { name: review,       description: Product reviews and ratings }
+  - { name: inventory,    description: Availability, store stock, back-in-stock }
+  - { name: store,        description: Store locator and pickup locations }
+  - { name: cart,         description: Cart and coupon application }
+  - { name: checkout,     description: Checkout steps and order placement }
+  - { name: order,        description: Order history, tracking, returns }
+  - { name: customer,     description: Account, addresses, consents, notifications }
+  - { name: wishlist,     description: Wishlists }
+  - { name: content,      description: CMS pages and components }
+
+security:
+  - bearerAuth: []
+
+paths:
+
+  # ---------------------------------------------------------------- catalog
+  /categories:
+    get:
+      tags: [catalog]
+      summary: Category tree for the current store
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - { name: depth, in: query, schema: { type: integer, default: 2, maximum: 5 } }
+      responses:
+        '200':
+          description: Category tree
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/CategoryNode' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /categories/{code}:
+    get:
+      tags: [catalog]
+      summary: Category detail with its facet template
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - { name: code, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Category
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Category' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /collections:
+    get:
+      tags: [catalog]
+      summary: Active collections (Festive Edit, SS26 ...)
+      description: Merchandising groupings, distinct from the category taxonomy.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - { name: type, in: query, schema: { type: string, enum: [SEASONAL, CAMPAIGN, CAPSULE, COLLAB, EVERGREEN] } }
+        - { name: seasonCode, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Collections
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/CollectionSummary' }
+
+  /collections/{code}:
+    get:
+      tags: [catalog]
+      summary: Collection detail
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - { name: code, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Collection
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Collection' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- product
+  /products/{code}:
+    get:
+      tags: [product]
+      summary: Product detail (PDP)
+      description: |
+        Returns the style with all variant axes, the resolved price for the
+        current store/currency/segment, media, attributes and rating summary.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - { name: code, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Product
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /products/{code}/variants:
+    get:
+      tags: [product]
+      summary: Variant matrix (size x colour)
+      description: |
+        Replaces Spartacus `product-multi-dimensional`. Returns the axes in
+        display order plus the sellable SKU at each combination, so the client
+        can render a matrix without loading every SKU separately.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - { name: code, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Variant matrix
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VariantMatrix' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- search
+  /search/products:
+    get:
+      tags: [search]
+      summary: Product search and faceted browse
+      description: |
+        One endpoint serves free-text search and category/collection browse.
+        Facets are driven by `attribute_definition.facetable`, so the facet set
+        varies by category (sleeve length for tops, not for footwear).
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - { name: q, in: query, schema: { type: string } }
+        - { name: categoryCode, in: query, schema: { type: string } }
+        - { name: collectionCode, in: query, schema: { type: string } }
+        - { name: brandCode, in: query, schema: { type: string } }
+        - { name: gender, in: query, schema: { type: string, enum: [WOMEN, MEN, UNISEX, GIRLS, BOYS, BABY] } }
+        - name: facet
+          in: query
+          description: 'Repeatable typed facet filter, e.g. facet=fabric:cotton&facet=size:M'
+          schema: { type: array, items: { type: string } }
+        - { name: minPrice, in: query, schema: { type: number } }
+        - { name: maxPrice, in: query, schema: { type: number } }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [RELEVANCE, NEWEST, PRICE_ASC, PRICE_DESC, RATING, POPULARITY], default: RELEVANCE }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Search results with facets
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductSearchResult' }
+
+  /search/suggestions:
+    get:
+      tags: [search]
+      summary: Typeahead suggestions
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 2 } }
+      responses:
+        '200':
+          description: Suggestions
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Suggestion' }
+
+  # ---------------------------------------------------------------- reviews
+  /products/{code}/reviews:
+    get:
+      tags: [review]
+      summary: Approved reviews for a product
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - { name: code, in: path, required: true, schema: { type: string } }
+        - { name: sort, in: query, schema: { type: string, enum: [NEWEST, HELPFUL, RATING_DESC, RATING_ASC], default: HELPFUL } }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Reviews with rating breakdown
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewPage' }
+    post:
+      tags: [review]
+      summary: Submit a review
+      description: Enters moderation as PENDING. Verified-purchase is derived server-side from order history, never client-asserted.
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - { name: code, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReviewCreate' }
+      responses:
+        '201':
+          description: Review accepted for moderation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Review' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /reviews/{reviewId}/votes:
+    put:
+      tags: [review]
+      summary: Vote a review helpful
+      parameters:
+        - { name: reviewId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [vote]
+              properties:
+                vote: { type: string, enum: [HELPFUL, NOT_HELPFUL] }
+      responses:
+        '204': { description: Recorded }
+
+  # ---------------------------------------------------------------- inventory & stores
+  /inventory/variants/{sku}/availability:
+    get:
+      tags: [inventory]
+      summary: Availability for a SKU
+      description: 'Returns online availability and, when `near` is supplied, pickup availability per nearby store.'
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - { name: sku, in: path, required: true, schema: { type: string } }
+        - { name: near, in: query, description: 'PIN code or "lat,lon"', schema: { type: string } }
+        - { name: radiusKm, in: query, schema: { type: number, default: 15 } }
+      responses:
+        '200':
+          description: Availability
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Availability' }
+
+  /inventory/variants/{sku}/back-in-stock:
+    post:
+      tags: [inventory]
+      summary: Subscribe to a back-in-stock alert
+      description: Supports guests via `contact`; a core fashion flow when a size sells out.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - { name: sku, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contact, channel]
+              properties:
+                contact: { type: string, description: Email or phone }
+                channel: { type: string, enum: [EMAIL, SMS, WHATSAPP, PUSH] }
+      responses:
+        '202': { description: Subscription accepted }
+
+  /stores:
+    get:
+      tags: [store]
+      summary: Store locator
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - { name: near, in: query, schema: { type: string } }
+        - { name: radiusKm, in: query, schema: { type: number, default: 15 } }
+        - { name: pickupOnly, in: query, schema: { type: boolean, default: false } }
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Stores
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PickupLocation' }
+
+  /stores/{code}:
+    get:
+      tags: [store]
+      summary: Store detail with opening hours
+      security: []
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Store
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PickupLocation' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- cart
+  /carts:
+    post:
+      tags: [cart]
+      summary: Create a cart
+      description: Works for guests (returns `guestToken`) and authenticated customers.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+      responses:
+        '201':
+          description: Cart created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cart' }
+
+  /carts/{cartId}:
+    get:
+      tags: [cart]
+      summary: Get cart
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - $ref: '#/components/parameters/CartId'
+        - $ref: '#/components/parameters/GuestToken'
+      responses:
+        '200':
+          description: Cart
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cart' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /carts/{cartId}/entries:
+    post:
+      tags: [cart]
+      summary: Add an entry
+      description: |
+        `sku` identifies the exact variant — size and colour are chosen at
+        add-to-cart, never post hoc. Totals are always server-recalculated;
+        client-supplied prices are ignored.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - $ref: '#/components/parameters/CartId'
+        - $ref: '#/components/parameters/GuestToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sku, quantity]
+              properties:
+                sku: { type: string }
+                quantity: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Cart after modification
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CartModificationResult' }
+        '409':
+          description: Insufficient stock
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /carts/{cartId}/entries/{entryId}:
+    patch:
+      tags: [cart]
+      summary: Change quantity
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - $ref: '#/components/parameters/CartId'
+        - $ref: '#/components/parameters/GuestToken'
+        - { name: entryId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quantity]
+              properties:
+                quantity: { type: integer, minimum: 0, description: 0 removes the entry }
+      responses:
+        '200':
+          description: Cart after modification
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CartModificationResult' }
+    delete:
+      tags: [cart]
+      summary: Remove an entry
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - $ref: '#/components/parameters/CartId'
+        - $ref: '#/components/parameters/GuestToken'
+        - { name: entryId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Cart after modification
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CartModificationResult' }
+
+  /carts/{cartId}/coupons:
+    post:
+      tags: [cart]
+      summary: Apply a coupon code
+      description: |
+        A coupon is an eligibility object, never itself a discount — it activates
+        one or more promotions. Rejections use a typed `reason`.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - $ref: '#/components/parameters/CartId'
+        - $ref: '#/components/parameters/GuestToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties: { code: { type: string } }
+      responses:
+        '200':
+          description: Cart with the coupon applied
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cart' }
+        '422':
+          description: Coupon rejected
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/CouponProblem' }
+
+  /carts/{cartId}/coupons/{code}:
+    delete:
+      tags: [cart]
+      summary: Remove a coupon
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - $ref: '#/components/parameters/CartId'
+        - $ref: '#/components/parameters/GuestToken'
+        - { name: code, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Cart
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cart' }
+
+  # ---------------------------------------------------------------- checkout
+  /carts/{cartId}/checkout:
+    get:
+      tags: [checkout]
+      summary: Current checkout state
+      description: |
+        Checkout steps are independently callable and idempotent — that is what
+        makes guest checkout, resume, and one-page checkout possible. `readyToPlace`
+        tells the client what is still outstanding.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - $ref: '#/components/parameters/CartId'
+        - $ref: '#/components/parameters/GuestToken'
+      responses:
+        '200':
+          description: Checkout state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckoutState' }
+
+  /carts/{cartId}/checkout/fulfilment:
+    put:
+      tags: [checkout]
+      summary: Choose delivery or store pickup
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - $ref: '#/components/parameters/CartId'
+        - $ref: '#/components/parameters/GuestToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fulfilmentType]
+              properties:
+                fulfilmentType: { type: string, enum: [DELIVERY, PICKUP] }
+                deliveryAddressId: { type: string, format: uuid }
+                deliveryAddress: { $ref: '#/components/schemas/AddressInput' }
+                pickupStoreCode: { type: string }
+                pickupContactName: { type: string }
+                pickupContactPhone: { type: string }
+      responses:
+        '200':
+          description: Checkout state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckoutState' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /carts/{cartId}/checkout/delivery-mode:
+    put:
+      tags: [checkout]
+      summary: Choose a delivery mode
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - $ref: '#/components/parameters/CartId'
+        - $ref: '#/components/parameters/GuestToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [deliveryModeCode]
+              properties: { deliveryModeCode: { type: string } }
+      responses:
+        '200':
+          description: Checkout state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckoutState' }
+
+  /carts/{cartId}/checkout/payment-intent:
+    post:
+      tags: [checkout]
+      summary: Create a payment intent with the PSP
+      description: |
+        Gateway-agnostic. Returns whatever the chosen PSP needs the client to do
+        next (redirect, SDK handoff, or nothing for COD). The platform never
+        receives raw card or UPI credentials.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - $ref: '#/components/parameters/CartId'
+        - $ref: '#/components/parameters/GuestToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [methodType]
+              properties:
+                methodType: { type: string, enum: [CARD, UPI, WALLET, NETBANKING, COD, BNPL] }
+                savedInstrumentId: { type: string, format: uuid }
+                returnUrl: { type: string, format: uri }
+      responses:
+        '201':
+          description: Payment intent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentIntent' }
+
+  /carts/{cartId}/checkout/place-order:
+    post:
+      tags: [checkout]
+      summary: Place the order
+      description: Idempotent via `Idempotency-Key`; a retried call returns the original order rather than creating a second one.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - $ref: '#/components/parameters/CartId'
+        - $ref: '#/components/parameters/GuestToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Order placed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '409':
+          description: Cart not placeable (stock, price change, incomplete checkout)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  # ---------------------------------------------------------------- orders
+  /orders:
+    get:
+      tags: [order]
+      summary: Order history
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Orders
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderPage' }
+
+  /orders/{orderNumber}:
+    get:
+      tags: [order]
+      summary: Order detail
+      description: 'Guests use `?token=` (the secure lookup token issued at placement) instead of a bearer token.'
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - { name: orderNumber, in: path, required: true, schema: { type: string } }
+        - { name: token, in: query, schema: { type: string }, description: Guest lookup token }
+      responses:
+        '200':
+          description: Order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /orders/{orderNumber}/returns:
+    post:
+      tags: [order]
+      summary: Request a return
+      description: |
+        Line-level with quantity — partial returns are the default case.
+        Refund is computed by re-evaluating promotions over the RETAINED lines,
+        so a withdrawn threshold benefit reduces the refund rather than being
+        clawed back from the customer.
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - { name: orderNumber, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReturnCreate' }
+      responses:
+        '201':
+          description: Return requested
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReturnRequest' }
+        '422':
+          description: Outside the return window or ineligible
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  # ---------------------------------------------------------------- customer
+  /customers/me:
+    get:
+      tags: [customer]
+      summary: Current customer profile
+      responses:
+        '200':
+          description: Profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Customer' }
+    patch:
+      tags: [customer]
+      summary: Update profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CustomerUpdate' }
+      responses:
+        '200':
+          description: Profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Customer' }
+
+  /customers/me/addresses:
+    get:
+      tags: [customer]
+      summary: Address book
+      responses:
+        '200':
+          description: Addresses
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Address' }
+    post:
+      tags: [customer]
+      summary: Add an address
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AddressInput' }
+      responses:
+        '201':
+          description: Address
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Address' }
+
+  /customers/me/notification-preferences:
+    get:
+      tags: [customer]
+      summary: Notification preferences
+      responses:
+        '200':
+          description: Preferences
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/NotificationPreference' }
+    put:
+      tags: [customer]
+      summary: Replace notification preferences
+      description: Per-channel, per-category consent — a DPDP Act requirement, not a convenience.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '#/components/schemas/NotificationPreference' }
+      responses:
+        '200':
+          description: Preferences
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/NotificationPreference' }
+
+  /auth/otp/request:
+    post:
+      tags: [customer]
+      summary: Request a one-time password
+      description: OTP-first login/registration, the norm for Indian B2C. Always returns 202 regardless of whether the identifier exists, to avoid account enumeration.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identifier, purpose]
+              properties:
+                identifier: { type: string, description: Email or phone }
+                purpose: { type: string, enum: [LOGIN, REGISTRATION, PASSWORD_RESET] }
+      responses:
+        '202': { description: OTP dispatched if the identifier is valid }
+
+  /auth/otp/verify:
+    post:
+      tags: [customer]
+      summary: Verify a one-time password
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identifier, code, purpose]
+              properties:
+                identifier: { type: string }
+                code: { type: string }
+                purpose: { type: string, enum: [LOGIN, REGISTRATION, PASSWORD_RESET] }
+      responses:
+        '200':
+          description: Tokens
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ---------------------------------------------------------------- wishlist
+  /customers/me/wishlist:
+    get:
+      tags: [wishlist]
+      summary: Default wishlist
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+      responses:
+        '200':
+          description: Wishlist
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Wishlist' }
+    post:
+      tags: [wishlist]
+      summary: Add to wishlist
+      description: '`sku` is optional — a shopper may save a style before choosing a size.'
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [productCode]
+              properties:
+                productCode: { type: string }
+                sku: { type: string }
+      responses:
+        '200':
+          description: Wishlist
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Wishlist' }
+
+  /customers/me/wishlist/entries/{entryId}:
+    delete:
+      tags: [wishlist]
+      summary: Remove from wishlist
+      parameters:
+        - { name: entryId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Removed }
+
+  # ---------------------------------------------------------------- content
+  /content/pages:
+    get:
+      tags: [content]
+      summary: Resolve a CMS page
+      description: |
+        Preserves the Spartacus page->slot->component contract. Pages bind to
+        catalog objects, so a PDP resolves by `productCode` rather than by URL.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/StoreContext'
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - { name: slug, in: query, schema: { type: string } }
+        - { name: pageType, in: query, schema: { type: string, enum: [CONTENT, PRODUCT, CATEGORY, LANDING, HOME] } }
+        - { name: productCode, in: query, schema: { type: string } }
+        - { name: categoryCode, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Page with slots and components
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CmsPage' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+components:
+
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+
+  parameters:
+    StoreContext:
+      name: X-Store
+      in: header
+      required: true
+      description: Store code. Replaces OCC's `baseSiteId` path segment; may also be derived from subdomain.
+      schema: { type: string }
+    AcceptLanguage:
+      name: Accept-Language
+      in: header
+      schema: { type: string, default: en-IN }
+    CartId:
+      name: cartId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    GuestToken:
+      name: X-Guest-Token
+      in: header
+      description: Anonymous cart ownership token; omit when authenticated.
+      schema: { type: string }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string }
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque cursor from the previous page.
+      schema: { type: string }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, default: 24, minimum: 1, maximum: 100 }
+
+  responses:
+    BadRequest:
+      description: Malformed request
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthorized:
+      description: Authentication required or failed
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: Not found
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Conflict:
+      description: Conflicts with current state
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    UnprocessableEntity:
+      description: Understood but not actionable
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+
+    Problem:
+      type: object
+      description: RFC 9457 problem detail.
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              code: { type: string }
+              message: { type: string }
+
+    CouponProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          properties:
+            reason:
+              type: string
+              enum: [COUPON_NOT_FOUND, COUPON_EXPIRED, COUPON_NOT_ACTIVE,
+                     COUPON_LIMIT_REACHED, COUPON_CUSTOMER_LIMIT_REACHED,
+                     COUPON_CONDITIONS_NOT_MET, COUPON_WRONG_STORE]
+
+    Money:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount: { type: number, description: Decimal, never float-rounded }
+        currency: { type: string, minLength: 3, maxLength: 3 }
+        formatted: { type: string, description: Locale-formatted for display }
+
+    CategoryNode:
+      type: object
+      properties:
+        code: { type: string }
+        name: { type: string }
+        productCount: { type: integer }
+        children:
+          type: array
+          items: { $ref: '#/components/schemas/CategoryNode' }
+
+    Category:
+      type: object
+      properties:
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        media: { $ref: '#/components/schemas/Media' }
+        breadcrumbs:
+          type: array
+          items: { $ref: '#/components/schemas/CategoryNode' }
+        availableFacets:
+          type: array
+          description: Facet template for this category — differs by category.
+          items: { $ref: '#/components/schemas/FacetDefinition' }
+
+    CollectionSummary:
+      type: object
+      properties:
+        code: { type: string }
+        name: { type: string }
+        type: { type: string, enum: [SEASONAL, CAMPAIGN, CAPSULE, COLLAB, EVERGREEN] }
+        seasonCode: { type: string }
+        heroMedia: { $ref: '#/components/schemas/Media' }
+        launchAt: { type: string, format: date-time }
+
+    Collection:
+      allOf:
+        - $ref: '#/components/schemas/CollectionSummary'
+        - type: object
+          properties:
+            description: { type: string }
+            productCount: { type: integer }
+
+    Media:
+      type: object
+      properties:
+        url: { type: string, format: uri }
+        altText: { type: string }
+        renditions:
+          type: object
+          additionalProperties: { type: string, format: uri }
+          description: 'format -> URL, e.g. thumbnail/zoom/hero'
+
+    Product:
+      type: object
+      properties:
+        code: { type: string }
+        name: { type: string }
+        summary: { type: string }
+        description: { type: string }
+        brand: { type: object, properties: { code: { type: string }, name: { type: string } } }
+        collections:
+          type: array
+          items: { $ref: '#/components/schemas/CollectionSummary' }
+        gender: { type: string, enum: [WOMEN, MEN, UNISEX, GIRLS, BOYS, BABY] }
+        ageGroup: { type: string, enum: [ADULT, TEEN, KIDS, INFANT] }
+        seasonCode: { type: string }
+        price: { $ref: '#/components/schemas/PriceInfo' }
+        media:
+          type: array
+          items: { $ref: '#/components/schemas/Media' }
+        attributes:
+          type: array
+          description: 'Tier-3 descriptive facets: fabric, fit, occasion, care ...'
+          items: { $ref: '#/components/schemas/ProductAttribute' }
+        variantAxes:
+          type: array
+          items: { $ref: '#/components/schemas/VariantAxis' }
+        rating: { $ref: '#/components/schemas/RatingSummary' }
+        categories:
+          type: array
+          items: { $ref: '#/components/schemas/CategoryNode' }
+        references:
+          type: array
+          description: Cross-sell / complete-the-look
+          items: { $ref: '#/components/schemas/ProductReference' }
+
+    PriceInfo:
+      type: object
+      properties:
+        current: { $ref: '#/components/schemas/Money' }
+        mrp: { $ref: '#/components/schemas/Money' }
+        discountPercent: { type: number }
+        fromPrice: { $ref: '#/components/schemas/Money', description: Lowest price across variants }
+
+    ProductAttribute:
+      type: object
+      properties:
+        code: { type: string }
+        name: { type: string }
+        values: { type: array, items: { type: string } }
+        unit: { type: string }
+
+    VariantAxis:
+      type: object
+      properties:
+        code: { type: string, description: 'size, color ...' }
+        name: { type: string }
+        position: { type: integer }
+        values:
+          type: array
+          items:
+            type: object
+            properties:
+              code: { type: string }
+              name: { type: string }
+              swatchMedia: { $ref: '#/components/schemas/Media' }
+
+    VariantMatrix:
+      type: object
+      properties:
+        productCode: { type: string }
+        axes:
+          type: array
+          items: { $ref: '#/components/schemas/VariantAxis' }
+        variants:
+          type: array
+          items:
+            type: object
+            properties:
+              sku: { type: string }
+              axisValues:
+                type: object
+                additionalProperties: { type: string }
+                description: 'axisCode -> valueCode'
+              price: { $ref: '#/components/schemas/PriceInfo' }
+              inStock: { type: boolean }
+              lowStock: { type: boolean }
+
+    ProductReference:
+      type: object
+      properties:
+        type: { type: string, enum: [CROSS_SELL, UP_SELL, SIMILAR, COMPLETE_THE_LOOK, ACCESSORY] }
+        product: { $ref: '#/components/schemas/ProductSummary' }
+
+    ProductSummary:
+      type: object
+      properties:
+        code: { type: string }
+        name: { type: string }
+        brandName: { type: string }
+        price: { $ref: '#/components/schemas/PriceInfo' }
+        primaryMedia: { $ref: '#/components/schemas/Media' }
+        rating: { $ref: '#/components/schemas/RatingSummary' }
+        availableColors: { type: integer }
+
+    ProductSearchResult:
+      type: object
+      properties:
+        products:
+          type: array
+          items: { $ref: '#/components/schemas/ProductSummary' }
+        facets:
+          type: array
+          items: { $ref: '#/components/schemas/Facet' }
+        totalCount: { type: integer }
+        nextCursor: { type: string }
+        appliedFilters: { type: array, items: { type: string } }
+        spellingSuggestion: { type: string }
+
+    FacetDefinition:
+      type: object
+      properties:
+        code: { type: string }
+        name: { type: string }
+        type: { type: string, enum: [SINGLE_SELECT, MULTI_SELECT_OR, MULTI_SELECT_AND, RANGE] }
+
+    Facet:
+      allOf:
+        - $ref: '#/components/schemas/FacetDefinition'
+        - type: object
+          properties:
+            values:
+              type: array
+              items:
+                type: object
+                properties:
+                  code: { type: string }
+                  name: { type: string }
+                  count: { type: integer }
+                  selected: { type: boolean }
+
+    Suggestion:
+      type: object
+      properties:
+        term: { type: string }
+        type: { type: string, enum: [KEYWORD, PRODUCT, CATEGORY, BRAND, COLLECTION] }
+        code: { type: string }
+
+    RatingSummary:
+      type: object
+      properties:
+        average: { type: number }
+        count: { type: integer }
+        distribution:
+          type: object
+          additionalProperties: { type: integer }
+          description: 'star -> count'
+
+    Review:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        title: { type: string }
+        body: { type: string }
+        authorName: { type: string }
+        verifiedPurchase: { type: boolean }
+        fitFeedback: { type: string, enum: [RUNS_SMALL, TRUE_TO_SIZE, RUNS_LARGE] }
+        variantSummary: { type: string, description: 'e.g. "Size M / Red"' }
+        media: { type: array, items: { $ref: '#/components/schemas/Media' } }
+        helpfulCount: { type: integer }
+        status: { type: string, enum: [PENDING, APPROVED, REJECTED, FLAGGED] }
+        createdAt: { type: string, format: date-time }
+
+    ReviewCreate:
+      type: object
+      required: [rating]
+      properties:
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        title: { type: string, maxLength: 200 }
+        body: { type: string, maxLength: 5000 }
+        sku: { type: string }
+        fitFeedback: { type: string, enum: [RUNS_SMALL, TRUE_TO_SIZE, RUNS_LARGE] }
+        mediaIds: { type: array, items: { type: string, format: uuid } }
+
+    ReviewPage:
+      type: object
+      properties:
+        summary: { $ref: '#/components/schemas/RatingSummary' }
+        fitBreakdown:
+          type: object
+          additionalProperties: { type: integer }
+        reviews: { type: array, items: { $ref: '#/components/schemas/Review' } }
+        nextCursor: { type: string }
+
+    Availability:
+      type: object
+      properties:
+        sku: { type: string }
+        onlineAvailable: { type: boolean }
+        onlineQuantity: { type: integer, description: Suppressed above a threshold to avoid leaking stock levels }
+        lowStock: { type: boolean }
+        pickupLocations:
+          type: array
+          items:
+            type: object
+            properties:
+              storeCode: { type: string }
+              storeName: { type: string }
+              distanceKm: { type: number }
+              available: { type: boolean }
+              readyBy: { type: string, format: date-time }
+
+    PickupLocation:
+      type: object
+      properties:
+        code: { type: string }
+        name: { type: string }
+        address: { $ref: '#/components/schemas/Address' }
+        latitude: { type: number }
+        longitude: { type: number }
+        phone: { type: string }
+        distanceKm: { type: number }
+        pickupEnabled: { type: boolean }
+        openingHours:
+          type: array
+          items:
+            type: object
+            properties:
+              dayOfWeek: { type: integer, minimum: 0, maximum: 6 }
+              opensAt: { type: string }
+              closesAt: { type: string }
+              closed: { type: boolean }
+
+    Cart:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        guestToken: { type: string, description: Present only for anonymous carts }
+        currency: { type: string }
+        entries: { type: array, items: { $ref: '#/components/schemas/CartEntry' } }
+        appliedCoupons:
+          type: array
+          items: { type: object, properties: { code: { type: string }, description: { type: string } } }
+        appliedPromotions: { type: array, items: { $ref: '#/components/schemas/AppliedPromotion' } }
+        potentialPromotions:
+          type: array
+          description: '"Add Rs.200 more to get free shipping"'
+          items: { $ref: '#/components/schemas/AppliedPromotion' }
+        totals: { $ref: '#/components/schemas/CartTotals' }
+
+    CartEntry:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        sku: { type: string }
+        productCode: { type: string }
+        productName: { type: string }
+        variantSummary: { type: string }
+        media: { $ref: '#/components/schemas/Media' }
+        quantity: { type: integer }
+        unitPrice: { $ref: '#/components/schemas/Money' }
+        lineTotal: { $ref: '#/components/schemas/Money' }
+        discount: { $ref: '#/components/schemas/Money' }
+        isGift: { type: boolean }
+        inStock: { type: boolean }
+
+    CartTotals:
+      type: object
+      properties:
+        subtotal: { $ref: '#/components/schemas/Money' }
+        discount: { $ref: '#/components/schemas/Money' }
+        tax: { $ref: '#/components/schemas/Money' }
+        deliveryCost: { $ref: '#/components/schemas/Money' }
+        grandTotal: { $ref: '#/components/schemas/Money' }
+        totalSavings: { $ref: '#/components/schemas/Money' }
+
+    AppliedPromotion:
+      type: object
+      properties:
+        code: { type: string }
+        message: { type: string }
+        discount: { $ref: '#/components/schemas/Money' }
+
+    CartModificationResult:
+      type: object
+      description: Returns the cart plus any server-side adjustments the client must surface.
+      properties:
+        cart: { $ref: '#/components/schemas/Cart' }
+        modifications:
+          type: array
+          items:
+            type: object
+            properties:
+              type:
+                type: string
+                enum: [QUANTITY_REDUCED, ENTRY_REMOVED, COUPON_RELEASED, PRICE_CHANGED, GIFT_ADDED, GIFT_REMOVED]
+              message: { type: string }
+              entryId: { type: string, format: uuid }
+
+    CheckoutState:
+      type: object
+      properties:
+        cartId: { type: string, format: uuid }
+        fulfilmentType: { type: string, enum: [DELIVERY, PICKUP] }
+        deliveryAddress: { $ref: '#/components/schemas/Address' }
+        pickupStore: { $ref: '#/components/schemas/PickupLocation' }
+        deliveryMode: { type: object, properties: { code: { type: string }, name: { type: string }, cost: { $ref: '#/components/schemas/Money' } } }
+        availableDeliveryModes:
+          type: array
+          items: { type: object, properties: { code: { type: string }, name: { type: string }, cost: { $ref: '#/components/schemas/Money' } } }
+        paymentStatus: { type: string, enum: [NONE, INTENT_CREATED, AUTHORIZED] }
+        readyToPlace: { type: boolean }
+        outstandingSteps: { type: array, items: { type: string } }
+        totals: { $ref: '#/components/schemas/CartTotals' }
+
+    PaymentIntent:
+      type: object
+      properties:
+        intentId: { type: string }
+        gateway: { type: string }
+        methodType: { type: string }
+        action: { type: string, enum: [REDIRECT, SDK_HANDOFF, NONE] }
+        redirectUrl: { type: string, format: uri }
+        sdkPayload: { type: object, additionalProperties: true }
+        expiresAt: { type: string, format: date-time }
+
+    Order:
+      type: object
+      properties:
+        orderNumber: { type: string }
+        status:
+          type: string
+          enum: [PLACED, AWAITING_PAYMENT, PAYMENT_FAILED, AWAITING_APPROVAL, CONFIRMED,
+                 IN_FULFILMENT, PARTIALLY_SHIPPED, SHIPPED, DELIVERED, COMPLETED, CANCELLED]
+        paymentStatus: { type: string, enum: [PENDING, AUTHORIZED, PAID, PARTIALLY_REFUNDED, REFUNDED, FAILED] }
+        fulfilmentType: { type: string, enum: [DELIVERY, PICKUP] }
+        placedAt: { type: string, format: date-time }
+        guestLookupToken: { type: string, description: Returned once, at placement, for guest orders }
+        entries: { type: array, items: { $ref: '#/components/schemas/OrderEntry' } }
+        shippingAddress: { $ref: '#/components/schemas/Address' }
+        pickupStore: { $ref: '#/components/schemas/PickupLocation' }
+        totals: { $ref: '#/components/schemas/CartTotals' }
+        consignments: { type: array, items: { $ref: '#/components/schemas/Consignment' } }
+        returnable: { type: boolean }
+        returnWindowEndsAt: { type: string, format: date-time }
+
+    OrderEntry:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        sku: { type: string }
+        productName: { type: string }
+        variantSummary: { type: string }
+        media: { $ref: '#/components/schemas/Media' }
+        quantity: { type: integer }
+        unitPrice: { $ref: '#/components/schemas/Money' }
+        lineTotal: { $ref: '#/components/schemas/Money' }
+        hsnCode: { type: string, description: GST invoice line requirement }
+        returnableQuantity: { type: integer }
+
+    Consignment:
+      type: object
+      properties:
+        code: { type: string }
+        status:
+          type: string
+          enum: [PENDING, SENT_TO_WAREHOUSE, PICKED, PACKED, SHIPPED, IN_TRANSIT,
+                 DELIVERED, READY_FOR_PICKUP, PICKED_UP, CANCELLED]
+        carrier: { type: string }
+        trackingId: { type: string }
+        trackingUrl: { type: string, format: uri }
+        entries: { type: array, items: { type: object, properties: { orderEntryId: { type: string, format: uuid }, quantity: { type: integer } } } }
+
+    OrderPage:
+      type: object
+      properties:
+        orders: { type: array, items: { $ref: '#/components/schemas/Order' } }
+        nextCursor: { type: string }
+
+    ReturnCreate:
+      type: object
+      required: [entries, reason]
+      properties:
+        reason: { type: string, enum: [SIZE_ISSUE, DAMAGED, NOT_AS_DESCRIBED, QUALITY, WRONG_ITEM, CHANGED_MIND] }
+        comment: { type: string, maxLength: 1000 }
+        entries:
+          type: array
+          items:
+            type: object
+            required: [orderEntryId, quantity]
+            properties:
+              orderEntryId: { type: string, format: uuid }
+              quantity: { type: integer, minimum: 1 }
+
+    ReturnRequest:
+      type: object
+      properties:
+        code: { type: string }
+        status:
+          type: string
+          enum: [REQUESTED, APPROVED, PICKUP_SCHEDULED, IN_TRANSIT, RECEIVED,
+                 QC_PASSED, QC_FAILED, REFUNDED, REJECTED, CANCELLED]
+        reason: { type: string }
+        estimatedRefund: { $ref: '#/components/schemas/Money' }
+        pickupScheduledAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+
+    Customer:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        phone: { type: string }
+        firstName: { type: string }
+        lastName: { type: string }
+        preferredLocale: { type: string }
+
+    CustomerUpdate:
+      type: object
+      properties:
+        firstName: { type: string }
+        lastName: { type: string }
+        preferredLocale: { type: string }
+
+    Address:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        label: { type: string }
+        recipientName: { type: string }
+        phone: { type: string }
+        line1: { type: string }
+        line2: { type: string }
+        landmark: { type: string }
+        city: { type: string }
+        state: { type: string }
+        postalCode: { type: string }
+        country: { type: string }
+        isDefaultShipping: { type: boolean }
+
+    AddressInput:
+      type: object
+      required: [recipientName, phone, line1, city, state, postalCode]
+      properties:
+        label: { type: string }
+        recipientName: { type: string }
+        phone: { type: string }
+        line1: { type: string }
+        line2: { type: string }
+        landmark: { type: string }
+        city: { type: string }
+        state: { type: string }
+        postalCode: { type: string, pattern: '^[1-9][0-9]{5}$', description: Indian PIN code }
+        country: { type: string, default: IN }
+
+    NotificationPreference:
+      type: object
+      required: [channel, category, optedIn]
+      properties:
+        channel: { type: string, enum: [EMAIL, SMS, WHATSAPP, PUSH] }
+        category: { type: string, enum: [TRANSACTIONAL, MARKETING, BACK_IN_STOCK, PRICE_DROP, REVIEW_REQUEST] }
+        optedIn: { type: boolean }
+
+    TokenResponse:
+      type: object
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        expiresIn: { type: integer }
+        isNewCustomer: { type: boolean }
+
+    Wishlist:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        entries:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              product: { $ref: '#/components/schemas/ProductSummary' }
+              sku: { type: string }
+              inStock: { type: boolean }
+              addedAt: { type: string, format: date-time }
+
+    CmsPage:
+      type: object
+      properties:
+        id: { type: string }
+        pageType: { type: string }
+        title: { type: string }
+        seo: { type: object, properties: { title: { type: string }, description: { type: string } } }
+        slots:
+          type: array
+          items:
+            type: object
+            properties:
+              slotCode: { type: string }
+              components:
+                type: array
+                items:
+                  type: object
+                  required: [componentType]
+                  properties:
+                    id: { type: string }
+                    componentType: { type: string, description: Resolved to an Angular component client-side }
+                    content: { type: object, additionalProperties: true }

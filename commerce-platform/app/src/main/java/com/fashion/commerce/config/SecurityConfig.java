@@ -1,0 +1,152 @@
+package com.fashion.commerce.config;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.convert.converter.Converter;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+
+import java.util.Collection;
+import java.util.List;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.SecurityFilterChain;
+
+/**
+ * Which routes need a token.
+ *
+ * <p>Only the filter chain lives here. How tokens are signed and verified is the
+ * identity module's business — see {@code UserSecurityConfig} — so this class
+ * needs nothing from inside another module.
+ *
+ * <p>Sessions are disabled outright: a storefront that issues JWTs and also keeps
+ * a server session ends up with two sources of truth about who the caller is, and
+ * they drift. CSRF is off for the same reason — there is no cookie for an
+ * attacker's site to cause the browser to send.
+ */
+@Configuration
+class SecurityConfig {
+
+    @Bean
+    SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+        return http
+            .csrf(csrf -> csrf.disable())
+            .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .authorizeHttpRequests(auth -> auth
+                // Browsing and the whole guest path stay open: requiring a login to
+                // see a product page, or to build a cart, would be a conversion
+                // disaster and is not a security boundary.
+                //
+                // The webhook authenticates by HMAC signature rather than a bearer
+                // token — the provider has no way to hold one — and an unsigned
+                // request is rejected with 401 inside the service.
+                .requestMatchers("/storefront/**", "/auth/**", "/webhooks/**",
+                                 "/actuator/health").permitAll()
+
+                // The OAuth2 token endpoint is how a client obtains the token
+                // every OCC route requires, so it cannot itself require one.
+                // It authenticates by client credentials in the request body.
+                .requestMatchers("/authorizationserver/oauth/token").permitAll()
+
+                // The OCC surface is oauth2-secured, as its contract declares.
+                // `basic` is the catalogue-read scope: an authenticated client
+                // without it gets 403 rather than 401, which is the distinction
+                // the contract draws and an OCC client branches on.
+                .requestMatchers("/occ/v2/**").hasAuthority("SCOPE_basic")
+
+                // Everything under /account is personal data: profile, addresses,
+                // wishlist. Ownership is additionally enforced in every query.
+                .requestMatchers("/account/**").authenticated()
+
+                // Signing in is open; everything else under /staff is not, and
+                // ADMIN specifically — an operator must not be able to widen
+                // their own roles or create a second account for themselves.
+                .requestMatchers("/staff/auth/**").permitAll()
+                .requestMatchers("/staff/operators/**").hasRole("ADMIN")
+                .requestMatchers("/staff/**").authenticated()
+
+                // Back-office writes, guarded by role rather than merely by
+                // being logged in: the person counting a shelf should not be
+                // able to reprice it.
+                .requestMatchers("/admin/v1/catalog/**").hasAnyRole("ADMIN", "MERCHANDISER")
+                .requestMatchers("/admin/v1/prices/**").hasAnyRole("ADMIN", "MERCHANDISER")
+                .requestMatchers("/admin/v1/stock/**").hasAnyRole("ADMIN", "INVENTORY")
+                .requestMatchers("/admin/v1/search/**").hasAnyRole("ADMIN", "MERCHANDISER")
+
+                // Returns are split deliberately. Customer service decides
+                // whether one is accepted and books the collection; certifying
+                // that a garment came back resellable, and releasing the money,
+                // belong to the warehouse. The person who wants the customer
+                // happy should not also be the one signing off the inspection.
+                .requestMatchers("/admin/v1/returns/*/inspect",
+                                 "/admin/v1/returns/*/refund")
+                    .hasAnyRole("ADMIN", "INVENTORY")
+                .requestMatchers("/admin/v1/returns/**")
+                    .hasAnyRole("ADMIN", "CUSTOMER_SERVICE", "INVENTORY")
+
+                // Support reads reviews all day; letting them moderate is the
+                // point of having the role at all.
+                .requestMatchers("/admin/v1/reviews/**")
+                    .hasAnyRole("ADMIN", "MERCHANDISER", "CUSTOMER_SERVICE")
+
+                // Every order across every customer — the back-office view
+                // customer service needs for triage, not the storefront's
+                // self-service lookup scoped to one shopper's session.
+                .requestMatchers("/admin/v1/orders/**")
+                    .hasAnyRole("ADMIN", "CUSTOMER_SERVICE")
+
+                .requestMatchers("/admin/**").authenticated()
+
+                // Product imagery, served as static resources. An <img src>
+                // cannot carry an Authorization header, and requiring one would
+                // also make the responses uncacheable by a CDN — which is the
+                // wrong trade for bytes we publish deliberately.
+                .requestMatchers("/media/**").permitAll()
+
+                // Deny by default.
+                //
+                // This line is the point of the change. With permitAll here, an
+                // endpoint added without a matching rule shipped open and
+                // nothing said so — the failure mode was a quiet hole in
+                // production. Closed by default turns the same mistake into a
+                // 403 in a test, which is where you want to find it.
+                //
+                // Nothing above this line changes behaviour; every route that
+                // worked before still matches an explicit rule.
+                .anyRequest().denyAll())
+            .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt
+                .jwtAuthenticationConverter(staffAwareConverter())))
+            .build();
+    }
+
+    /**
+     * Turns the token's {@code roles} claim into Spring authorities.
+     *
+     * <p>Prefixed with {@code ROLE_} because {@code hasRole} adds that prefix
+     * before comparing — without it every role check silently fails closed, which
+     * looks like a permissions bug and is the sort of thing that gets "fixed" by
+     * loosening the rule.
+     *
+     * <p>Only staff tokens carry roles, so a shopper's token produces no
+     * authorities and cannot satisfy any of the rules above.
+     */
+    private Converter<Jwt, AbstractAuthenticationToken> staffAwareConverter() {
+        JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
+        converter.setJwtGrantedAuthoritiesConverter(jwt -> {
+            Collection<GrantedAuthority> authorities =
+                new JwtGrantedAuthoritiesConverter().convert(jwt);
+            if (!"staff".equals(jwt.getClaimAsString("typ"))) return authorities;
+
+            List<String> roles = jwt.getClaimAsStringList("roles");
+            if (roles != null) {
+                roles.forEach(role -> authorities.add(new SimpleGrantedAuthority("ROLE_" + role)));
+            }
+            return authorities;
+        });
+        return converter;
+    }
+}

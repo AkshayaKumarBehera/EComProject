@@ -1,0 +1,80 @@
+package com.fashion.commerce.catalog.api;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/** The only surface other modules may call. Implementation stays package-private. */
+public interface ProductQueryService {
+
+    Optional<ProductSummary> findByCode(String code);
+
+    /** By id, for callers holding a stored reference — a wishlist entry, an order line. */
+    Optional<ProductSummary> findById(UUID productId);
+
+    /**
+     * Store-scoped read. Returns empty for a product that exists but is not
+     * published here — deliberately indistinguishable from "does not exist", so
+     * an unreleased style cannot be confirmed by probing one brand's storefront.
+     */
+    Optional<ProductSummary> findByCodeInStore(String code, UUID storeId);
+
+    /** The product page's words: name, summary and description in one read. */
+    Optional<ProductCopy> copyFor(String code, String locale);
+
+    /** Sellable SKUs of a style, in merchandiser order. Feeds the price rollup. */
+    List<UUID> sellableVariantIds(String productCode);
+
+    /**
+     * Sellable SKUs of a style with their axis values, in merchandiser order.
+     *
+     * <p>The product page needs this to render a size or colour picker; without
+     * it there is nothing for a customer to choose.
+     */
+    List<VariantOption> variantsOf(String productCode);
+
+    /**
+     * Whether this product may be sent back at all.
+     *
+     * <p>Innerwear, pierced jewellery and altered garments are routinely
+     * non-returnable. Kept as a question rather than a field on
+     * {@link ProductSummary} because only the returns flow asks it, and widening
+     * a record carried by every listing tile to answer one caller is how those
+     * records grow.
+     */
+    boolean isReturnable(UUID productId);
+
+    /** Everything the cart and order snapshot need about one SKU. */
+    Optional<VariantSummary> findVariant(UUID variantId);
+
+    /**
+     * The one image a cart line or order line shows beside its name.
+     *
+     * <p>Not carried on {@link VariantSummary} itself: that record is deliberately
+     * narrow — enough to price, tax and snapshot a SKU — and a cart line is the
+     * only caller that also needs a picture. Resolves through the same gallery a
+     * product page uses, so a cart never shows artwork the page itself would not.
+     */
+    Optional<String> primaryImageUrl(UUID variantId);
+
+    /**
+     * The SKU a client named, which may be a variant code or a style code.
+     *
+     * <p>A style resolves only when it has exactly one variant. Anything else is
+     * ambiguous, and choosing a size on the customer's behalf is not a decision
+     * an API should make silently — better to report that the code names a style
+     * and let the client ask which one.
+     */
+    Optional<VariantSummary> findVariantByCode(String code);
+
+    /**
+     * Every product in the catalogue, any status — draft, active or archived
+     * — newest-code-first is not the point here; a merchandiser browsing this
+     * needs everything, not just what a shopper could already find. {@code q},
+     * when given, matches against the product code.
+     */
+    AdminProductPage findAll(int page, int size, String q);
+
+    /** A page of {@link ProductSummary}, spelled out rather than a library type the web layer would have to import. */
+    record AdminProductPage(List<ProductSummary> items, long totalCount, int page, int size) {}
+}

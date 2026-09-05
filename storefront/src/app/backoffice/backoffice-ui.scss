@@ -1,0 +1,59 @@
+// Shared look for every back-office page: a header, a data table, a form
+// card and a status pill. One partial rather than repeating the same rules
+// in nine feature stylesheets.
+
+@mixin page-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: var(--s-4); margin-bottom: var(--s-6);
+  h1 { font-family: var(--f-display); font-size: var(--t-2xl); margin: 0; }
+  p { margin: 0; color: var(--c-ink-muted); font-size: var(--t-sm); }
+}
+
+@mixin card {
+  background: var(--c-surface); border: 1px solid var(--c-border);
+  border-radius: var(--radius-lg); padding: var(--s-6);
+}
+
+@mixin table {
+  width: 100%; border-collapse: collapse; font-size: var(--t-sm);
+  th { text-align: left; text-transform: uppercase; letter-spacing: var(--track-wide);
+       font-size: var(--t-xs); color: var(--c-ink-muted); font-weight: var(--w-semibold);
+       padding: var(--s-3); border-bottom: 1px solid var(--c-border-strong); }
+  td { padding: var(--s-3); border-bottom: 1px solid var(--c-border);
+       font-variant-numeric: tabular-nums; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--c-surface-sunk); }
+}
+
+@mixin pill($tone: neutral) {
+  display: inline-block; padding: 2px var(--s-2); border-radius: var(--radius-pill);
+  font-size: var(--t-xs); font-weight: var(--w-semibold); text-transform: uppercase;
+  letter-spacing: var(--track-wide);
+  @if $tone == success { background: color-mix(in srgb, var(--c-success) 15%, transparent);
+                          color: var(--c-success); }
+  @else if $tone == danger { background: color-mix(in srgb, var(--c-danger) 15%, transparent);
+                              color: var(--c-danger); }
+  @else if $tone == warn { background: color-mix(in srgb, var(--c-urgent) 18%, transparent);
+                            color: var(--c-urgent); }
+  @else { background: var(--c-surface-deep); color: var(--c-ink-soft); }
+}
+
+@mixin btn($variant: primary) {
+  font: inherit; font-size: var(--t-sm); font-weight: var(--w-semibold);
+  padding: var(--s-2) var(--s-4); border-radius: var(--radius); cursor: pointer;
+  border: 1px solid transparent;
+  @if $variant == primary { background: var(--c-accent); color: #fff; }
+  @else if $variant == ghost { background: transparent; border-color: var(--c-border-strong);
+                                color: var(--c-ink); }
+  @else if $variant == danger { background: transparent; border-color: var(--c-danger);
+                                 color: var(--c-danger); }
+  &:disabled { opacity: 0.5; cursor: default; }
+}
+
+@mixin field {
+  display: grid; gap: var(--s-2); font-size: var(--t-sm); color: var(--c-ink-soft);
+  input, select, textarea {
+    font: inherit; padding: var(--s-2) var(--s-3); border: 1px solid var(--c-border-strong);
+    border-radius: var(--radius); background: var(--c-surface); color: var(--c-ink);
+  }
+}

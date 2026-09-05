@@ -1,0 +1,92 @@
+<section aria-labelledby="addr-h">
+  <header class="block-head">
+    <h2 id="addr-h">My addresses</h2>
+    @if (!formOpen()) {
+      <button type="button" class="add-link" (click)="openForm()">
+        <span class="plus" aria-hidden="true">+</span> Add a new address
+      </button>
+    }
+  </header>
+
+  @if (error(); as message) { <p class="error" role="alert">{{ message }}</p> }
+
+  @if (formOpen()) {
+    <form class="form" (submit)="save($event)">
+      <div class="row">
+        <div><label for="recipientName">Full name</label>
+          <input id="recipientName" name="recipientName" required
+                 [value]="editing()?.recipientName ?? ''"></div>
+        <div><label for="phone">Mobile</label>
+          <input id="phone" name="phone" type="tel" inputmode="numeric" required
+                 pattern="[6-9][0-9]{9}" maxlength="10"
+                 [value]="editing()?.phone ?? ''"></div>
+      </div>
+
+      <label for="line1">Flat, house no., building</label>
+      <input id="line1" name="line1" required [value]="editing()?.line1 ?? ''">
+
+      <label for="line2">Area, street, sector</label>
+      <input id="line2" name="line2" [value]="editing()?.line2 ?? ''">
+
+      <!-- A landmark is a real navigational field in India, not decoration:
+           couriers routinely find an address by it rather than by number. -->
+      <label for="landmark">Landmark</label>
+      <input id="landmark" name="landmark" placeholder="e.g. near Park Circus"
+             [value]="editing()?.landmark ?? ''">
+
+      <div class="row">
+        <div><label for="city">City</label>
+          <input id="city" name="city" required [value]="editing()?.city ?? ''"></div>
+        <div><label for="state">State</label>
+          <input id="state" name="state" required [value]="editing()?.state ?? ''"></div>
+        <div><label for="postalCode">PIN code</label>
+          <input id="postalCode" name="postalCode" inputmode="numeric" required
+                 pattern="[1-9][0-9]{5}" maxlength="6"
+                 [value]="editing()?.postalCode ?? ''"></div>
+      </div>
+
+      <label for="label">Save as</label>
+      <input id="label" name="label" placeholder="Home, Office"
+             [value]="editing()?.label ?? ''">
+
+      <label class="check">
+        <input type="checkbox" name="makeDefault" [checked]="editing()?.defaultShipping ?? false">
+        Make this my default address
+      </label>
+
+      <div class="form-actions">
+        <button type="submit" class="btn" [disabled]="busy()">
+          {{ busy() ? 'Saving…' : (editing() ? 'Save changes' : 'Add address') }}
+        </button>
+        <button type="button" class="link" (click)="closeForm()">Cancel</button>
+      </div>
+    </form>
+  }
+
+  @if (addresses().length === 0 && !formOpen()) {
+    <p class="empty">No addresses saved yet.</p>
+  }
+
+  <ul class="cards">
+    @for (address of addresses(); track address.id) {
+      <li class="card">
+        <div class="card-body">
+          @if (address.defaultShipping) { <p class="default-tag">(Default)</p> }
+          <p class="name">{{ address.recipientName }}</p>
+          <address>
+            {{ address.line1 }}@if (address.line2) {, {{ address.line2 }}}<br>
+            @if (address.landmark) { {{ address.landmark }}<br> }
+            {{ address.city }} &nbsp; {{ address.postalCode }}<br>
+            Mobile - &nbsp;{{ address.phone }}
+          </address>
+        </div>
+
+        <div class="card-actions">
+          <button type="button" (click)="openForm(address)">Edit</button>
+          <span class="divider" aria-hidden="true"></span>
+          <button type="button" (click)="remove(address)">Delete</button>
+        </div>
+      </li>
+    }
+  </ul>
+</section>

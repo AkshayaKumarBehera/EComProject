@@ -1,0 +1,151 @@
+package com.fashion.commerce.catalog.domain;
+
+import com.fashion.commerce.catalog.api.MediaService;
+import com.fashion.commerce.catalog.api.MediaView;
+import com.fashion.commerce.catalog.api.ProductCopy;
+import com.fashion.commerce.catalog.api.ProductQueryService;
+import com.fashion.commerce.catalog.api.ProductSummary;
+import com.fashion.commerce.catalog.api.VariantOption;
+import com.fashion.commerce.catalog.api.VariantSummary;
+import com.fashion.commerce.catalog.persistence.ProductRepository;
+import com.fashion.commerce.catalog.persistence.CatalogListingRepository;
+import com.fashion.commerce.catalog.persistence.ProductTranslationRepository;
+import com.fashion.commerce.catalog.persistence.ProductVariantRepository;
+import com.fashion.commerce.shared.error.BusinessException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * No interface-per-service ceremony: the inventory showed 91% of SAP's service
+ * interfaces had exactly one implementation. An interface exists here only
+ * because this one IS the published cross-module contract.
+ */
+@Service
+class DefaultProductQueryService implements ProductQueryService {
+
+    private final ProductRepository repository;
+    private final ProductVariantRepository variants;
+    private final ProductTranslationRepository translations;
+    private final CatalogListingRepository listings;
+    private final MediaService media;
+
+    DefaultProductQueryService(ProductRepository repository, ProductVariantRepository variants,
+                               ProductTranslationRepository translations,
+                               CatalogListingRepository listings, MediaService media) {
+        this.repository = repository;
+        this.variants = variants;
+        this.translations = translations;
+        this.listings = listings;
+        this.media = media;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ProductSummary> findByCode(String code) {
+        return repository.findByCode(code).map(this::summarise);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ProductSummary> findByCodeInStore(String code, UUID storeId) {
+        return repository.findByCodeVisibleIn(code, storeId).map(this::summarise);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ProductCopy> copyFor(String code, String locale) {
+        return repository.findByCode(code)
+            .map(product -> translations.copyOf(product.getId(), locale));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isReturnable(UUID productId) {
+        // Absent product reads as non-returnable: refusing a return for something
+        // we cannot identify is the safer of the two mistakes.
+        return repository.findById(productId).map(Product::isReturnable).orElse(false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UUID> sellableVariantIds(String productCode) {
+        Product product = repository.findByCode(productCode)
+            .orElseThrow(() -> BusinessException.notFound("Product", productCode));
+        return variants.findByProductIdAndStatusOrderByPositionAsc(product.getId(), "ACTIVE")
+            .stream().map(ProductVariant::getId).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<VariantOption> variantsOf(String productCode) {
+        Product product = repository.findByCode(productCode)
+            .orElseThrow(() -> BusinessException.notFound("Product", productCode));
+        return listings.variantOptions(product.getId());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ProductSummary> findById(UUID productId) {
+        return repository.findById(productId).map(this::summarise);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<VariantSummary> findVariant(UUID variantId) {
+        return variants.findById(variantId).map(v -> {
+            Product p = v.getProduct();
+                return new VariantSummary(v.getId(), p.getId(), v.getSku(),
+                p.getCode(), translations.displayName(p.getId()), p.getTaxClassId(), v.getStatus());
+        });
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<VariantSummary> findVariantByCode(String code) {
+        Optional<VariantSummary> bySku = variants.findBySku(code).map(this::summarise);
+        if (bySku.isPresent()) return bySku;
+
+        // Not a SKU, so try it as a style. Only a style with a single variant
+        // can be resolved without guessing which size the customer meant.
+        return repository.findByCode(code)
+            .map(p -> variants.findByProductIdAndStatusOrderByPositionAsc(p.getId(), "ACTIVE"))
+            .filter(list -> list.size() == 1)
+            .map(list -> summarise(list.getFirst()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> primaryImageUrl(UUID variantId) {
+        return variants.findById(variantId)
+            .flatMap(v -> media.galleryFor(v.getProduct().getCode(), variantId, "grid")
+                .stream().findFirst().map(MediaView::url));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AdminProductPage findAll(int page, int size, String q) {
+        var pageable = PageRequest.of(page, Math.min(size, 100), Sort.by(Sort.Direction.ASC, "code"));
+        var result = (q == null || q.isBlank())
+            ? repository.findAll(pageable)
+            : repository.findByCodeContainingIgnoreCase(q.trim(), pageable);
+        List<ProductSummary> items = result.getContent().stream().map(this::summarise).toList();
+        return new AdminProductPage(items, result.getTotalElements(), page, size);
+    }
+
+    private VariantSummary summarise(com.fashion.commerce.catalog.domain.ProductVariant v) {
+        Product p = v.getProduct();
+        return new VariantSummary(v.getId(), p.getId(), v.getSku(),
+            p.getCode(), translations.displayName(p.getId()), p.getTaxClassId(), v.getStatus());
+    }
+
+    private ProductSummary summarise(Product p) {
+        return new ProductSummary(p.getId(), p.getCode(), translations.displayName(p.getId()),
+            p.getStatus(), p.getGender());
+    }
+}

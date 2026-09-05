@@ -1,0 +1,30 @@
+@use '../backoffice-ui' as ui;
+
+.head { @include ui.page-head; }
+.card { @include ui.card; margin-bottom: var(--s-4); }
+table { @include ui.table; }
+.pill { @include ui.pill; }
+.error { color: var(--c-danger); font-size: var(--t-sm); }
+.empty { color: var(--c-ink-muted); font-size: var(--t-sm); }
+
+h2 { font-size: var(--t-base); margin: 0 0 var(--s-4); }
+
+dl { display: grid; grid-template-columns: auto 1fr; gap: var(--s-2) var(--s-4);
+     font-size: var(--t-sm); margin: 0; }
+dt { color: var(--c-ink-muted); }
+dd { margin: 0; }
+
+.actions { display: grid; gap: var(--s-5); }
+.action { display: grid; gap: var(--s-3); align-items: start; max-width: 420px; }
+.action label { @include ui.field; }
+
+.hint { color: var(--c-ink-muted); font-size: var(--t-sm); margin: 0; }
+
+.line-qc { display: grid; grid-template-columns: 1fr auto auto 1fr; gap: var(--s-3);
+           align-items: center; font-size: var(--t-sm); }
+.line-qc input[type="text"] { font: inherit; padding: var(--s-2); border: 1px solid var(--c-border-strong);
+                               border-radius: var(--radius); }
+.pass { display: flex; align-items: center; gap: var(--s-1); white-space: nowrap; }
+
+.btn { @include ui.btn; justify-self: start; }
+.btn.danger { @include ui.btn(danger); }

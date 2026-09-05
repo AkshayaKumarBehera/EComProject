@@ -1,0 +1,22 @@
+@if (products().length) {
+  <section class="rail-section" [attr.aria-label]="title()">
+    <header class="section-head">
+      <div>
+        <h2>{{ title() }}</h2>
+        @if (subtitle(); as sub) { <p class="sub">{{ sub }}</p> }
+      </div>
+      @if (viewAllHref(); as href) {
+        <a class="view-all" [href]="href">View all</a>
+      }
+    </header>
+
+    <!-- A scroll-snapping row rather than a JS carousel: it works before
+         hydration, honours reduced motion, and is how a phone expects to
+         behave. -->
+    <ul class="rail">
+      @for (product of products(); track product.code) {
+        <li><app-product-card [product]="product" /></li>
+      }
+    </ul>
+  </section>
+}

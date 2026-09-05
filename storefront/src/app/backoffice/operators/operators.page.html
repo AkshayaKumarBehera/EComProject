@@ -1,0 +1,77 @@
+<div class="head">
+  <h1>Operators</h1>
+  <p>Everyone with back-office access.</p>
+</div>
+
+@if (error(); as message) {
+  <p class="error" role="alert">{{ message }}</p>
+}
+
+<div class="card">
+  @if (operators(); as list) {
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Email</th>
+          <th>Status</th>
+          <th>Roles</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (op of list; track op.id) {
+          <tr>
+            <td>{{ op.displayName }}</td>
+            <td>{{ op.email }}</td>
+            <td><span class="pill" [class.danger]="op.status !== 'ACTIVE'">{{ op.status }}</span></td>
+            <td>
+              <div class="roles">
+                @for (role of allRoles; track role) {
+                  <label>
+                    <input type="checkbox" [checked]="draftFor(op).has(role)"
+                           (change)="toggleDraftRole(op, role, $any($event.target).checked)">
+                    {{ role }}
+                  </label>
+                }
+              </div>
+            </td>
+            <td class="row-actions">
+              <button type="button" class="btn ghost" [disabled]="busy() === op.id"
+                      (click)="saveRoles(op)">Save roles</button>
+              @if (op.status === 'ACTIVE') {
+                <button type="button" class="btn danger" [disabled]="busy() === op.id"
+                        (click)="suspend(op)">Suspend</button>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  } @else {
+    <p class="empty">Loading…</p>
+  }
+</div>
+
+<div class="card">
+  <h2>New operator</h2>
+  <div class="new-form">
+    <label>Email <input type="email" [(ngModel)]="newEmail"></label>
+    <label>Password <input type="password" [(ngModel)]="newPassword"
+                            placeholder="At least 12 characters"></label>
+    <label>First name <input type="text" [(ngModel)]="newFirstName"></label>
+    <label>Last name <input type="text" [(ngModel)]="newLastName"></label>
+    <div class="roles">
+      @for (role of allRoles; track role) {
+        <label>
+          <input type="checkbox" [checked]="newRoles.has(role)"
+                 (change)="toggleNewRole(role, $any($event.target).checked)">
+          {{ role }}
+        </label>
+      }
+    </div>
+    <button type="button" class="btn" [disabled]="busy() === 'new'" (click)="createOperator()">
+      Create operator
+    </button>
+  </div>
+</div>

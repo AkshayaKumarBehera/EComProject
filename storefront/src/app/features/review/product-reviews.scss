@@ -1,0 +1,107 @@
+// Tokens are custom properties on :root, so they resolve at runtime
+// without importing anything here.
+
+.reviews { margin-top: var(--s-10); padding-top: var(--s-8);
+           border-top: 1px solid var(--c-border); }
+.reviews h2 { font-size: var(--t-xs); text-transform: uppercase;
+              letter-spacing: var(--track-wide); color: var(--c-ink-soft);
+              margin-bottom: var(--s-6); }
+
+// -------------------------------------------------------------- the layout
+// A narrow, sticky-feeling summary rail beside the reviews themselves — the
+// score and the "write one" prompt stay in view while the list scrolls past,
+// which is the point of putting them beside it rather than above it.
+.layout { display: grid; gap: var(--s-8); grid-template-columns: 1fr; }
+@media (min-width: 780px) {
+  .layout { grid-template-columns: 260px 1fr; align-items: start; }
+}
+
+.sidebar { display: grid; gap: var(--s-6); }
+
+.avg { display: flex; align-items: baseline; gap: var(--s-2); }
+.avg strong { font-family: var(--f-display); font-size: var(--t-2xl);
+              font-weight: var(--w-regular); line-height: 1; }
+.of { font-size: var(--t-sm); color: var(--c-ink-soft); }
+.count { font-size: var(--t-sm); color: var(--c-ink-soft); margin-top: var(--s-1); }
+.fitline { font-size: var(--t-xs); color: var(--c-ink-soft); margin-top: var(--s-2); }
+
+.stars { display: flex; gap: 2px; margin-block: var(--s-1); }
+.stars span { color: var(--c-border-strong); font-size: var(--t-base); }
+.stars span.on { color: var(--c-gold); }
+
+/* The shape of the distribution, not just its mean: a bimodal split and a
+   uniform four-star average look nothing alike here, and should not. */
+.bars { list-style: none; margin: var(--s-2) 0 0; padding: 0; display: grid; gap: var(--s-2); }
+.bars li { display: grid; grid-template-columns: 52px 1fr 38px; gap: var(--s-3);
+           align-items: center; font-size: var(--t-xs); color: var(--c-ink-soft); }
+.track { display: block; height: 14px; background: var(--c-surface-deep);
+         border-radius: 2px; overflow: hidden; }
+.fill { display: block; height: 100%; background: var(--c-gold); }
+.pct { text-align: end; color: var(--c-ink-soft); }
+
+.write-cta { padding-top: var(--s-6); border-top: 1px solid var(--c-border); }
+.write-cta h3 { font-size: var(--t-sm); font-weight: var(--w-semibold); }
+.write-cta p { font-size: var(--t-xs); color: var(--c-ink-soft); margin-top: var(--s-1); }
+.write-cta .btn { margin-top: var(--s-4); }
+.btn.wide { display: block; width: 100%; text-align: center; text-decoration: none; }
+
+// ------------------------------------------------------------- the writing
+.write { display: grid; gap: var(--s-2); max-width: 46rem; }
+.write label, legend { font-size: var(--t-xs); text-transform: uppercase;
+                       letter-spacing: var(--track-wide); color: var(--c-ink-soft);
+                       margin-top: var(--s-3); padding: 0; }
+.write input[type='text'], .write textarea, .write select {
+  width: 100%; padding: var(--s-3); font: inherit; font-size: var(--t-sm);
+  border: 1px solid var(--c-border-strong); background: var(--c-surface); }
+.write textarea { resize: vertical; }
+.rating { border: 0; padding: 0; margin: 0; }
+
+/* Radios, not a slider: five discrete values that a keyboard can reach, with
+   the star as the label rather than as a control of its own. */
+.picker { display: flex; gap: var(--s-1); margin-top: var(--s-2); }
+.picker label { cursor: pointer; margin: 0; }
+.picker input { position: absolute; opacity: 0; width: 0; height: 0; }
+.picker span[aria-hidden] { font-size: var(--t-xl); color: var(--c-border-strong);
+                            line-height: 1; }
+.picker label:hover span[aria-hidden],
+.picker input:checked + span[aria-hidden] { color: var(--c-gold); }
+.picker input:focus-visible + span[aria-hidden] { outline: 2px solid var(--c-accent);
+                                                  outline-offset: 2px; }
+
+.write-actions { display: flex; gap: var(--s-3); margin-top: var(--s-4); }
+.btn { border: 0; cursor: pointer; padding: var(--s-3) var(--s-6);
+       font-size: var(--t-xs); text-transform: uppercase;
+       letter-spacing: var(--track-wide); }
+.primary { background: var(--c-accent); color: #fff; }
+.primary:disabled { opacity: 0.5; cursor: default; }
+.ghost { background: transparent; color: var(--c-ink);
+         border: 1px solid var(--c-border-strong); }
+.ghost:hover { background: var(--c-surface-sunk); }
+
+.posted { font-size: var(--t-sm); color: var(--c-ink-soft); }
+.failure { margin-bottom: var(--s-4); font-size: var(--t-xs); color: var(--c-urgent); }
+.loading, .main .none { font-size: var(--t-sm); color: var(--c-ink-muted); }
+
+// ---------------------------------------------------------------- the list
+.list-h { font-size: var(--t-base); font-weight: var(--w-semibold); margin-bottom: var(--s-4); }
+.write ~ .list-h, .posted ~ .list-h { margin-top: var(--s-8); }
+
+.list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-6); }
+.review { padding-top: var(--s-6); border-top: 1px solid var(--c-border); }
+.review:first-child { padding-top: 0; border-top: 0; }
+.review h4 { font-size: var(--t-base); font-weight: var(--w-semibold);
+             margin-top: var(--s-2); }
+.review .body { font-size: var(--t-sm); line-height: 1.7; color: var(--c-ink-soft);
+                margin-top: var(--s-2); max-width: 62ch; }
+.by { display: flex; flex-wrap: wrap; gap: var(--s-3); margin-top: var(--s-2);
+      font-size: var(--t-xs); color: var(--c-ink-muted); }
+.by .who { color: var(--c-ink-soft); font-weight: var(--w-medium); }
+.by .verified { color: var(--c-discount); }
+.by .fit { border-inline-start: 1px solid var(--c-border);
+           padding-inline-start: var(--s-3); }
+
+.helpful { margin-top: var(--s-3); padding: var(--s-2) var(--s-4); background: none;
+           border: 1px solid var(--c-border); cursor: pointer;
+           font-size: var(--t-xs); color: var(--c-ink-soft); }
+.helpful:hover:not(:disabled) { border-color: var(--c-border-strong); color: var(--c-ink); }
+.helpful:disabled { opacity: 0.6; cursor: default; }

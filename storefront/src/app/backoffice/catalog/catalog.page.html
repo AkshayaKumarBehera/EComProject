@@ -1,0 +1,131 @@
+<div class="head">
+  <h1>Catalog</h1>
+  <p>Every product, any status.</p>
+</div>
+
+<div class="card browse">
+  <div class="search">
+    <input type="text" [(ngModel)]="searchTerm" placeholder="Search by code"
+           (keyup.enter)="page.set(0); search()">
+    <button type="button" class="btn ghost" (click)="page.set(0); search()">Search</button>
+  </div>
+
+  @if (browse(); as data) {
+    <table>
+      <thead>
+        <tr><th>Code</th><th>Name</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+        @for (product of data.items; track product.id) {
+          <tr [class.selected]="product.code === productCode" (click)="select(product)">
+            <td>{{ product.code }}</td>
+            <td>{{ product.name }}</td>
+            <td><span class="pill">{{ product.status }}</span></td>
+          </tr>
+        } @empty {
+          <tr><td colspan="3" class="empty">No products match.</td></tr>
+        }
+      </tbody>
+    </table>
+    <app-pager [page]="data.page" [size]="data.size" [totalCount]="data.totalCount"
+               (pageChange)="goTo($event)" />
+  }
+</div>
+
+<div class="card lookup">
+  <label>Selected product code
+    <input type="text" [(ngModel)]="productCode" placeholder="e.g. SAREE-ZARI-063">
+  </label>
+  <button type="button" class="btn ghost" (click)="lookUp()">Refresh preview</button>
+
+  @if (lookedUp(); as product) {
+    <div class="preview">
+      <strong>{{ product.copy?.name ?? product.product.name }}</strong>
+      <span class="status">{{ product.product.status }}</span>
+      <span class="variants">{{ product.variants.length }} variant(s)</span>
+    </div>
+  } @else if (productCode) {
+    <p class="hint">Not published in any store, so there is no storefront preview — the actions below still work by code.</p>
+  }
+</div>
+
+@if (status(); as message) { <p class="ok">{{ message }}</p> }
+@if (error(); as message) { <p class="error" role="alert">{{ message }}</p> }
+
+<div class="grid">
+  <div class="card">
+    <h2>Publish</h2>
+    <label>Store code <input type="text" [(ngModel)]="storeCode"></label>
+    <div class="row">
+      <button type="button" class="btn" [disabled]="busy()" (click)="publish()">Publish</button>
+      <button type="button" class="btn ghost" [disabled]="busy()" (click)="unpublish()">Unpublish</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Attribute</h2>
+    <label>Attribute code <input type="text" [(ngModel)]="attrName" placeholder="e.g. fabric"></label>
+    <label>Type
+      <select [(ngModel)]="attrType">
+        <option value="TEXT">Text</option>
+        <option value="NUMBER">Number</option>
+        <option value="FLAG">Flag</option>
+        <option value="DATE">Date</option>
+        <option value="OPTION">Option</option>
+      </select>
+    </label>
+    <label>Locale (optional) <input type="text" [(ngModel)]="attrLocale" placeholder="e.g. en-IN"></label>
+
+    @switch (attrType) {
+      @case ('TEXT') { <label>Value <input type="text" [(ngModel)]="attrText"></label> }
+      @case ('NUMBER') { <label>Value <input type="number" [(ngModel)]="attrNumber"></label> }
+      @case ('FLAG') {
+        <label class="check"><input type="checkbox" [(ngModel)]="attrFlag"> True</label>
+      }
+      @case ('DATE') { <label>Value <input type="date" [(ngModel)]="attrDate"></label> }
+      @case ('OPTION') { <label>Option code <input type="text" [(ngModel)]="attrOptionCode"></label> }
+    }
+
+    <label class="check">
+      <input type="checkbox" [(ngModel)]="attrReplace"> Replace existing value (uncheck to add another)
+    </label>
+    <button type="button" class="btn" [disabled]="busy()" (click)="submitAttribute()">Save attribute</button>
+  </div>
+
+  <div class="card">
+    <h2>Category</h2>
+    <label>Category code <input type="text" [(ngModel)]="categoryCode" placeholder="e.g. sarees"></label>
+    <button type="button" class="btn" [disabled]="busy()" (click)="submitCategory()">Add category</button>
+  </div>
+
+  <div class="card">
+    <h2>Media</h2>
+    <p class="hint">Registers a file already uploaded to storage, then attaches it.</p>
+    <label>Storage key <input type="text" [(ngModel)]="mediaStorageKey"></label>
+    <label>MIME type <input type="text" [(ngModel)]="mediaMimeType"></label>
+    <div class="row two">
+      <label>Width <input type="number" [(ngModel)]="mediaWidth"></label>
+      <label>Height <input type="number" [(ngModel)]="mediaHeight"></label>
+    </div>
+    <label>Usage <input type="text" [(ngModel)]="mediaUsage" placeholder="e.g. grid"></label>
+    <label>Position <input type="number" [(ngModel)]="mediaPosition"></label>
+    <label>Variant id (optional) <input type="text" [(ngModel)]="mediaVariantId"></label>
+    <button type="button" class="btn" [disabled]="busy()" (click)="submitMedia()">
+      Register &amp; attach
+    </button>
+  </div>
+
+  <div class="card">
+    <h2>Cross-references</h2>
+    <label>Target product code <input type="text" [(ngModel)]="refTargetCode"></label>
+    <label>Reference type <input type="text" [(ngModel)]="refType"
+                                  placeholder="e.g. COMPLETE_THE_LOOK"></label>
+    <label>Position <input type="number" [(ngModel)]="refPosition"></label>
+    <div class="row">
+      <button type="button" class="btn" [disabled]="busy()" (click)="submitAddReference()">Add</button>
+      <button type="button" class="btn danger" [disabled]="busy()" (click)="submitRemoveReference()">
+        Remove
+      </button>
+    </div>
+  </div>
+</div>

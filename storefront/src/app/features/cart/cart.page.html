@@ -1,0 +1,161 @@
+<app-checkout-header stage="cart" />
+
+<main id="main" class="wrap">
+
+  @if (store.error(); as message) {
+    <p class="error" role="alert">{{ message }}</p>
+  }
+
+  @if (store.isEmpty()) {
+    <section class="empty">
+      <h1>Your bag is empty</h1>
+      <p>Nothing here yet. Everything you add stays in your bag on this device.</p>
+      <a class="btn" [href]="path('c/women')">Start shopping</a>
+    </section>
+  } @else {
+    <div class="layout">
+      <section class="lines" aria-labelledby="bag-h">
+        <h1 id="bag-h">
+          {{ store.itemCount() }} {{ store.itemCount() === 1 ? 'item' : 'items' }}
+        </h1>
+
+        @for (line of store.lines(); track line.entryId) {
+          <article class="line">
+            <a class="media" [href]="productHref(line)">
+              @if (line.imageUrl; as image) {
+                <img [src]="image" [alt]="displayName(line)" width="96" height="128"
+                     loading="lazy" decoding="async">
+              } @else {
+                <span class="ph" aria-hidden="true"></span>
+              }
+            </a>
+
+            <div class="detail">
+              <h2><a [href]="productHref(line)">{{ displayName(line) }}</a></h2>
+              <p class="sku">{{ line.sku }}</p>
+
+              <div class="qty">
+                <div class="stepper">
+                  <button type="button" (click)="decrease(line)"
+                          [attr.aria-label]="'Decrease quantity of ' + displayName(line)">−</button>
+                  <output [attr.id]="'qty-' + line.entryId">{{ line.quantity }}</output>
+                  <button type="button" (click)="increase(line)"
+                          [attr.aria-label]="'Increase quantity of ' + displayName(line)">+</button>
+                </div>
+                <p class="unit">{{ money(line.unitPrice) }} each</p>
+              </div>
+
+              <p class="price">{{ money(line.lineTotal) }}</p>
+            </div>
+
+            <div class="line-actions">
+              <div class="save-wrap">
+                <button type="button" class="save" [attr.aria-expanded]="saveMenuOpenFor() === line.entryId"
+                        [attr.aria-label]="'Save ' + displayName(line) + ' to a wishlist'"
+                        (click)="toggleSaveMenu(line)">♡</button>
+
+                @if (saveMenuOpenFor() === line.entryId) {
+                  <div class="save-menu" role="menu" aria-label="Save to a wishlist">
+                    @if (creatingListFor() !== line.entryId) {
+                      <p class="save-menu-title">Save to&hellip;</p>
+                      <ul>
+                        @for (list of wishlists(); track list.id) {
+                          <li>
+                            <button type="button" [disabled]="movingToWishlistId() === line.entryId"
+                                    (click)="saveToList(line, list)">
+                              <span>{{ list.name }}</span>
+                              <span class="count">{{ list.itemCount }}</span>
+                            </button>
+                          </li>
+                        }
+                      </ul>
+                      <button type="button" class="new-list" (click)="startCreateList(line)">
+                        <span class="plus" aria-hidden="true">+</span> Create new list
+                      </button>
+                    } @else {
+                      <form class="new-list-form" (ngSubmit)="submitCreateList(line)">
+                        <label class="visually-hidden" [for]="'newListName-' + line.entryId">New list name</label>
+                        <input [id]="'newListName-' + line.entryId" type="text" [(ngModel)]="newListName"
+                               name="newListName" placeholder="e.g. Diwali shopping" required>
+                        <div class="row">
+                          <button type="submit" class="btn-sm">Save here</button>
+                          <button type="button" class="link" (click)="creatingListFor.set(null)">Back</button>
+                        </div>
+                      </form>
+                    }
+                  </div>
+                }
+              </div>
+
+              <button type="button" class="remove" (click)="remove(line)"
+                      [attr.aria-label]="'Remove ' + displayName(line) + ' from your bag'">✕</button>
+            </div>
+          </article>
+        }
+
+        @if (store.deliveryOptions().length > 1) {
+          <fieldset class="delivery">
+            <legend>Delivery speed</legend>
+            @for (option of store.deliveryOptions(); track option.code) {
+              <label class="speed">
+                <input type="radio" name="delivery" [value]="option.code"
+                       [checked]="cart()?.deliveryModeCode === option.code"
+                       (change)="chooseDelivery(option.code)">
+                <span class="speed-name">
+                  {{ label(option.code) }}
+                  <em>Arrives by {{ arrivesOn(option.estimatedDelivery) }}</em>
+                </span>
+                <span class="speed-cost">{{ option.free ? 'Free' : money(option.cost) }}</span>
+              </label>
+              @if (option.amountToFreeShipping; as remaining) {
+                <!-- Concrete and actionable: the customer can decide whether it
+                     is worth adding something, which a generic nudge cannot. -->
+                <p class="nudge">Add {{ money(remaining) }} more for free delivery</p>
+              }
+            }
+          </fieldset>
+        }
+      </section>
+
+      <aside class="rail" aria-labelledby="summary-h">
+        <h2 id="summary-h">Order summary <span>({{ store.itemCount() }} items)</span></h2>
+
+        <dl>
+          <dt>Total MRP</dt>
+          <dd>{{ money(cart()?.subtotal ?? 0) }}</dd>
+
+          @if ((cart()?.discountTotal ?? 0) > 0) {
+            <dt>Discount</dt>
+            <dd class="save">−{{ money(cart()!.discountTotal) }}</dd>
+          }
+
+          <dt>Delivery charges</dt>
+          <dd>
+            @if (deliveryWas(); as was) {
+              <s>{{ money(was) }}</s> <span class="free">FREE</span>
+            } @else {
+              {{ (cart()?.deliveryCost ?? 0) === 0 ? 'Free' : money(cart()!.deliveryCost) }}
+            }
+          </dd>
+
+          <dt class="grand">Amount payable</dt>
+          <dd class="grand">{{ money(cart()?.grandTotal ?? 0) }}</dd>
+        </dl>
+
+        <!-- Prices are GST-inclusive, so this is the amount charged. Saying so
+             here prevents the "+ taxes at checkout" question entirely. -->
+        <p class="tax">Inclusive of {{ money(cart()?.taxTotal ?? 0) }} GST</p>
+
+        <a class="btn primary" [class.disabled]="!cart()?.calculated"
+           [href]="path('checkout')">Proceed to checkout</a>
+
+        <p class="fine">
+          Cash on delivery, UPI, cards and net banking are all available at the
+          next step.
+        </p>
+      </aside>
+    </div>
+  }
+</main>
+
+<app-trust-footer />

@@ -1,0 +1,109 @@
+<div class="head">
+  <h1>Prices</h1>
+  <p>Look up a product, choose a variant or the product itself, and see every price row written for it.</p>
+</div>
+
+<div class="card lookup">
+  <label>Product code
+    <input type="text" [(ngModel)]="productCode" placeholder="e.g. SAREE-ZARI-063">
+  </label>
+  <button type="button" class="btn ghost" (click)="lookUp()">Look up</button>
+
+  @if (lookedUp(); as product) {
+    <div class="preview">
+      <strong>{{ product.copy?.name ?? product.product.name }}</strong>
+      @if (product.price; as price) {
+        <span>current: {{ price.from }}–{{ price.to }}</span>
+      }
+      <button type="button" class="btn ghost sm" (click)="useProduct()">Use product id</button>
+      @for (variant of product.variants; track variant.id) {
+        <button type="button" class="btn ghost sm" (click)="useVariant(variant.id)">
+          Use {{ variant.sku }}
+        </button>
+      }
+    </div>
+  }
+</div>
+
+@if (status(); as message) { <p class="ok">{{ message }}</p> }
+@if (error(); as message) { <p class="error" role="alert">{{ message }}</p> }
+
+@if (rows(); as list) {
+  <div class="card rows">
+    <h2>Price rows for {{ targetKind }} {{ targetId }}</h2>
+    @if (list.length === 0) {
+      <p class="hint">No price rows for this id yet.</p>
+    } @else {
+      <table>
+        <thead>
+          <tr>
+            <th>Amount</th><th>MRP</th><th>Currency</th><th>Min qty</th>
+            <th>Store</th><th>Segment</th><th>Valid from</th><th>Valid to</th><th>Status</th><th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of list; track row.id) {
+            <tr>
+              <td>{{ row.amount }}</td>
+              <td>{{ row.mrp ?? '—' }}</td>
+              <td>{{ row.currency }}</td>
+              <td>{{ row.minQty }}</td>
+              <td>{{ row.storeId ?? 'all' }}</td>
+              <td>{{ row.segmentId ?? 'all' }}</td>
+              <td>{{ row.validFrom ?? '—' }}</td>
+              <td>{{ row.validTo ?? '—' }}</td>
+              <td><span class="pill" [class.danger]="!row.active">{{ row.active ? 'Active' : 'Withdrawn' }}</span></td>
+              <td><button type="button" class="btn ghost sm" (click)="useRow(row)">Use</button></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </div>
+}
+
+<div class="grid">
+  <div class="card">
+    <h2>New price</h2>
+    <div class="row">
+      <label class="kind">
+        <input type="radio" name="kind" [checked]="targetKind === 'variant'"
+               (change)="targetKind = 'variant'"> Variant
+      </label>
+      <label class="kind">
+        <input type="radio" name="kind" [checked]="targetKind === 'product'"
+               (change)="targetKind = 'product'"> Product (all variants)
+      </label>
+    </div>
+    <label>Target id <input type="text" [(ngModel)]="targetId"></label>
+    <div class="row two">
+      <label>Amount <input type="number" [(ngModel)]="amount"></label>
+      <label>MRP (optional) <input type="number" [(ngModel)]="mrp"></label>
+    </div>
+    <label>Currency <input type="text" [(ngModel)]="currency"></label>
+    <div class="row two">
+      <label>Store id (optional) <input type="text" [(ngModel)]="storeId"></label>
+      <label>Segment id (optional) <input type="text" [(ngModel)]="segmentId"></label>
+    </div>
+    <label>Minimum quantity <input type="number" [(ngModel)]="minQty"></label>
+    <div class="row two">
+      <label>Valid from (optional) <input type="date" [(ngModel)]="validFrom"></label>
+      <label>Valid to (optional) <input type="date" [(ngModel)]="validTo"></label>
+    </div>
+    <button type="button" class="btn" [disabled]="busy()" (click)="createPrice()">Create price</button>
+  </div>
+
+  <div class="card">
+    <h2>Reprice / withdraw an existing row</h2>
+    <p class="hint">Click "Use" on a row above, or paste a price row id directly.</p>
+    <label>Price row id <input type="text" [(ngModel)]="priceRowId"></label>
+    <div class="row two">
+      <label>New amount <input type="number" [(ngModel)]="repriceAmount"></label>
+      <label>New MRP (optional) <input type="number" [(ngModel)]="repriceMrp"></label>
+    </div>
+    <div class="row">
+      <button type="button" class="btn" [disabled]="busy()" (click)="reprice()">Reprice</button>
+      <button type="button" class="btn danger" [disabled]="busy()" (click)="withdraw()">Withdraw</button>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,47 @@
+// ============================================================================
+// Base styles — the same under every theme.
+//
+// Nothing here declares a colour or a typeface; it reads them from the tokens
+// the active theme supplied. That separation is the reason a new brand is one
+// file rather than a fork of this one.
+// ============================================================================
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  font-family: var(--f-sans);
+  font-size: var(--t-base);
+  line-height: 1.5;
+  color: var(--c-ink);
+  background: var(--c-surface-sunk);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, p, figure { margin: 0; }
+ul, ol { margin: 0; padding: 0; list-style: none; }
+img { max-width: 100%; display: block; }
+button { font: inherit; color: inherit; }
+a { color: inherit; text-decoration: none; }
+
+// Visible focus is a legal accessibility requirement, and the default outline
+// is removed by so many resets that it has to be re-asserted deliberately.
+:focus-visible {
+  outline: 2px solid var(--c-accent);
+  outline-offset: 2px;
+}
+
+.container {
+  width: 100%;
+  max-width: var(--container);
+  margin-inline: auto;
+  padding-inline: var(--s-4);
+}
+
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px;
+  padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}

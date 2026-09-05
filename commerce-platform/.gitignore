@@ -1,0 +1,11 @@
+# Never commit credentials. Razorpay key_secret allows refunds and payouts.
+.env
+.env.*
+*.local.yml
+application-local.yml
+secrets/
+
+build/
+.gradle/
+*.class
+.DS_Store

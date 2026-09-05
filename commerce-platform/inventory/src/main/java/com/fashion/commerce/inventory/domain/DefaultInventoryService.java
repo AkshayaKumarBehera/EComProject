@@ -1,0 +1,192 @@
+package com.fashion.commerce.inventory.domain;
+
+import com.fashion.commerce.catalog.api.ProductQueryService;
+import com.fashion.commerce.inventory.api.InventoryService;
+import com.fashion.commerce.inventory.persistence.*;
+import com.fashion.commerce.shared.error.BusinessException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+@Service
+class DefaultInventoryService implements InventoryService {
+
+    private final StockLevelRepository stock;
+    private final StockReservationRepository reservations;
+    private final ProductQueryService products;
+    private final InventoryEvents events;
+    private final com.fashion.commerce.inventory.persistence.WarehouseQueryRepository warehouses;
+
+    DefaultInventoryService(StockLevelRepository stock, StockReservationRepository reservations,
+                            ProductQueryService products, InventoryEvents events,
+                            com.fashion.commerce.inventory.persistence.WarehouseQueryRepository warehouses) {
+        this.stock = stock; this.reservations = reservations;
+        this.products = products;
+        this.events = events;
+        this.warehouses = warehouses;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public int available(UUID variantId, UUID warehouseId) {
+        return stock.findByVariantIdAndWarehouseId(variantId, warehouseId)
+            .map(StockLevel::available)
+            .orElse(0);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<AdminStockLevel> levelsFor(UUID variantId) {
+        return stock.findByVariantId(variantId).stream()
+            .map(level -> {
+                var warehouse = warehouses.byId(level.getWarehouseId()).orElse(null);
+                return new AdminStockLevel(level.getWarehouseId(),
+                    warehouse == null ? null : warehouse.code(),
+                    warehouse == null ? null : warehouse.name(),
+                    level.getQuantityOnHand(), level.getQuantityReserved(), level.getSafetyStock(),
+                    level.available());
+            })
+            .toList();
+    }
+
+    /**
+     * REQUIRES_NEW so a failed reservation does not poison a caller's transaction:
+     * running out of stock is an expected outcome, not an error.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public int availableInStore(UUID variantId, UUID storeId) {
+        return stock.availableInStore(variantId, storeId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean reserve(UUID variantId, UUID warehouseId, int quantity,
+                           ReservationRef ref, Duration ttl) {
+        if (quantity < 1) throw new IllegalArgumentException("quantity must be >= 1");
+
+        StockLevel level = stock.findByVariantIdAndWarehouseId(variantId, warehouseId)
+            // A variant never stocked at this location is simply not available
+            // here. Reporting "not found" would surface to the customer as though
+            // the endpoint or the product were missing, which is both confusing
+            // and wrong — it is an availability answer, not a lookup failure.
+            .orElse(null);
+        if (level == null) return false;
+
+        // Atomic conditional decrement — the WHERE clause re-checks availability
+        // at write time, so two concurrent callers cannot both succeed on the last unit.
+        if (stock.tryReserve(level.getId(), quantity) == 0) {
+            return false;
+        }
+
+        reservations.save(new StockReservation(
+            level.getId(), ref.type(), ref.id(), quantity, Instant.now().plus(ttl)));
+        return true;
+    }
+
+    @Override
+    @Transactional
+    public void release(UUID reservationId) {
+        StockReservation r = reservations.findById(reservationId)
+            .orElseThrow(() -> BusinessException.notFound("StockReservation", reservationId));
+        if (!r.isActive()) return;                 // idempotent
+        stock.release(r.getStockLevelId(), r.getQuantity());
+        r.release();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Map<UUID, Integer> availableInStore(
+            java.util.Collection<UUID> variantIds, UUID storeId) {
+        return stock.availableInStoreBatch(variantIds, storeId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.List<com.fashion.commerce.inventory.api.StockLocation> collectionPointsFor(
+            UUID variantId, UUID storeId, Double latitude, Double longitude) {
+        return warehouses.collectionPoints(variantId, storeId, latitude, longitude);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.List<com.fashion.commerce.inventory.api.StockLocation>
+            collectionPointsIn(UUID storeId) {
+        return warehouses.collectionPoints(null, storeId, null, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Optional<com.fashion.commerce.inventory.api.StockLocation>
+            collectionPointFor(UUID variantId, String storeName) {
+        return warehouses.collectionPoint(variantId, storeName);
+    }
+
+    // ---------------------------------------------------------- stock keeping
+
+    @Override
+    @Transactional
+    public void receive(UUID variantId, UUID warehouseId, int quantity) {
+        if (quantity <= 0) {
+            throw BusinessException.unprocessable("stock.not_positive",
+                "A receipt must be for at least one unit");
+        }
+        level(variantId, warehouseId).receive(quantity);
+        announce(variantId, "received");
+    }
+
+    @Override
+    @Transactional
+    public void adjust(UUID variantId, UUID warehouseId, int countedQuantity, String reason) {
+        if (countedQuantity < 0) {
+            // A negative count is a data-entry error, not a shortage. Shortages
+            // are expressed by counting fewer units than are reserved, which
+            // available() already reports honestly.
+            throw BusinessException.unprocessable("stock.negative_count",
+                "A stock count cannot be negative");
+        }
+        StockLevel stock = level(variantId, warehouseId);
+        if (stock.getQuantityOnHand() == countedQuantity) return;   // nothing moved
+
+        stock.adjustTo(countedQuantity);
+        announce(variantId, "counted");
+    }
+
+    @Override
+    @Transactional
+    public void setSafetyStock(UUID variantId, UUID warehouseId, int safetyStock) {
+        if (safetyStock < 0) {
+            throw BusinessException.unprocessable("stock.negative_safety",
+                "Safety stock cannot be negative");
+        }
+        StockLevel stock = level(variantId, warehouseId);
+        if (stock.getSafetyStock() == safetyStock) return;
+
+        stock.setSafetyStock(safetyStock);
+        // Changes what is sellable online without a single unit moving, so a
+        // projection that ignored it would keep offering held-back stock.
+        announce(variantId, "safety-stock");
+    }
+
+    /**
+     * The stock row for a SKU at a location, created on first receipt.
+     *
+     * <p>A variant with no row has never been stocked there, which is a
+     * different thing from being out of stock — and receiving the first delivery
+     * is exactly when the row should come into existence.
+     */
+    private StockLevel level(UUID variantId, UUID warehouseId) {
+        return stock.findByVariantIdAndWarehouseId(variantId, warehouseId)
+            .orElseGet(() -> stock.save(new StockLevel(variantId, warehouseId, 0)));
+    }
+
+    private void announce(UUID variantId, String reason) {
+        products.findVariant(variantId).ifPresent(variant ->
+            events.stockChanged(variant.productId(), variant.productCode(), reason));
+    }
+}

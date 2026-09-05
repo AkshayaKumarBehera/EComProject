@@ -1,0 +1,160 @@
+<app-site-header />
+
+<main id="main" class="container">
+  @if (breadcrumb().length) {
+    <nav class="crumbs" aria-label="Breadcrumb">
+      <ol>
+        <li><a [href]="'/' + context.market().urlPrefix">Home</a></li>
+        @for (crumb of breadcrumb(); track crumb.code; let last = $last) {
+          <li>
+            @if (last) {
+              <span aria-current="page">{{ crumb.name }}</span>
+            } @else {
+              <a [href]="categoryHref(crumb)">{{ crumb.name }}</a>
+            }
+          </li>
+        }
+      </ol>
+    </nav>
+  }
+
+  <header class="head">
+    <h1>{{ category()?.name ?? '…' }}</h1>
+    @if (total() !== null) {
+      <p class="count">{{ total() }} {{ total() === 1 ? 'product' : 'products' }}</p>
+    }
+  </header>
+
+  @if (subcategories().length) {
+    <ul class="subcats">
+      @for (child of subcategories(); track child.code) {
+        <li><a [href]="categoryHref(child)">{{ child.name }}</a></li>
+      }
+    </ul>
+  }
+
+  @if (loading()) {
+    <!-- Skeletons sized like the real tiles, so the grid does not jump when
+         products arrive. A spinner would reserve no space and reflow. -->
+    <ul class="grid" aria-busy="true">
+      @for (slot of skeletons; track slot) { <li class="skeleton"></li> }
+    </ul>
+  } @else {
+    <div class="shelf">
+      <aside class="filters" aria-labelledby="filters-h">
+        <div class="filters-head">
+          <h2 id="filters-h">Filters</h2>
+          @if (activeFilterCount() > 0) {
+            <button type="button" class="clear" (click)="clearFilters()">
+              Clear {{ activeFilterCount() }}
+            </button>
+          }
+        </div>
+
+        @for (section of filterSections(); track section.kind === 'facet' ? section.facet.code : section.kind) {
+          @switch (section.kind) {
+            @case ('facet') {
+              <details class="filter-section">
+                <summary>{{ section.facet.name }}</summary>
+                <div class="filter-body">
+                  @for (value of section.facet.values; track value.code) {
+                    <label class="value">
+                      <input type="checkbox" [checked]="value.selected"
+                             (change)="toggleFacet(section.facet.code, value.code)">
+                      <span class="value-label">{{ value.label }}</span>
+                      <!-- The count is the point: it tells the customer whether
+                           ticking this is worth doing before they tick it. -->
+                      <span class="value-count">{{ value.count }}</span>
+                    </label>
+                  }
+                </div>
+              </details>
+            }
+            @case ('price') {
+              <details class="filter-section">
+                <summary>Price</summary>
+                <div class="filter-body price-body">
+                  <div class="price-inputs">
+                    <label class="visually-hidden" for="price-min">Minimum price</label>
+                    <input #priceMinInput id="price-min" type="number" min="0" placeholder="Min"
+                           [value]="priceMin() ?? ''">
+                    <span aria-hidden="true">–</span>
+                    <label class="visually-hidden" for="price-max">Maximum price</label>
+                    <input #priceMaxInput id="price-max" type="number" min="0" placeholder="Max"
+                           [value]="priceMax() ?? ''">
+                  </div>
+                  <button type="button" class="apply"
+                          (click)="applyPrice(priceMinInput, priceMaxInput)">Apply</button>
+                </div>
+              </details>
+            }
+            @case ('discount') {
+              <details class="filter-section">
+                <summary>Discount</summary>
+                <div class="filter-body">
+                  @for (preset of discountPresets; track preset) {
+                    <label class="value">
+                      <input type="radio" name="discount" [checked]="minDiscountPercent() === preset"
+                             (change)="setDiscount(preset)">
+                      <span class="value-label">{{ preset }}% and above</span>
+                    </label>
+                  }
+                </div>
+              </details>
+            }
+          }
+        }
+      </aside>
+
+      <div class="results">
+        <div class="toolbar">
+          @if (total() !== null) {
+            <p class="count">{{ total() }} {{ total() === 1 ? 'product' : 'products' }}</p>
+          }
+          <div class="view-toggle" role="group" aria-label="Layout">
+            <button type="button" [class.on]="layout() === 'grid'" aria-label="Grid view"
+                    [attr.aria-pressed]="layout() === 'grid'" (click)="setLayout('grid')">▦</button>
+            <button type="button" [class.on]="layout() === 'list'" aria-label="List view"
+                    [attr.aria-pressed]="layout() === 'list'" (click)="setLayout('list')">☰</button>
+          </div>
+          <label for="sort">Sort</label>
+          <select id="sort" [value]="sort()" (change)="changeSort($event)">
+            <option value="newest">Newest first</option>
+            <option value="price_asc">Price: low to high</option>
+            <option value="price_desc">Price: high to low</option>
+            <option value="name">Name</option>
+          </select>
+        </div>
+
+        @if (products().length === 0) {
+          <p class="empty">
+            @if (activeFilterCount() > 0) {
+              Nothing matches those filters.
+              <button type="button" class="link" (click)="clearFilters()">Clear them</button>
+              to see everything in this category.
+            } @else {
+              Nothing here yet. Try a different category.
+            }
+          </p>
+        } @else {
+          <ul class="grid" [class.list]="layout() === 'list'">
+            @for (product of products(); track product.code) {
+              <li><app-product-card [product]="product" [layout]="layout()" /></li>
+            }
+          </ul>
+
+          @if (hasMore()) {
+            <!-- Scrolling this into view is what loads the next screen — see
+                 the IntersectionObserver set up in the component. -->
+            <div #sentinel class="sentinel" aria-hidden="true"></div>
+            @if (loadingMore()) {
+              <p class="loading-more" role="status">Loading more…</p>
+            }
+          }
+        }
+      </div>
+    </div>
+  }
+</main>
+
+<app-site-footer />

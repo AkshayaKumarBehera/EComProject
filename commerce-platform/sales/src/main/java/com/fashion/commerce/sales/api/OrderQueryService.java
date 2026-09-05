@@ -1,0 +1,50 @@
+package com.fashion.commerce.sales.api;
+
+import java.util.List;
+import java.util.UUID;
+
+public interface OrderQueryService {
+
+    /**
+     * A signed-in customer's own order.
+     *
+     * <p>Ownership is part of the lookup rather than a check afterwards, so
+     * another customer's order number is indistinguishable from one that does
+     * not exist. Order numbers are sequential and therefore guessable, which is
+     * exactly why this cannot be a bare lookup by number.
+     */
+    OrderView byNumberForCustomer(String orderNumber, UUID customerId);
+
+    /** A guest's order, retrievable only with the token issued at placement. */
+    OrderView byNumberForGuest(String orderNumber, String lookupToken);
+
+    List<OrderSummary> historyFor(UUID customerId);
+
+    /**
+     * The delivered order through which this customer received this product.
+     *
+     * <p>Exists so reviews can be tied to a purchase. Delivered rather than
+     * merely placed: an opinion of a garment nobody has held yet is not a
+     * review, and an order still in transit is exactly the case a fraudulent
+     * reviewer would use.
+     */
+    java.util.Optional<UUID> deliveredPurchaseOf(UUID customerId, UUID productId);
+
+    /**
+     * Every order in the store, newest first — the back office's view rather
+     * than a customer's. Unscoped by customer, which is exactly why this is
+     * not on the same method a shopper's session can reach.
+     */
+    AdminOrderPage findAll(int page, int size);
+
+    record OrderSummary(UUID id, String orderNumber, String status,
+                        java.math.BigDecimal grandTotal, java.time.Instant placedAt) {}
+
+    /** Who placed it — a registered customer's id, or a guest's email — plus what it was worth. */
+    record AdminOrderSummary(UUID id, String orderNumber, String status,
+                             UUID customerId, String guestEmail,
+                             java.math.BigDecimal grandTotal, java.time.Instant placedAt) {}
+
+    /** A page of {@link AdminOrderSummary}, spelled out rather than a library type the web layer would have to import. */
+    record AdminOrderPage(List<AdminOrderSummary> items, long totalCount, int page, int size) {}
+}

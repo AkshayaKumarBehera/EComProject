@@ -1,0 +1,81 @@
+<app-site-header />
+
+<main id="main" class="wrap">
+  <section class="panel" aria-labelledby="signup-h">
+    <h1 id="signup-h">Create your account</h1>
+
+    <ol class="steps" aria-label="Progress">
+      <li [class.on]="store.signUpStep() === 'phone'"
+          [class.done]="store.signUpStep() !== 'phone'">Mobile</li>
+      <li [class.on]="store.signUpStep() === 'otp'"
+          [class.done]="store.signUpStep() === 'details'">Verify</li>
+      <li [class.on]="store.signUpStep() === 'details'">Details</li>
+    </ol>
+
+    @if (store.error(); as message) {
+      <p class="error" role="alert">{{ message }}</p>
+    }
+
+    @switch (store.signUpStep()) {
+      @case ('phone') {
+        <p class="lede">We will text you a code to confirm your number.</p>
+        <form (submit)="sendCode($event)">
+          <label for="phone">Mobile number</label>
+          <div class="phone-field">
+            <span class="cc" aria-hidden="true">+91</span>
+            <input #phoneInput id="phone" name="phone" type="tel" inputmode="numeric"
+                   autocomplete="tel-national" maxlength="10" required
+                   pattern="[6-9][0-9]{9}" placeholder="98000 00000">
+          </div>
+          <button type="submit" class="btn" [disabled]="store.busy()">
+            {{ store.busy() ? 'Sending…' : 'Send code' }}
+          </button>
+        </form>
+      }
+
+      @case ('otp') {
+        <p class="lede">Enter the code sent to <strong>+91 {{ store.phone() }}</strong>.</p>
+        <form (submit)="confirmCode($event)">
+          <label for="otp">One-time code</label>
+          <input #otpInput id="otp" name="otp" type="text" inputmode="numeric"
+                 autocomplete="one-time-code" maxlength="6" required
+                 pattern="[0-9]{6}" placeholder="······" class="otp">
+          <button type="submit" class="btn">Continue</button>
+        </form>
+        <p class="alt">
+          <button type="button" class="link" (click)="store.restartSignUp()">
+            Use a different number
+          </button>
+        </p>
+      }
+
+      @case ('details') {
+        <p class="lede">Almost done — just your name and email.</p>
+        <form (submit)="complete($event)">
+          <div class="row">
+            <div><label for="firstName">First name</label>
+              <input id="firstName" name="firstName" autocomplete="given-name" required></div>
+            <div><label for="lastName">Last name</label>
+              <input id="lastName" name="lastName" autocomplete="family-name"></div>
+          </div>
+
+          <label for="email">Email</label>
+          <input id="email" name="email" type="email" autocomplete="email" required
+                 placeholder="you@example.com">
+          <p class="hint">For order confirmations and invoices.</p>
+
+          <button type="submit" class="btn" [disabled]="store.busy()">
+            {{ store.busy() ? 'Creating…' : 'Create account' }}
+          </button>
+        </form>
+      }
+    }
+
+    <p class="fine">
+      Already have an account?
+      <a [href]="path('sign-in')">Sign in</a>
+    </p>
+  </section>
+</main>
+
+<app-site-footer />

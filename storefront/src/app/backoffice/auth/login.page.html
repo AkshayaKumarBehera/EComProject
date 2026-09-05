@@ -1,0 +1,26 @@
+<main class="wrap">
+  <form class="card" (ngSubmit)="submit()">
+    <p class="eyebrow">Kalā back office</p>
+    <h1>Operator sign-in</h1>
+
+    <label>
+      <span>Email</span>
+      <input type="email" name="email" autocomplete="username" required
+             [(ngModel)]="email">
+    </label>
+
+    <label>
+      <span>Password</span>
+      <input type="password" name="password" autocomplete="current-password" required
+             [(ngModel)]="password">
+    </label>
+
+    @if (error(); as message) {
+      <p class="error" role="alert">{{ message }}</p>
+    }
+
+    <button type="submit" class="btn" [disabled]="busy()">
+      {{ busy() ? 'Signing in…' : 'Sign in' }}
+    </button>
+  </form>
+</main>

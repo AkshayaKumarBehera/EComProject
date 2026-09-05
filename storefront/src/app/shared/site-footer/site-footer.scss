@@ -1,0 +1,57 @@
+// Tokens are custom properties on :root, so they resolve at runtime
+// without importing anything here.
+
+.footer { background: var(--c-surface); border-top: 1px solid var(--c-border);
+          margin-top: var(--s-16); }
+
+// ------------------------------------------------------------ signup band
+.signup { background: var(--c-surface-warm); border-bottom: 1px solid var(--c-border); }
+.signup-inner { display: flex; flex-wrap: wrap; align-items: center;
+                justify-content: space-between; gap: var(--s-6);
+                padding-block: var(--s-8); }
+.signup-copy h2 { font-family: var(--f-display); font-size: var(--t-lg);
+                  font-weight: var(--w-regular); color: var(--c-ink); }
+.signup-copy p { font-size: var(--t-sm); color: var(--c-ink-soft); margin-top: var(--s-1); }
+
+.signup-form { display: flex; flex: 1; min-width: 280px; max-width: 460px; }
+.signup-form input { flex: 1; min-width: 0; padding: var(--s-3) var(--s-4);
+                     border: 1px solid var(--c-border-strong); background: var(--c-surface);
+                     font: inherit; font-size: var(--t-sm); color: var(--c-ink); }
+.signup-form input:focus { outline: none; border-color: var(--c-accent); }
+.signup-form button { flex: none; border: 0; cursor: pointer; padding-inline: var(--s-6);
+                      background: var(--c-accent); color: #fff; font-size: var(--t-xs);
+                      text-transform: uppercase; letter-spacing: var(--track-wide); }
+.signup-form button:hover { background: var(--c-accent-hover); }
+.signed-up { flex-basis: 100%; font-size: var(--t-xs); color: var(--c-success); }
+
+// -------------------------------------------------------------- link columns
+.columns { display: grid; gap: var(--s-8);
+           grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+           padding-block: var(--s-12) var(--s-8); }
+h2 { font-size: var(--t-xs); text-transform: uppercase; letter-spacing: var(--track-wide);
+     color: var(--c-ink); margin-bottom: var(--s-4); font-weight: var(--w-semibold); }
+li { margin-bottom: var(--s-2); }
+li a { font-size: var(--t-sm); color: var(--c-ink-soft); }
+li a:hover { color: var(--c-accent); text-decoration: underline;
+             text-underline-offset: 3px; }
+
+// -------------------------------------------------------- social and payment
+.connect { display: flex; flex-wrap: wrap; justify-content: space-between;
+           gap: var(--s-8); padding-block: var(--s-6);
+           border-top: 1px solid var(--c-border); }
+.social ul { display: flex; gap: var(--s-3); }
+.social li { margin: 0; }
+.social a { display: grid; place-items: center; width: 34px; height: 34px;
+            border: 1px solid var(--c-border-strong); color: var(--c-accent);
+            font-size: var(--t-base); }
+.social a:hover { border-color: var(--c-accent); background: var(--c-surface-warm); }
+
+.methods { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.methods li { font-size: var(--t-xs); border: 1px solid var(--c-border);
+              border-radius: var(--radius-sm); padding: 2px var(--s-2);
+              color: var(--c-ink-soft); margin: 0; }
+.note { font-size: var(--t-xs); color: var(--c-ink-muted); margin-top: var(--s-3); }
+
+.legal { padding-block: var(--s-6) var(--s-8); border-top: 1px solid var(--c-border);
+         font-size: var(--t-xs); color: var(--c-ink-muted); display: grid; gap: var(--s-1); }
+.copy { margin-top: var(--s-2); }

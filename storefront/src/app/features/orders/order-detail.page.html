@@ -1,0 +1,101 @@
+<app-site-header />
+
+<main id="main" class="container">
+  @if (order(); as o) {
+    <nav class="crumbs" aria-label="Breadcrumb">
+      <a [href]="link('')">Home</a> /
+      <a [href]="link('account')">My Account</a> /
+      <span aria-current="page">{{ o.orderNumber }}</span>
+    </nav>
+
+    <header class="head">
+      <div>
+        <p class="eyebrow">Order {{ o.orderNumber }}</p>
+        <h1>{{ statusLabel(o.status) }}</h1>
+        <p class="placed">Placed on {{ placedOn(o) }}</p>
+      </div>
+    </header>
+
+    <div class="layout">
+      <section class="block items" aria-labelledby="items-h">
+        <header class="block-head"><h2 id="items-h">Items</h2></header>
+
+        <ul class="lines">
+          @for (line of o.lines; track line.sku) {
+            <li class="line">
+              @if (line.imageUrl; as image) {
+                <img [src]="image" [alt]="line.productName" width="72" height="96"
+                     loading="lazy" decoding="async">
+              } @else {
+                <span class="ph" aria-hidden="true"></span>
+              }
+              <div class="detail">
+                <p class="name">{{ line.productName }}</p>
+                <p class="sku">{{ line.sku }}</p>
+                <p class="qty">Qty {{ line.quantity }} &times; {{ money(line.unitPrice) }}</p>
+                @if (line.discountAmount > 0) {
+                  <p class="discount">−{{ money(line.discountAmount) }} discount</p>
+                }
+              </div>
+              <p class="total">{{ money(line.lineTotal) }}</p>
+            </li>
+          }
+        </ul>
+      </section>
+
+      <section class="block address" aria-labelledby="address-h">
+        <header class="block-head"><h2 id="address-h">Delivery address</h2></header>
+        <p class="name">{{ o.shipping.recipientName }}</p>
+        <p>{{ shippingLines(o) }}</p>
+        <p class="phone">Mobile - {{ o.shipping.phone }}</p>
+      </section>
+
+      <section class="block summary" aria-labelledby="summary-h">
+        <header class="block-head"><h2 id="summary-h">Order summary</h2></header>
+
+        <dl>
+          <dt>Subtotal</dt>
+          <dd>{{ money(o.subtotal) }}</dd>
+
+          @if (o.discountTotal > 0) {
+            <dt>Discount</dt>
+            <dd class="save">−{{ money(o.discountTotal) }}</dd>
+          }
+
+          <dt>Delivery charges</dt>
+          <dd>{{ o.deliveryCost === 0 ? 'Free' : money(o.deliveryCost) }}</dd>
+
+          @if (o.codSurcharge > 0) {
+            <dt>Cash on delivery fee</dt>
+            <dd>{{ money(o.codSurcharge) }}</dd>
+          }
+
+          <dt>Tax</dt>
+          <dd>{{ money(o.taxTotal) }}</dd>
+
+          <dt class="grand">Order total</dt>
+          <dd class="grand">{{ money(o.grandTotal) }}</dd>
+        </dl>
+
+        <p class="payment">Paid via {{ paymentLabel(o.paymentMethod) }}</p>
+
+        @if (o.consignments.length) {
+          <div class="consignments">
+            @for (c of o.consignments; track c.id) {
+              <p class="consignment">
+                {{ c.code }} — {{ statusLabel(c.status) }}
+                @if (c.invoiceNumber) { <span class="invoice">Invoice {{ c.invoiceNumber }}</span> }
+              </p>
+            }
+          </div>
+        }
+      </section>
+    </div>
+  } @else if (notFound()) {
+    <p class="missing">We could not find that order.</p>
+  } @else {
+    <p class="loading">Loading your order…</p>
+  }
+</main>
+
+<app-site-footer />
