@@ -9,7 +9,11 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -35,6 +39,7 @@ class SecurityConfig {
     SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         return http
             .csrf(csrf -> csrf.disable())
+            .cors(cors -> cors.configurationSource(adminCorsConfigurationSource()))
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 // Browsing and the whole guest path stay open: requiring a login to
@@ -121,6 +126,34 @@ class SecurityConfig {
             .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt
                 .jwtAuthenticationConverter(staffAwareConverter())))
             .build();
+    }
+
+    /**
+     * CORS for the admin/backoffice paths only. The storefront needs none of
+     * this — its own browser calls are same-origin behind whatever serves it
+     * — but the backoffice is a genuinely separate deployed Angular app
+     * (apps/backoffice) once it leaves local dev, where {@code ng serve}'s
+     * own proxy makes every call same-origin from the browser's point of
+     * view and this bean never actually gets exercised.
+     *
+     * <p>No credentials (cookies): the backoffice authenticates with a
+     * bearer token in an {@code Authorization} header, which CORS does not
+     * gate the way it gates cookie-carrying requests.
+     */
+    @Bean
+    CorsConfigurationSource adminCorsConfigurationSource() {
+        CorsConfiguration admin = new CorsConfiguration();
+        List<String> origins = new ArrayList<>(List.of("http://localhost:4300"));
+        String configured = System.getenv("COMMERCE_BACKOFFICE_ORIGIN");
+        if (configured != null && !configured.isBlank()) origins.add(configured);
+        admin.setAllowedOrigins(origins);
+        admin.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        admin.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/admin/**", admin);
+        source.registerCorsConfiguration("/staff/**", admin);
+        return source;
     }
 
     /**

@@ -1,0 +1,21 @@
+// ============================================================================
+// The stylesheet entry point. This is the only file angular.json references.
+//
+// One theme, not per-brand like the storefront's: this app is one internal
+// tool for the whole platform, not a per-request-resolved storefront brand.
+// ============================================================================
+
+@use './admin/tokens' as admin;
+@use './base';
+
+:root {
+  @include admin.tokens;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

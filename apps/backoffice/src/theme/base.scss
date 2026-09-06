@@ -1,0 +1,47 @@
+// ============================================================================
+// Base styles — the same regardless of which theme supplies the tokens.
+//
+// Nothing here declares a colour or a typeface; it reads them from tokens.scss.
+// Copied from the storefront's own base.scss (identical, brand-agnostic) —
+// duplicated rather than shared across the two now-separate Angular
+// workspaces, since a real shared-package extraction is only worth doing once
+// duplication actually causes pain, not before.
+// ============================================================================
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  font-family: var(--f-sans);
+  font-size: var(--t-base);
+  line-height: 1.5;
+  color: var(--c-ink);
+  background: var(--c-surface-sunk);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, p, figure { margin: 0; }
+ul, ol { margin: 0; padding: 0; list-style: none; }
+img { max-width: 100%; display: block; }
+button { font: inherit; color: inherit; }
+a { color: inherit; text-decoration: none; }
+
+:focus-visible {
+  outline: 2px solid var(--c-accent);
+  outline-offset: 2px;
+}
+
+.container {
+  width: 100%;
+  max-width: var(--container);
+  margin-inline: auto;
+  padding-inline: var(--s-4);
+}
+
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px;
+  padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}

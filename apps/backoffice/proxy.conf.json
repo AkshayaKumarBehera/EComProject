@@ -1,0 +1,5 @@
+{
+  "/staff":  { "target": "http://localhost:8080", "secure": false, "changeOrigin": true },
+  "/admin":  { "target": "http://localhost:8080", "secure": false, "changeOrigin": true },
+  "/media":  { "target": "http://localhost:8080", "secure": false, "changeOrigin": true }
+}

@@ -1,0 +1,78 @@
+// ============================================================================
+// Admin — the backoffice's own identity, deliberately not Kalā's.
+//
+// This is an internal tool an operator lives in for hours, not a storefront a
+// shopper browses for minutes: cool neutrals instead of warm cream, a
+// functional blue instead of madder red, and slightly more rounding than the
+// storefront's deliberately square heritage-retail look. Same token names as
+// the storefront's theme (so shared/base.scss needs no changes to work here
+// too), different values — the two apps should never be mistaken for each
+// other by whoever's looking at the screen.
+// ============================================================================
+
+@mixin tokens {
+  // ---- ink / surface ------------------------------------------------------
+  --c-ink:            #1c2128;
+  --c-ink-soft:       #4b5563;
+  --c-ink-muted:      #8b93a1;
+
+  --c-surface:        #ffffff;
+  --c-surface-sunk:   #f4f5f7;
+  --c-surface-warm:   #eef1f5;
+  --c-surface-deep:   #e5e8ed;
+  --c-border:         #e1e4e9;
+  --c-border-strong:  #c7cdd6;
+
+  // A working blue rather than a brand colour — this app has nothing to sell.
+  --c-accent:         #2f5fd1;
+  --c-accent-hover:   #24439c;
+  --c-accent-soft:    #e8edfb;
+
+  // ---- semantic -----------------------------------------------------------
+  --c-gold:           #a16207;   // repurposed as the "attention" tone (low stock, expiring)
+  --c-urgent:         #b45309;
+  --c-success:        #15803d;
+  --c-danger:         #b91c1c;
+
+  // ---- type -----------------------------------------------------------------
+  // One face for everything: an admin screen has no display-vs-body voice to
+  // carry, so --f-display exists only so shared/base.scss resolves cleanly.
+  --f-sans:    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+               "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --f-display: var(--f-sans);
+
+  --t-xs:   0.75rem;
+  --t-sm:   0.8125rem;
+  --t-base: 0.9375rem;
+  --t-lg:   1.125rem;
+  --t-xl:   1.375rem;
+  --t-2xl:  1.875rem;
+  --t-3xl:  2.75rem;
+  --t-4xl:  3.5rem;
+
+  --w-regular: 400;
+  --w-medium:  500;
+  --w-semibold:600;
+
+  --track-wide: 0.08em;   // an admin table header needs less swagger than a storefront button
+
+  // ---- space (4px base) -----------------------------------------------------
+  --s-1: 0.25rem;  --s-2: 0.5rem;   --s-3: 0.75rem;  --s-4: 1rem;
+  --s-5: 1.25rem;  --s-6: 1.5rem;   --s-8: 2rem;     --s-10: 2.5rem;
+  --s-12: 3rem;    --s-16: 4rem;    --s-20: 5rem;
+
+  // A little more rounding than the storefront's deliberately square look —
+  // this is a contemporary SaaS-admin surface, not heritage retail.
+  --radius-sm: 4px;
+  --radius:    6px;
+  --radius-lg: 10px;
+  --radius-pill: 999px;
+
+  --shadow-sm: 0 1px 2px rgb(28 33 40 / 0.06);
+  --shadow:    0 2px 10px rgb(28 33 40 / 0.10);
+
+  --container: 1440px;   // desktop-first per the report; admin screens run wider than a storefront column
+  --header-h: 56px;
+
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+}
