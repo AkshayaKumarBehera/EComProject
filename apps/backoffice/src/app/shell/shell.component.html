@@ -11,17 +11,13 @@
         }
       </ul>
     </nav>
-
-    @if (auth.profile(); as profile) {
-      <div class="who">
-        <p class="name">{{ profile.displayName }}</p>
-        <p class="roles">{{ profile.roles.join(', ') }}</p>
-        <button type="button" (click)="signOut()">Sign out</button>
-      </div>
-    }
   </aside>
 
-  <main class="content">
-    <router-outlet />
-  </main>
+  <div class="main">
+    <app-top-bar />
+
+    <main class="content">
+      <router-outlet />
+    </main>
+  </div>
 </div>

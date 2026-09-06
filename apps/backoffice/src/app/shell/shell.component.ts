@@ -1,7 +1,8 @@
 import { Component, ChangeDetectionStrategy, inject } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet, Router } from '@angular/router';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { StaffAuthStore } from '../auth/staff-auth.store';
 import { StaffRole } from '../auth/staff.models';
+import { TopBarComponent } from '../shared/top-bar/top-bar';
 
 interface NavItem {
   readonly path: string;
@@ -17,14 +18,13 @@ interface NavItem {
 @Component({
   selector: 'app-backoffice-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, TopBarComponent],
   templateUrl: './shell.component.html',
   styleUrl: './shell.component.scss',
 })
 export class BackofficeShellComponent {
 
   protected readonly auth = inject(StaffAuthStore);
-  private readonly router = inject(Router);
 
   // Mirrors SecurityConfig's role rules exactly, so nobody sees a nav item
   // that leads to a page the backend will just refuse.
@@ -41,10 +41,5 @@ export class BackofficeShellComponent {
 
   protected visibleNav(): readonly NavItem[] {
     return this.nav.filter(item => this.auth.has(...item.roles));
-  }
-
-  protected async signOut(): Promise<void> {
-    await this.auth.signOut();
-    void this.router.navigateByUrl('/backoffice/login');
   }
 }

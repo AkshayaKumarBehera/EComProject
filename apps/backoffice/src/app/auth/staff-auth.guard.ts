@@ -14,10 +14,10 @@ export const staffAuthGuard: CanActivateFn = (route) => {
   const auth = inject(StaffAuthStore);
   const router = inject(Router);
 
-  if (!auth.isSignedIn()) return router.createUrlTree(['/backoffice/login']);
+  if (!auth.isSignedIn()) return router.createUrlTree(['/login']);
 
   const required = route.data['roles'] as StaffRole[] | undefined;
-  if (required && !auth.has(...required)) return router.createUrlTree(['/backoffice']);
+  if (required && !auth.has(...required)) return router.createUrlTree(['/']);
 
   return true;
 };

@@ -17,14 +17,6 @@ nav a { display: block; padding: var(--s-2) var(--s-3); border-radius: var(--rad
 nav a:hover { background: rgb(255 255 255 / 0.08); color: #fff; }
 nav a.on { background: var(--c-accent); color: #fff; }
 
-.who { margin-top: auto; padding-top: var(--s-4); border-top: 1px solid rgb(255 255 255 / 0.12);
-       display: grid; gap: var(--s-1); font-size: var(--t-xs); }
-.who .name { margin: 0; font-weight: var(--w-semibold); }
-.who .roles { margin: 0; color: rgb(255 255 255 / 0.55); text-transform: uppercase;
-              letter-spacing: var(--track-wide); }
-.who button { justify-self: start; margin-top: var(--s-2); background: none; border: none;
-              color: rgb(255 255 255 / 0.75); text-decoration: underline; cursor: pointer;
-              font: inherit; padding: 0; }
-.who button:hover { color: #fff; }
+.main { display: flex; flex-direction: column; min-width: 0; }
 
 .content { padding: var(--s-8); overflow-x: auto; }

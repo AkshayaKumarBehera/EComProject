@@ -26,7 +26,7 @@ export class StaffLoginPageComponent {
     this.error.set(null);
     try {
       await this.auth.signIn(this.email.trim(), this.password);
-      void this.router.navigateByUrl('/backoffice');
+      void this.router.navigateByUrl('/');
     } catch {
       // The backend deliberately gives one message for unknown, suspended and
       // wrong-password alike, so the console repeats it rather than guessing.

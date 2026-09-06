@@ -1,4 +1,18 @@
-export type StaffRole = 'ADMIN' | 'MERCHANDISER' | 'INVENTORY' | 'CUSTOMER_SERVICE';
+/**
+ * The roles seeded on the backend (V20__role_permission_model.sql) — the
+ * original four plus the wider vocabulary from the RBAC brief. No route or
+ * nav item in this app gates on the newer ten yet, but a profile can now
+ * legitimately carry one, so the type needs to recognise it.
+ *
+ * <p>A role created at runtime through `/staff/roles` (a genuinely
+ * open-ended code) won't appear here — this union is a known-roles allow
+ * list for compile-time route/nav checks, not a mirror of the `role` table.
+ */
+export type StaffRole =
+  | 'ADMIN' | 'MERCHANDISER' | 'INVENTORY' | 'CUSTOMER_SERVICE'
+  | 'SUPER_ADMIN' | 'CATALOG_MANAGER' | 'PRODUCT_MANAGER' | 'ORDER_MANAGER'
+  | 'INVENTORY_MANAGER' | 'MARKETING_MANAGER' | 'CUSTOMER_SUPPORT'
+  | 'FINANCE_MANAGER' | 'CONTENT_MANAGER' | 'REPORT_VIEWER';
 
 export interface StaffProfile {
   readonly id: string;

@@ -1,0 +1,28 @@
+<header class="topbar">
+  <app-breadcrumb />
+
+  <div class="search">
+    <span class="icon" aria-hidden="true">⌕</span>
+    <input type="search" placeholder="Search products, orders, customers…" disabled
+           title="Global search lands in a later phase">
+  </div>
+
+  <button type="button" class="icon-btn" aria-label="Notifications" disabled
+          title="Notifications land in a later phase">🔔</button>
+
+  <div class="user-menu">
+    <button type="button" class="user-btn" (click)="toggleMenu()"
+            [attr.aria-expanded]="menuOpen()">
+      <span class="avatar" aria-hidden="true">{{ (auth.profile()?.displayName ?? '?').charAt(0) }}</span>
+      <span class="name">{{ auth.profile()?.displayName }}</span>
+    </button>
+
+    @if (menuOpen()) {
+      <div class="menu" role="menu">
+        <p class="email">{{ auth.profile()?.email }}</p>
+        <p class="roles">{{ auth.profile()?.roles?.join(', ') }}</p>
+        <button type="button" class="sign-out" (click)="signOut()">Sign out</button>
+      </div>
+    }
+  </div>
+</header>
