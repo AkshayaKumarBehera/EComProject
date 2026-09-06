@@ -14,6 +14,9 @@ import { CategoryEditPageComponent } from './categories/category-edit.page';
 import { StoresAdminPageComponent } from './stores/stores.page';
 import { StoreEditPageComponent } from './stores/store-edit.page';
 import { PublicationsAdminPageComponent } from './publications/publications.page';
+import { WarehousesAdminPageComponent } from './warehouses/warehouses.page';
+import { WarehouseEditPageComponent } from './warehouses/warehouse-edit.page';
+import { TaxAdminPageComponent } from './tax/tax.page';
 import { PricesAdminPageComponent } from './prices/prices.page';
 import { StockAdminPageComponent } from './stock/stock.page';
 import { SearchIndexAdminPageComponent } from './search/search-index.page';
@@ -67,6 +70,14 @@ export const routes: Routes = [
         canActivate: [staffAuthGuard], data: { title: 'Prices', roles: ['ADMIN', 'MERCHANDISER'] } },
       { path: 'stock', component: StockAdminPageComponent,
         canActivate: [staffAuthGuard], data: { title: 'Stock', roles: ['ADMIN', 'INVENTORY'] } },
+      { path: 'warehouses', component: WarehousesAdminPageComponent,
+        canActivate: [staffAuthGuard], data: { title: 'Warehouses', roles: ['ADMIN', 'INVENTORY'] } },
+      { path: 'warehouses/new', component: WarehouseEditPageComponent,
+        canActivate: [staffAuthGuard], data: { title: 'New warehouse', roles: ['ADMIN', 'INVENTORY'] } },
+      { path: 'warehouses/:code', component: WarehouseEditPageComponent,
+        canActivate: [staffAuthGuard], data: { title: 'Edit warehouse', roles: ['ADMIN', 'INVENTORY'] } },
+      { path: 'tax', component: TaxAdminPageComponent,
+        canActivate: [staffAuthGuard], data: { title: 'Tax', roles: ['ADMIN', 'MERCHANDISER'] } },
       { path: 'search', component: SearchIndexAdminPageComponent,
         canActivate: [staffAuthGuard], data: { title: 'Search index', roles: ['ADMIN', 'MERCHANDISER'] } },
       { path: 'operators', component: OperatorsAdminPageComponent,

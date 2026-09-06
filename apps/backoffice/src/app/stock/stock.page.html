@@ -26,7 +26,14 @@
 
 <div class="card target">
   <label>Variant id <input type="text" [(ngModel)]="variantId" (change)="loadLevels()"></label>
-  <label>Warehouse id <input type="text" [(ngModel)]="warehouseId"></label>
+  <label>Warehouse
+    <select [(ngModel)]="warehouseId">
+      <option value="">Choose a warehouse…</option>
+      @for (warehouse of warehouses(); track warehouse.id) {
+        <option [value]="warehouse.id">{{ warehouse.code }} — {{ warehouse.name }}</option>
+      }
+    </select>
+  </label>
 </div>
 
 @if (levels(); as list) {

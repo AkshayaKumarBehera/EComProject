@@ -2,6 +2,7 @@ import { Component, ChangeDetectionStrategy, inject, signal } from '@angular/cor
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CatalogAdminApi, ProductDetails, Axis, Variant, GalleryItem } from '../catalog/catalog.api';
+import { PricesAdminApi, AdminPriceRow } from '../prices/prices.api';
 import { ConfirmationService } from '../core/confirmation.service';
 import { NotificationService } from '../core/notification.service';
 import { LoadingIndicatorComponent } from '../shared/loading-indicator/loading-indicator';
@@ -20,6 +21,7 @@ import { DataGridColumn, BulkAction } from '../shared/data-grid/data-grid.model'
 export class ProductEditPageComponent {
 
   private readonly api = inject(CatalogAdminApi);
+  private readonly pricesApi = inject(PricesAdminApi);
   private readonly router = inject(Router);
   private readonly confirmation = inject(ConfirmationService);
   private readonly notifications = inject(NotificationService);
@@ -71,6 +73,29 @@ export class ProductEditPageComponent {
   protected readonly gallery = signal<readonly GalleryItem[]>([]);
   protected readonly galleryLoading = signal(true);
   protected readonly uploading = signal(false);
+
+  // ---- prices ----
+  protected pricingVariantId = '';
+  protected readonly priceRows = signal<readonly AdminPriceRow[]>([]);
+  protected readonly pricesLoading = signal(false);
+
+  protected readonly priceColumns: readonly DataGridColumn<AdminPriceRow>[] = [
+    { key: 'amount', label: 'Amount', align: 'end', render: p => this.money(p.amount) },
+    { key: 'mrp', label: 'MRP', align: 'end', render: p => p.mrp === null ? '—' : this.money(p.mrp) },
+    { key: 'minQty', label: 'Min qty', align: 'end' },
+    { key: 'active', label: 'Status', cellClass: () => 'pill',
+      render: p => p.active ? 'ACTIVE' : 'WITHDRAWN' },
+  ];
+  protected readonly priceRowKey = (p: AdminPriceRow): string => p.id;
+  protected readonly priceBulkActions: readonly BulkAction<AdminPriceRow>[] = [
+    { label: 'Withdraw selected', run: rows => this.withdrawSelected(rows),
+      disabled: rows => rows.every(r => !r.active) },
+  ];
+
+  protected newPriceAmount: number | null = null;
+  protected newPriceMrp: number | null = null;
+  protected newPriceCurrency = 'INR';
+  protected newPriceMinQty = 1;
 
   constructor() {
     if (this.code) {
@@ -226,6 +251,62 @@ export class ProductEditPageComponent {
     } catch (failure: unknown) {
       this.reportFailure(failure);
     }
+  }
+
+  // ---- prices ----
+
+  protected async onPricingVariantChange(): Promise<void> {
+    if (!this.pricingVariantId) {
+      this.priceRows.set([]);
+      return;
+    }
+    this.pricesLoading.set(true);
+    this.priceRows.set(await this.pricesApi.forVariant(this.pricingVariantId));
+    this.pricesLoading.set(false);
+  }
+
+  protected async createPrice(): Promise<void> {
+    if (!this.pricingVariantId || this.newPriceAmount === null || this.busy()) return;
+    this.busy.set(true);
+    try {
+      await this.pricesApi.createForVariant(this.pricingVariantId, {
+        amount: this.newPriceAmount,
+        mrp: this.newPriceMrp ?? undefined,
+        currency: this.newPriceCurrency.trim(),
+        minQty: this.newPriceMinQty,
+      });
+      this.newPriceAmount = null;
+      this.newPriceMrp = null;
+      this.notifications.success('Price created.');
+      this.priceRows.set(await this.pricesApi.forVariant(this.pricingVariantId));
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async withdrawSelected(rows: readonly AdminPriceRow[]): Promise<void> {
+    if (!this.pricingVariantId || rows.length === 0) return;
+    const confirmed = await this.confirmation.confirm({
+      title: 'Withdraw the selected price(s)?',
+      message: 'They stop applying immediately. What they charged stays on record.',
+      confirmLabel: 'Withdraw',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
+    try {
+      await Promise.all(rows.map(r => this.pricesApi.withdraw(r.id)));
+      this.notifications.success('Price(s) withdrawn.');
+      this.priceRows.set(await this.pricesApi.forVariant(this.pricingVariantId));
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    }
+  }
+
+  private money(amount: number): string {
+    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR',
+      maximumFractionDigits: 2 }).format(amount);
   }
 
   private async load(code: string): Promise<void> {

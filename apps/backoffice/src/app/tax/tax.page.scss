@@ -1,0 +1,51 @@
+@use '../backoffice-ui' as ui;
+
+.head { @include ui.page-head; }
+.error { color: var(--c-danger); font-size: var(--t-sm); font-weight: var(--w-semibold);
+         padding: var(--s-3) var(--s-4); border-radius: var(--radius);
+         background: color-mix(in srgb, var(--c-danger) 10%, transparent); margin: 0 0 var(--s-4); }
+
+.layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-6);
+  align-items: start;
+}
+
+.card { @include ui.card; }
+
+h2 { font-size: var(--t-base); margin: 0 0 var(--s-4); }
+
+.empty { color: var(--c-ink-muted); font-size: var(--t-sm); }
+
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-top: var(--s-4);
+
+  input {
+    font: inherit;
+    padding: var(--s-2) var(--s-3);
+    border: 1px solid var(--c-border-strong);
+    border-radius: var(--radius);
+    background: var(--c-surface);
+    color: var(--c-ink);
+    flex: 1 1 160px;
+  }
+}
+
+.rate-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: var(--s-3);
+  margin-top: var(--s-4);
+  align-items: end;
+
+  label { @include ui.field; }
+
+  .btn { grid-column: 1 / -1; justify-self: start; }
+}
+
+.btn { @include ui.btn(primary); }
+.ghost { @include ui.btn(ghost); }

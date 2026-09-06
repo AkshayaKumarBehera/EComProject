@@ -8,4 +8,6 @@ import java.util.UUID;
 
 public interface TaxRateRepository extends JpaRepository<TaxRate, UUID> {
     List<TaxRate> findByTaxClassId(UUID taxClassId);
+
+    List<TaxRate> findByTaxClassIdOrderByValidFromDesc(UUID taxClassId);
 }

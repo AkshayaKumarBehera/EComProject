@@ -83,7 +83,9 @@ class SecurityConfig {
                 // able to reprice it.
                 .requestMatchers("/admin/v1/catalog/**").hasAnyRole("ADMIN", "MERCHANDISER")
                 .requestMatchers("/admin/v1/prices/**").hasAnyRole("ADMIN", "MERCHANDISER")
+                .requestMatchers("/admin/v1/tax/**").hasAnyRole("ADMIN", "MERCHANDISER")
                 .requestMatchers("/admin/v1/stock/**").hasAnyRole("ADMIN", "INVENTORY")
+                .requestMatchers("/admin/v1/warehouses/**").hasAnyRole("ADMIN", "INVENTORY")
                 .requestMatchers("/admin/v1/search/**").hasAnyRole("ADMIN", "MERCHANDISER")
 
                 // Currency, locale and checkout policy are load-bearing for every

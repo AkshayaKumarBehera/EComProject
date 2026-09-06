@@ -2,6 +2,7 @@ import { Component, ChangeDetectionStrategy, inject, signal } from '@angular/cor
 import { FormsModule } from '@angular/forms';
 import { StockAdminApi, AdminStockLevel } from './stock.api';
 import { ProductApi, ProductDetail } from '../features/product/product.api';
+import { WarehousesAdminApi, WarehouseView } from '../warehouses/warehouses.api';
 
 @Component({
   selector: 'app-stock-admin-page',
@@ -14,6 +15,7 @@ export class StockAdminPageComponent {
 
   private readonly api = inject(StockAdminApi);
   private readonly products = inject(ProductApi);
+  private readonly warehousesApi = inject(WarehousesAdminApi);
 
   protected productCode = '';
   protected readonly lookedUp = signal<ProductDetail | null>(null);
@@ -21,9 +23,14 @@ export class StockAdminPageComponent {
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
 
+  protected readonly warehouses = signal<readonly WarehouseView[]>([]);
   protected readonly levels = signal<AdminStockLevel[] | null>(null);
   protected variantId = '';
   protected warehouseId = '';
+
+  constructor() {
+    void this.warehousesApi.list().then(list => this.warehouses.set(list));
+  }
 
   protected receiveQuantity: number | null = null;
   protected receiveReference = '';

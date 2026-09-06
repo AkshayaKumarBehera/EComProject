@@ -1,0 +1,13 @@
+@use '../backoffice-ui' as ui;
+
+.head {
+  @include ui.page-head;
+
+  .btn {
+    @include ui.btn(primary);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+}
+
+.card { @include ui.card; }

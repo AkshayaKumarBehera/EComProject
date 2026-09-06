@@ -4,11 +4,13 @@ import com.fashion.commerce.catalog.api.*;
 import com.fashion.commerce.inventory.api.InventoryService;
 import com.fashion.commerce.pricing.api.PriceCommand;
 import com.fashion.commerce.pricing.api.PriceMaintenanceService;
+import com.fashion.commerce.pricing.api.TaxAdminService;
 import com.fashion.commerce.user.api.StaffAudit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -39,6 +41,7 @@ public class MerchandisingService {
     private final ProductAdminService productAdmin;
     private final VariantAdminService variantAdmin;
     private final MediaUploadService mediaUpload;
+    private final TaxAdminService tax;
     private final StaffAudit audit;
 
     MerchandisingService(ProductPublishingService publishing, AttributeService attributes,
@@ -46,7 +49,7 @@ public class MerchandisingService {
                          ProductReferenceService references, PriceMaintenanceService prices,
                          InventoryService inventory, ProductAdminService productAdmin,
                          VariantAdminService variantAdmin, MediaUploadService mediaUpload,
-                         StaffAudit audit) {
+                         TaxAdminService tax, StaffAudit audit) {
         this.publishing = publishing;
         this.attributes = attributes;
         this.media = media;
@@ -57,6 +60,7 @@ public class MerchandisingService {
         this.productAdmin = productAdmin;
         this.variantAdmin = variantAdmin;
         this.mediaUpload = mediaUpload;
+        this.tax = tax;
         this.audit = audit;
     }
 
@@ -286,6 +290,32 @@ public class MerchandisingService {
     public void withdrawPrice(UUID priceRowId) {
         prices.withdraw(priceRowId);
         audit.record("PRICE_WITHDRAWN", "PRICE_ROW", priceRowId.toString(), Map.of());
+    }
+
+    // ------------------------------------------------------------------- tax
+
+    @Transactional
+    public TaxAdminService.TaxClassView createTaxClass(String code, String name, String hsnCode) {
+        TaxAdminService.TaxClassView created = tax.createClass(code, name, hsnCode);
+        audit.record("TAX_CLASS_CREATED", "TAX_CLASS", code, Map.of("name", name));
+        return created;
+    }
+
+    @Transactional
+    public void renameTaxClass(String code, String name, String hsnCode) {
+        tax.renameClass(code, name, hsnCode);
+        audit.record("TAX_CLASS_RENAMED", "TAX_CLASS", code, Map.of("name", name));
+    }
+
+    @Transactional
+    public TaxAdminService.TaxRateView addTaxRate(String taxClassCode, String country, String region,
+                                                  BigDecimal rate, BigDecimal minItemValue,
+                                                  Instant validFrom, Instant validTo) {
+        TaxAdminService.TaxRateView created = tax.addRate(taxClassCode, country, region, rate,
+            minItemValue, validFrom, validTo);
+        audit.record("TAX_RATE_ADDED", "TAX_CLASS", taxClassCode,
+            Map.of("rate", rate.toPlainString()));
+        return created;
     }
 
     // ----------------------------------------------------------------- stock

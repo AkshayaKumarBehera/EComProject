@@ -44,9 +44,22 @@ public class TaxRate {
         this.minItemValue = minItemValue; this.validFrom = validFrom;
     }
 
+    public TaxRate(UUID taxClassId, String country, String region, BigDecimal rate,
+                   BigDecimal minItemValue, Instant validFrom, Instant validTo) {
+        this(taxClassId, rate, minItemValue, validFrom);
+        if (country != null && !country.isBlank()) this.country = country;
+        this.region = region;
+        this.validTo = validTo;
+    }
+
+    public UUID getId() { return id; }
     public UUID getTaxClassId() { return taxClassId; }
+    public String getCountry() { return country; }
+    public String getRegion() { return region; }
     public BigDecimal getRate() { return rate; }
     public BigDecimal getMinItemValue() { return minItemValue == null ? BigDecimal.ZERO : minItemValue; }
+    public Instant getValidFrom() { return validFrom; }
+    public Instant getValidTo() { return validTo; }
 
     public boolean appliesTo(BigDecimal itemValue, Instant at) {
         boolean inWindow = !at.isBefore(validFrom) && (validTo == null || at.isBefore(validTo));

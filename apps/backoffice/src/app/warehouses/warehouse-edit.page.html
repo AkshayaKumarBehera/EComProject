@@ -1,0 +1,94 @@
+<div class="head">
+  <h1>{{ isNew ? 'New warehouse' : code }}</h1>
+  <p>
+    @if (!isNew) { <span class="pill" [class.inactive]="!active()">{{ active() ? 'ACTIVE' : 'INACTIVE' }}</span> }
+    @else { A fulfilment location — a DC, dark store or retail outlet. }
+  </p>
+  <a class="back" routerLink="/warehouses">← Warehouses</a>
+</div>
+
+@if (loading()) {
+  <app-loading-indicator />
+} @else {
+  @if (error(); as message) {
+    <app-error-state [message]="message" />
+  }
+
+  <div class="card">
+    <form (ngSubmit)="save()">
+      <div class="row">
+        @if (isNew) {
+          <label>Code
+            <input type="text" name="code" [(ngModel)]="newCode" required placeholder="BLR-DC-01">
+          </label>
+        }
+        <label>Type
+          <select name="warehouseType" [(ngModel)]="warehouseType" [disabled]="!isNew">
+            @for (type of warehouseTypes; track type) {
+              <option [value]="type">{{ type }}</option>
+            }
+          </select>
+        </label>
+      </div>
+
+      <label>Name (operational)
+        <input type="text" name="name" [(ngModel)]="name" required>
+      </label>
+      <label>Display name (customer-facing, optional)
+        <input type="text" name="displayName" [(ngModel)]="displayName">
+      </label>
+
+      <label>Address line 1
+        <input type="text" name="line1" [(ngModel)]="line1">
+      </label>
+      <label>Address line 2
+        <input type="text" name="line2" [(ngModel)]="line2">
+      </label>
+
+      <div class="row three">
+        <label>City <input type="text" name="city" [(ngModel)]="city"></label>
+        <label>State <input type="text" name="state" [(ngModel)]="state"></label>
+        <label>State code (GST) <input type="text" name="stateCode" [(ngModel)]="stateCode" placeholder="29"></label>
+      </div>
+
+      <div class="row">
+        <label>Postal code <input type="text" name="postalCode" [(ngModel)]="postalCode"></label>
+        <label>Country <input type="text" name="country" [(ngModel)]="country" required></label>
+      </div>
+
+      <label>Phone
+        <input type="text" name="phone" [(ngModel)]="phone">
+      </label>
+
+      <div class="checks">
+        <label class="checkbox">
+          <input type="checkbox" name="pickupEnabled" [(ngModel)]="pickupEnabled"> Pickup enabled (BOPIS)
+        </label>
+        <label class="checkbox">
+          <input type="checkbox" name="shipsOrders" [(ngModel)]="shipsOrders"> Ships orders
+        </label>
+        <label class="checkbox">
+          <input type="checkbox" name="sourcingEnabled" [(ngModel)]="sourcingEnabled"> Sourcing enabled
+        </label>
+      </div>
+
+      <label>Sourcing priority
+        <input type="number" name="sourcingPriority" [(ngModel)]="sourcingPriority">
+      </label>
+
+      <div class="actions">
+        <button type="submit" class="btn" [disabled]="busy() || !name.trim() || (isNew && !newCode.trim())">
+          {{ isNew ? 'Create warehouse' : 'Save' }}
+        </button>
+
+        @if (!isNew) {
+          @if (active()) {
+            <button type="button" class="btn danger" [disabled]="busy()" (click)="deactivate()">Deactivate</button>
+          } @else {
+            <button type="button" class="btn ghost" [disabled]="busy()" (click)="activateWarehouse()">Activate</button>
+          }
+        }
+      </div>
+    </form>
+  </div>
+}

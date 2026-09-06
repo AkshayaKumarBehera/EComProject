@@ -450,6 +450,53 @@ class MerchandisingApiIT extends AbstractIntegrationTest {
             .andExpect(jsonPath("$").isEmpty());
     }
 
+    // ------------------------------------------------------------------- tax
+
+    @Test
+    @DisplayName("a merchandiser defines a tax class and adds a rate to it")
+    void merchandiser_creates_a_tax_class_and_rate() throws Exception {
+        String merch = token("merch@example.com", StaffRoles.MERCHANDISER);
+
+        mvc.perform(as(post("/admin/v1/tax/classes"), merch,
+                Map.of("code", "gst-smoke", "name", "Smoke GST", "hsnCode", "6109")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.code").value("gst-smoke"));
+
+        mvc.perform(as(post("/admin/v1/tax/classes/gst-smoke/rates"), merch, Map.of(
+                "country", "IN", "region", "", "rate", "0.0500", "minItemValue", "0",
+                "validFrom", "2026-01-01T00:00:00Z")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.rate").value(0.05));
+
+        mvc.perform(get("/admin/v1/tax/classes/gst-smoke/rates").header("Authorization", "Bearer " + merch))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].country").value("IN"));
+
+        mvc.perform(as(put("/admin/v1/tax/classes/gst-smoke"), merch,
+                Map.of("name", "Smoke GST Renamed", "hsnCode", "6110")))
+            .andExpect(status().isOk());
+        mvc.perform(get("/admin/v1/tax/classes").header("Authorization", "Bearer " + merch))
+            .andExpect(jsonPath("$[?(@.code=='gst-smoke')].name").value("Smoke GST Renamed"));
+    }
+
+    @Test
+    @DisplayName("a duplicate tax class code is refused")
+    void duplicate_tax_class_code_is_refused() throws Exception {
+        String merch = token("merch@example.com", StaffRoles.MERCHANDISER);
+        mvc.perform(as(post("/admin/v1/tax/classes"), merch,
+                Map.of("code", "gst-dup", "name", "Dup"))).andExpect(status().isOk());
+        mvc.perform(as(post("/admin/v1/tax/classes"), merch,
+                Map.of("code", "gst-dup", "name", "Dup2"))).andExpect(status().isConflict());
+    }
+
+    @Test
+    @DisplayName("an inventory operator cannot manage tax classes")
+    void inventory_cannot_manage_tax() throws Exception {
+        mvc.perform(as(post("/admin/v1/tax/classes"), token("inv3@example.com", StaffRoles.INVENTORY),
+                Map.of("code", "gst-x", "name", "X")))
+            .andExpect(status().isForbidden());
+    }
+
     // ------------------------------------------------------------ the writes
 
     @Test

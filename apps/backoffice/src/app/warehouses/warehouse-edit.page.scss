@@ -1,0 +1,68 @@
+@use '../backoffice-ui' as ui;
+
+.head {
+  @include ui.page-head;
+  align-items: center;
+  flex-wrap: wrap;
+
+  h1 { font-family: var(--f-display); font-size: var(--t-2xl); margin: 0; }
+  p { display: flex; align-items: center; gap: var(--s-2); }
+
+  .back {
+    margin-left: auto;
+    font-size: var(--t-sm);
+    color: var(--c-ink-soft);
+    text-decoration: none;
+
+    &:hover { color: var(--c-accent); }
+  }
+}
+
+.pill {
+  @include ui.pill;
+
+  &.inactive {
+    background: color-mix(in srgb, var(--c-urgent) 18%, transparent);
+    color: var(--c-urgent);
+  }
+}
+
+.card { @include ui.card; max-width: 640px; }
+
+form {
+  display: grid;
+  gap: var(--s-4);
+}
+
+label { @include ui.field; }
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-4);
+
+  &.three { grid-template-columns: 1fr 1fr 1fr; }
+}
+
+.checks {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.checkbox {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--s-2);
+
+  input { width: auto; }
+}
+
+.actions {
+  display: flex;
+  gap: var(--s-3);
+}
+
+.btn { @include ui.btn(primary); }
+.ghost { @include ui.btn(ghost); }
+.danger { @include ui.btn(danger); }

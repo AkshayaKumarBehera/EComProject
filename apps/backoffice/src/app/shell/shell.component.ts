@@ -38,7 +38,9 @@ export class BackofficeShellComponent {
     { path: 'catalog', label: 'Catalog tools', roles: ['ADMIN', 'MERCHANDISER'] },
     { path: 'stores', label: 'Stores', roles: ['ADMIN'] },
     { path: 'prices', label: 'Prices', roles: ['ADMIN', 'MERCHANDISER'] },
+    { path: 'tax', label: 'Tax', roles: ['ADMIN', 'MERCHANDISER'] },
     { path: 'stock', label: 'Stock', roles: ['ADMIN', 'INVENTORY'] },
+    { path: 'warehouses', label: 'Warehouses', roles: ['ADMIN', 'INVENTORY'] },
     { path: 'search', label: 'Search index', roles: ['ADMIN', 'MERCHANDISER'] },
     { path: 'operators', label: 'Operators', roles: ['ADMIN'] },
   ];

@@ -1,0 +1,58 @@
+<div class="head">
+  <h1>Tax</h1>
+  <p>GST slabs and their rate schedules. Rates are append-only — closing one is done by giving it a "to" date and adding a new one.</p>
+</div>
+
+@if (error(); as message) {
+  <p class="error" role="alert">{{ message }}</p>
+}
+
+<div class="layout">
+  <div class="card">
+    <h2>Tax classes</h2>
+
+    @if (loading()) {
+      <app-loading-indicator />
+    } @else {
+      <app-data-grid [columns]="classColumns" [rows]="classes()" [rowKey]="classRowKey"
+                      [totalCount]="classes().length" [page]="0" [size]="classes().length || 1"
+                      [clickableRows]="true" emptyMessage="No tax classes yet."
+                      (rowClick)="select($event)" />
+    }
+
+    <form class="inline-form" (ngSubmit)="createClass()">
+      <input type="text" name="classCode" [(ngModel)]="newClassCode" placeholder="Code (gst-apparel-standard)">
+      <input type="text" name="className" [(ngModel)]="newClassName" placeholder="Name (Apparel — Standard)">
+      <input type="text" name="classHsn" [(ngModel)]="newClassHsn" placeholder="HSN code (optional)">
+      <button type="submit" class="btn ghost" [disabled]="busy() || !newClassCode.trim() || !newClassName.trim()">
+        New tax class
+      </button>
+    </form>
+  </div>
+
+  <div class="card">
+    @if (selected(); as taxClass) {
+      <h2>Rates — {{ taxClass.name }}</h2>
+
+      @if (ratesLoading()) {
+        <app-loading-indicator />
+      } @else {
+        <app-data-grid [columns]="rateColumns" [rows]="rates()" [rowKey]="rateRowKey"
+                        [totalCount]="rates().length" [page]="0" [size]="rates().length || 1"
+                        emptyMessage="No rates yet — apparel is taxed at 0% until one exists." />
+
+        <form class="rate-form" (ngSubmit)="addRate()">
+          <label>Country <input type="text" name="rateCountry" [(ngModel)]="newRateCountry" required></label>
+          <label>Region (optional) <input type="text" name="rateRegion" [(ngModel)]="newRateRegion"></label>
+          <label>Rate (%) <input type="number" name="ratePercent" step="0.01" [(ngModel)]="newRatePercent" required></label>
+          <label>Applies above (₹) <input type="number" name="rateMin" [(ngModel)]="newRateMinValue"></label>
+          <label>Valid from <input type="date" name="rateFrom" [(ngModel)]="newRateValidFrom" required></label>
+          <label>Valid to (optional) <input type="date" name="rateTo" [(ngModel)]="newRateValidTo"></label>
+          <button type="submit" class="btn" [disabled]="busy() || newRatePercent === null">Add rate</button>
+        </form>
+      }
+    } @else {
+      <p class="empty">Select a tax class to see its rate schedule.</p>
+    }
+  </div>
+</div>

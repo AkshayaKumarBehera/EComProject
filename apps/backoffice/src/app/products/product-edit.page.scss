@@ -55,7 +55,8 @@ label { @include ui.field; }
 .ghost { @include ui.btn(ghost); }
 .danger { @include ui.btn(danger); }
 
-.variant-form {
+.variant-form,
+.price-form {
   margin-top: var(--s-4);
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   align-items: end;

@@ -1,0 +1,16 @@
+<div class="head">
+  <h1>Warehouses</h1>
+  <p>Fulfilment locations — distribution centres, dark stores and retail outlets.</p>
+  <a class="btn" routerLink="new">New warehouse</a>
+</div>
+
+<div class="card">
+  @if (loading()) {
+    <app-loading-indicator />
+  } @else {
+    <app-data-grid [columns]="columns" [rows]="warehouses()" [rowKey]="rowKey"
+                    [totalCount]="warehouses().length" [page]="0"
+                    [size]="warehouses().length || 1" [clickableRows]="true"
+                    emptyMessage="No warehouses yet." (rowClick)="open($event)" />
+  }
+</div>
