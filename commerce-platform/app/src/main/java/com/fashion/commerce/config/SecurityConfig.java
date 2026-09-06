@@ -72,6 +72,10 @@ class SecurityConfig {
                 // their own roles or create a second account for themselves.
                 .requestMatchers("/staff/auth/**").permitAll()
                 .requestMatchers("/staff/operators/**").hasRole("ADMIN")
+                // Role/permission administration is the same trust boundary as
+                // operator management: an operator must not be able to widen
+                // their own or anyone else's capabilities.
+                .requestMatchers("/staff/roles/**", "/staff/permissions/**").hasRole("ADMIN")
                 .requestMatchers("/staff/**").authenticated()
 
                 // Back-office writes, guarded by role rather than merely by
