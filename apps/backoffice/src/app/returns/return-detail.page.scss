@@ -4,8 +4,6 @@
 .card { @include ui.card; margin-bottom: var(--s-4); }
 table { @include ui.table; }
 .pill { @include ui.pill; }
-.error { color: var(--c-danger); font-size: var(--t-sm); }
-.empty { color: var(--c-ink-muted); font-size: var(--t-sm); }
 
 h2 { font-size: var(--t-base); margin: 0 0 var(--s-4); }
 

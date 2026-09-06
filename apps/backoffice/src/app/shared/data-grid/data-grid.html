@@ -1,0 +1,61 @@
+@if (selectable() && bulkActions().length > 0 && selectedRows().length > 0) {
+  <div class="bulk-bar">
+    <span>{{ selectedRows().length }} selected</span>
+    @for (action of bulkActions(); track action.label) {
+      <button type="button" [disabled]="!!action.disabled?.(selectedRows())"
+              (click)="runBulkAction(action)">{{ action.label }}</button>
+    }
+  </div>
+}
+
+<table>
+  <thead>
+    <tr>
+      @if (selectable()) {
+        <th class="select-col">
+          <input type="checkbox" [checked]="allSelected()" (change)="toggleAll()"
+                 aria-label="Select all rows on this page">
+        </th>
+      }
+      @for (col of columns(); track col.key) {
+        <th [class.sortable]="col.sortable" [class.align-end]="col.align === 'end'"
+            (click)="toggleSort(col)">
+          {{ col.label }}
+          @if (col.sortable && sort()?.key === col.key) {
+            <span class="sort-arrow">{{ sort()!.dir === 'asc' ? '↑' : '↓' }}</span>
+          }
+        </th>
+      }
+    </tr>
+  </thead>
+  <tbody>
+    @if (loading()) {
+      <tr><td [attr.colspan]="colCount()" class="state">Loading…</td></tr>
+    } @else if (rows().length === 0) {
+      <tr><td [attr.colspan]="colCount()" class="state">{{ emptyMessage() }}</td></tr>
+    } @else {
+      @for (row of rows(); track rowKey()(row)) {
+        <tr>
+          @if (selectable()) {
+            <td class="select-col">
+              <input type="checkbox" [checked]="isSelected(row)" (change)="toggleRow(row)"
+                     aria-label="Select row">
+            </td>
+          }
+          @for (col of columns(); track col.key) {
+            <td [class.align-end]="col.align === 'end'">
+              @if (col.cellClass) {
+                <span [class]="col.cellClass(row)">{{ cellValue(row, col) }}</span>
+              } @else {
+                {{ cellValue(row, col) }}
+              }
+            </td>
+          }
+        </tr>
+      }
+    }
+  </tbody>
+</table>
+
+<app-pager [page]="page()" [size]="size()" [totalCount]="totalCount()"
+           (pageChange)="pageChange.emit($event)" />

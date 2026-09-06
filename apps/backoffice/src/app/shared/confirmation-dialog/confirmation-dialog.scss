@@ -1,0 +1,55 @@
+@use '../../backoffice-ui' as ui;
+
+:host {
+  display: contents;
+}
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(28 33 40 / 0.5);
+  z-index: 100;
+}
+
+.dialog {
+  @include ui.card;
+  width: min(420px, calc(100vw - var(--s-8)));
+  box-shadow: var(--shadow);
+
+  h2 {
+    margin: 0 0 var(--s-2);
+    font-family: var(--f-display);
+    font-size: var(--t-lg);
+  }
+
+  p {
+    margin: 0 0 var(--s-6);
+    color: var(--c-ink-soft);
+    font-size: var(--t-sm);
+  }
+
+  &.danger h2 {
+    color: var(--c-danger);
+  }
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s-3);
+}
+
+.ghost {
+  @include ui.btn(ghost);
+}
+
+.primary {
+  @include ui.btn(primary);
+}
+
+.dialog.danger .primary {
+  background: var(--c-danger);
+}

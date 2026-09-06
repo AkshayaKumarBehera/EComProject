@@ -2,6 +2,3 @@
 
 .head { @include ui.page-head; }
 .card { @include ui.card; }
-table { @include ui.table; }
-.pill { @include ui.pill; }
-.empty { color: var(--c-ink-muted); font-size: var(--t-sm); padding: var(--s-4) 0; }

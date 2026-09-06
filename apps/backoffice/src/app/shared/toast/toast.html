@@ -1,0 +1,5 @@
+<div class="toast-stack" role="status" aria-live="polite">
+  @for (n of notifications.notifications(); track n.id) {
+    <div class="toast" [class]="n.tone" (click)="dismiss(n.id)">{{ n.message }}</div>
+  }
+</div>

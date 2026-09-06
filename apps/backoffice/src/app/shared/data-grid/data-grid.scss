@@ -1,0 +1,77 @@
+@use '../../backoffice-ui' as ui;
+
+:host {
+  display: block;
+}
+
+table {
+  @include ui.table;
+}
+
+// A cellClass of 'pill' is the common case (order/return/review status columns
+// all render this way) — defined once here rather than per feature stylesheet.
+.pill {
+  @include ui.pill;
+}
+
+.select-col {
+  width: 2.5rem;
+  text-align: center;
+}
+
+th.sortable {
+  cursor: pointer;
+  user-select: none;
+
+  &:hover {
+    color: var(--c-ink-soft);
+  }
+}
+
+.sort-arrow {
+  margin-left: var(--s-1);
+}
+
+.align-end {
+  text-align: right;
+}
+
+.state {
+  text-align: center;
+  color: var(--c-ink-muted);
+  font-size: var(--t-sm);
+  padding: var(--s-6) 0;
+}
+
+.bulk-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  margin-bottom: var(--s-3);
+  border-radius: var(--radius);
+  background: var(--c-accent-soft);
+  color: var(--c-ink);
+  font-size: var(--t-sm);
+
+  span {
+    font-weight: var(--w-semibold);
+  }
+
+  button {
+    font: inherit;
+    font-size: var(--t-xs);
+    font-weight: var(--w-semibold);
+    padding: var(--s-1) var(--s-3);
+    border-radius: var(--radius);
+    border: 1px solid var(--c-accent);
+    background: var(--c-surface);
+    color: var(--c-accent);
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
+}

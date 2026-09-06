@@ -4,35 +4,8 @@
 </div>
 
 <div class="card">
-  @if (result(); as data) {
-    <table>
-      <thead>
-        <tr>
-          <th>Order #</th>
-          <th>Status</th>
-          <th>Placed by</th>
-          <th>Total</th>
-          <th>Placed at</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (order of data.items; track order.id) {
-          <tr>
-            <td>{{ order.orderNumber }}</td>
-            <td><span class="pill">{{ order.status }}</span></td>
-            <td>{{ order.guestEmail ?? order.customerId ?? '—' }}</td>
-            <td>{{ money(order.grandTotal) }}</td>
-            <td>{{ placedOn(order.placedAt) }}</td>
-          </tr>
-        } @empty {
-          <tr><td colspan="5" class="empty">No orders yet.</td></tr>
-        }
-      </tbody>
-    </table>
-
-    <app-pager [page]="data.page" [size]="data.size" [totalCount]="data.totalCount"
-               (pageChange)="goTo($event)" />
-  } @else if (loading()) {
-    <p class="empty">Loading…</p>
-  }
+  <app-data-grid [columns]="columns" [rows]="result()?.items ?? []" [rowKey]="rowKey"
+                  [totalCount]="result()?.totalCount ?? 0" [page]="page()" [size]="size"
+                  [loading]="loading()" emptyMessage="No orders yet."
+                  (pageChange)="goTo($event)" />
 </div>

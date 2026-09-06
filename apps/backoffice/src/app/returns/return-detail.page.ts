@@ -3,11 +3,15 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { ReturnsAdminApi, ReturnView, InspectionResult } from './returns.api';
 import { StaffAuthStore } from '../auth/staff-auth.store';
+import { ConfirmationService } from '../core/confirmation.service';
+import { NotificationService } from '../core/notification.service';
+import { LoadingIndicatorComponent } from '../shared/loading-indicator/loading-indicator';
+import { ErrorStateComponent } from '../shared/error-state/error-state';
 
 @Component({
   selector: 'app-return-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule],
+  imports: [FormsModule, LoadingIndicatorComponent, ErrorStateComponent],
   templateUrl: './return-detail.page.html',
   styleUrl: './return-detail.page.scss',
 })
@@ -15,6 +19,8 @@ export class ReturnDetailPageComponent {
 
   private readonly api = inject(ReturnsAdminApi);
   private readonly auth = inject(StaffAuthStore);
+  private readonly confirmation = inject(ConfirmationService);
+  private readonly notifications = inject(NotificationService);
   private readonly code = inject(ActivatedRoute).snapshot.paramMap.get('code')!;
 
   protected readonly view = signal<ReturnView | null>(null);
@@ -49,26 +55,26 @@ export class ReturnDetailPageComponent {
   }
 
   protected async approve(): Promise<void> {
-    await this.run(() => this.api.approve(this.code));
+    await this.run(() => this.api.approve(this.code), 'Return approved.');
   }
 
   protected async reject(): Promise<void> {
     if (!this.rejectReason.trim()) return;
-    await this.run(() => this.api.reject(this.code, this.rejectReason.trim()));
+    await this.run(() => this.api.reject(this.code, this.rejectReason.trim()), 'Return rejected.');
   }
 
   protected async schedulePickup(): Promise<void> {
     if (!this.pickupCarrier.trim() || !this.pickupTrackingId.trim()) return;
     await this.run(() => this.api.schedulePickup(this.code,
-      this.pickupCarrier.trim(), this.pickupTrackingId.trim()));
+      this.pickupCarrier.trim(), this.pickupTrackingId.trim()), 'Pickup scheduled.');
   }
 
   protected async markInTransit(): Promise<void> {
-    await this.run(() => this.api.markInTransit(this.code));
+    await this.run(() => this.api.markInTransit(this.code), 'Marked in transit.');
   }
 
   protected async markReceived(): Promise<void> {
-    await this.run(() => this.api.markReceived(this.code));
+    await this.run(() => this.api.markReceived(this.code), 'Marked received.');
   }
 
   protected async submitInspection(): Promise<void> {
@@ -77,26 +83,37 @@ export class ReturnDetailPageComponent {
       const decision = this.qcFor(line.id);
       return { returnEntryId: line.id, passed: decision.passed, note: decision.note || undefined };
     });
-    await this.run(() => this.api.inspect(this.code, results));
+    await this.run(() => this.api.inspect(this.code, results), 'Inspection submitted.');
   }
 
   protected async refund(): Promise<void> {
-    await this.run(() => this.api.refund(this.code));
+    const amount = this.money(this.view()?.refundTotal ?? null);
+    const confirmed = await this.confirmation.confirm({
+      title: 'Issue refund?',
+      message: `This issues a refund of ${amount} and cannot be undone.`,
+      confirmLabel: 'Issue refund',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
+    await this.run(() => this.api.refund(this.code), 'Refund issued.');
   }
 
   private async load(): Promise<void> {
     this.view.set(await this.api.one(this.code));
   }
 
-  private async run(action: () => Promise<ReturnView>): Promise<void> {
+  private async run(action: () => Promise<ReturnView>, successMessage: string): Promise<void> {
     if (this.busy()) return;
     this.busy.set(true);
     this.error.set(null);
     try {
       this.view.set(await action());
+      this.notifications.success(successMessage);
     } catch (failure: unknown) {
       const problem = failure as { error?: { detail?: string } };
-      this.error.set(problem?.error?.detail ?? 'That action failed.');
+      const message = problem?.error?.detail ?? 'That action failed.';
+      this.error.set(message);
+      this.notifications.error(message);
     } finally {
       this.busy.set(false);
     }

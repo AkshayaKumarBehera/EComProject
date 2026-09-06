@@ -1,0 +1,13 @@
+@if (confirmation.current(); as request) {
+  <div class="backdrop" (click)="cancel()">
+    <div class="dialog" [class.danger]="request.tone === 'danger'" role="alertdialog"
+         aria-modal="true" [attr.aria-label]="request.title" (click)="$event.stopPropagation()">
+      <h2>{{ request.title }}</h2>
+      <p>{{ request.message }}</p>
+      <div class="actions">
+        <button type="button" class="ghost" (click)="cancel()">{{ request.cancelLabel ?? 'Cancel' }}</button>
+        <button type="button" class="primary" (click)="confirm()">{{ request.confirmLabel ?? 'Confirm' }}</button>
+      </div>
+    </div>
+  </div>
+}

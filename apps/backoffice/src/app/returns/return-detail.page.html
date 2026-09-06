@@ -5,7 +5,7 @@
   </div>
 
   @if (error(); as message) {
-    <p class="error" role="alert">{{ message }}</p>
+    <app-error-state [message]="message" />
   }
 
   <div class="grid">
@@ -131,5 +131,5 @@
     }
   </div>
 } @else {
-  <p class="empty">Loading…</p>
+  <app-loading-indicator />
 }
