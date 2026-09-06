@@ -62,4 +62,18 @@ public class ProductTranslationRepository {
             """, String.class, locale, DEFAULT_LOCALE, productId);
         return found.isEmpty() ? null : found.getFirst();
     }
+
+    /**
+     * Writes one locale's copy. The admin surface only ever edits the default
+     * locale today — a locale picker is a real future need, not this one.
+     */
+    public void upsert(UUID productId, String locale, String name, String summary, String description) {
+        jdbc.update("""
+            INSERT INTO product_translation (product_id, locale, name, summary, description)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT (product_id, locale)
+            DO UPDATE SET name = EXCLUDED.name, summary = EXCLUDED.summary,
+                          description = EXCLUDED.description
+            """, productId, locale, name, summary, description);
+    }
 }

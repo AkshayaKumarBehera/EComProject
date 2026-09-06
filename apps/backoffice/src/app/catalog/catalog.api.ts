@@ -21,6 +21,34 @@ export interface AdminProductSummary {
   readonly gender: string | null;
 }
 
+/** Mirrors `ProductAdminService.ProductDetails` on the backend — one call, every field a create/edit form owns. */
+export interface ProductDetails {
+  readonly name: string;
+  readonly summary: string | null;
+  readonly description: string | null;
+  readonly gender: string | null;
+  readonly ageGroup: string | null;
+  readonly returnable: boolean;
+}
+
+/** Mirrors `ProductAdminDetail` — everything an edit form pre-fills itself with. */
+export interface ProductAdminDetail extends ProductDetails {
+  readonly id: string;
+  readonly code: string;
+  readonly status: string;
+}
+
+/** Mirrors `CategoryAdminView` — every category, any status, with every parent named. */
+export interface AdminCategoryView {
+  readonly id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly status: string;
+  readonly position: number;
+  readonly parentCodes: readonly string[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class CatalogAdminApi {
 
@@ -35,6 +63,55 @@ export class CatalogAdminApi {
 
   one(code: string): Promise<AdminProductSummary> {
     return firstValueFrom(this.http.get<AdminProductSummary>(`${this.base}/products/${code}`));
+  }
+
+  productDetails(code: string): Promise<ProductAdminDetail> {
+    return firstValueFrom(this.http.get<ProductAdminDetail>(`${this.base}/products/${code}/details`));
+  }
+
+  createProduct(code: string, details: ProductDetails): Promise<AdminProductSummary> {
+    return firstValueFrom(this.http.post<AdminProductSummary>(`${this.base}/products`,
+      { code, ...details }));
+  }
+
+  updateProduct(code: string, details: ProductDetails): Promise<void> {
+    return firstValueFrom(this.http.put<void>(`${this.base}/products/${code}`, details));
+  }
+
+  activateProduct(code: string): Promise<void> {
+    return firstValueFrom(this.http.post<void>(`${this.base}/products/${code}/activate`, {}));
+  }
+
+  archiveProduct(code: string): Promise<void> {
+    return firstValueFrom(this.http.post<void>(`${this.base}/products/${code}/archive`, {}));
+  }
+
+  listCategories(): Promise<readonly AdminCategoryView[]> {
+    return firstValueFrom(this.http.get<readonly AdminCategoryView[]>(`${this.base}/categories`));
+  }
+
+  createCategory(code: string, name: string, description: string | null,
+                 parentCode: string | null): Promise<{ id: string }> {
+    return firstValueFrom(this.http.post<{ id: string }>(`${this.base}/categories`,
+      { code, name, description, parentCode }));
+  }
+
+  renameCategory(code: string, name: string, description: string | null): Promise<void> {
+    return firstValueFrom(this.http.put<void>(`${this.base}/categories/${code}`, { name, description }));
+  }
+
+  archiveCategory(code: string): Promise<void> {
+    return firstValueFrom(this.http.post<void>(`${this.base}/categories/${code}/archive`, {}));
+  }
+
+  addCategoryParent(childCode: string, parentCode: string): Promise<void> {
+    return firstValueFrom(this.http.post<void>(
+      `${this.base}/categories/${childCode}/parents/${parentCode}`, {}));
+  }
+
+  removeCategoryParent(childCode: string, parentCode: string): Promise<void> {
+    return firstValueFrom(this.http.request<void>('DELETE',
+      `${this.base}/categories/${childCode}/parents/${parentCode}`));
   }
 
   publish(code: string, storeCode: string): Promise<void> {

@@ -19,6 +19,19 @@ table {
   text-align: center;
 }
 
+tbody tr.clickable {
+  cursor: pointer;
+
+  &:hover td {
+    background: var(--c-surface-warm);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--c-accent);
+    outline-offset: -2px;
+  }
+}
+
 th.sortable {
   cursor: pointer;
   user-select: none;

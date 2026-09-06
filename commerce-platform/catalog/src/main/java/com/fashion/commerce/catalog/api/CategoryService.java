@@ -9,6 +9,15 @@ public interface CategoryService {
 
     UUID create(String code);
 
+    /** Sets this locale's name and description. The admin surface edits one locale today; see {@link ProductAdminService}. */
+    void rename(String code, String name, String description);
+
+    /** Never refused — pulling a category from the menu is always allowed, unlike activating a product. */
+    void archive(String code);
+
+    /** Every category, any status, for the admin tree — see {@link CategoryAdminView}. */
+    List<CategoryAdminView> listAll();
+
     /**
      * Adds {@code parentCode} above {@code childCode}.
      *

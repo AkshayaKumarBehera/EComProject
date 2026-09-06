@@ -36,12 +36,14 @@ public class MerchandisingService {
     private final ProductReferenceService references;
     private final PriceMaintenanceService prices;
     private final InventoryService inventory;
+    private final ProductAdminService productAdmin;
     private final StaffAudit audit;
 
     MerchandisingService(ProductPublishingService publishing, AttributeService attributes,
                          MediaService media, CategoryService categories,
                          ProductReferenceService references, PriceMaintenanceService prices,
-                         InventoryService inventory, StaffAudit audit) {
+                         InventoryService inventory, ProductAdminService productAdmin,
+                         StaffAudit audit) {
         this.publishing = publishing;
         this.attributes = attributes;
         this.media = media;
@@ -49,10 +51,69 @@ public class MerchandisingService {
         this.references = references;
         this.prices = prices;
         this.inventory = inventory;
+        this.productAdmin = productAdmin;
         this.audit = audit;
     }
 
     // ------------------------------------------------------------- catalogue
+
+    @Transactional
+    public ProductSummary createProduct(String code, ProductAdminService.ProductDetails details) {
+        ProductSummary summary = productAdmin.create(code, details);
+        audit.record("PRODUCT_CREATED", "PRODUCT", code, Map.of("name", details.name()));
+        return summary;
+    }
+
+    @Transactional
+    public void updateProduct(String code, ProductAdminService.ProductDetails details) {
+        productAdmin.update(code, details);
+        audit.record("PRODUCT_UPDATED", "PRODUCT", code, Map.of("name", details.name()));
+    }
+
+    @Transactional
+    public void activateProduct(String code) {
+        productAdmin.activate(code);
+        audit.record("PRODUCT_ACTIVATED", "PRODUCT", code, Map.of());
+    }
+
+    @Transactional
+    public void archiveProduct(String code) {
+        productAdmin.archive(code);
+        audit.record("PRODUCT_ARCHIVED", "PRODUCT", code, Map.of());
+    }
+
+    @Transactional
+    public UUID createCategory(String code, String name, String description, String parentCode) {
+        UUID id = categories.create(code);
+        categories.rename(code, name, description);
+        if (parentCode != null && !parentCode.isBlank()) categories.addParent(code, parentCode);
+        audit.record("CATEGORY_CREATED", "CATEGORY", code, Map.of("name", name));
+        return id;
+    }
+
+    @Transactional
+    public void renameCategory(String code, String name, String description) {
+        categories.rename(code, name, description);
+        audit.record("CATEGORY_RENAMED", "CATEGORY", code, Map.of("name", name));
+    }
+
+    @Transactional
+    public void archiveCategory(String code) {
+        categories.archive(code);
+        audit.record("CATEGORY_ARCHIVED", "CATEGORY", code, Map.of());
+    }
+
+    @Transactional
+    public void addCategoryParent(String childCode, String parentCode) {
+        categories.addParent(childCode, parentCode);
+        audit.record("CATEGORY_PARENT_ADDED", "CATEGORY", childCode, Map.of("parent", parentCode));
+    }
+
+    @Transactional
+    public void removeCategoryParent(String childCode, String parentCode) {
+        categories.removeParent(childCode, parentCode);
+        audit.record("CATEGORY_PARENT_REMOVED", "CATEGORY", childCode, Map.of("parent", parentCode));
+    }
 
     @Transactional
     public void publish(String productCode, String storeCode) {

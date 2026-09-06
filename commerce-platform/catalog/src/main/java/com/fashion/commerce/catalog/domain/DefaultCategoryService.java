@@ -1,8 +1,10 @@
 package com.fashion.commerce.catalog.domain;
 
+import com.fashion.commerce.catalog.api.CategoryAdminView;
 import com.fashion.commerce.catalog.api.CategoryService;
 import com.fashion.commerce.catalog.api.ProductSummary;
 import com.fashion.commerce.catalog.persistence.CategoryRepository;
+import com.fashion.commerce.catalog.persistence.CategoryTranslationRepository;
 import com.fashion.commerce.catalog.persistence.ProductRepository;
 import com.fashion.commerce.catalog.persistence.ProductTranslationRepository;
 import com.fashion.commerce.shared.error.BusinessException;
@@ -14,18 +16,50 @@ import java.util.*;
 @Service
 class DefaultCategoryService implements CategoryService {
 
+    private static final String DEFAULT_LOCALE = "en-IN";
+
     private final CategoryRepository categories;
     private final ProductRepository products;
     private final ProductTranslationRepository translations;
+    private final CategoryTranslationRepository categoryTranslations;
     private final CatalogEvents events;
 
     DefaultCategoryService(CategoryRepository categories, ProductRepository products,
                            ProductTranslationRepository translations,
+                           CategoryTranslationRepository categoryTranslations,
                            CatalogEvents events) {
         this.categories = categories;
         this.products = products;
         this.translations = translations;
+        this.categoryTranslations = categoryTranslations;
         this.events = events;
+    }
+
+    @Override
+    @Transactional
+    public void rename(String code, String name, String description) {
+        categoryTranslations.upsert(require(code).getId(), DEFAULT_LOCALE, name, description);
+    }
+
+    @Override
+    @Transactional
+    public void archive(String code) {
+        require(code).archive();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CategoryAdminView> listAll() {
+        return categories.findAll().stream()
+            .sorted(Comparator.comparing(Category::getCode))
+            .map(c -> {
+                var copy = categoryTranslations.copyOf(c.getId(), DEFAULT_LOCALE);
+                return new CategoryAdminView(c.getId(), c.getCode(),
+                    copy != null ? copy.name() : c.getCode(), copy != null ? copy.description() : null,
+                    c.getStatus(), c.getPosition(),
+                    c.getParents().stream().map(Category::getCode).sorted().toList());
+            })
+            .toList();
     }
 
     @Override

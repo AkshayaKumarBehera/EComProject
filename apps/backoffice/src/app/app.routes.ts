@@ -7,6 +7,10 @@ import { ReturnsAdminListPageComponent } from './returns/returns-list.page';
 import { ReturnDetailPageComponent } from './returns/return-detail.page';
 import { ReviewsAdminPageComponent } from './reviews/reviews.page';
 import { CatalogAdminPageComponent } from './catalog/catalog.page';
+import { ProductsAdminPageComponent } from './products/products.page';
+import { ProductEditPageComponent } from './products/product-edit.page';
+import { CategoriesAdminPageComponent } from './categories/categories.page';
+import { CategoryEditPageComponent } from './categories/category-edit.page';
 import { PricesAdminPageComponent } from './prices/prices.page';
 import { StockAdminPageComponent } from './stock/stock.page';
 import { SearchIndexAdminPageComponent } from './search/search-index.page';
@@ -34,6 +38,18 @@ export const routes: Routes = [
         canActivate: [staffAuthGuard], data: { title: 'Return detail', roles: ['ADMIN', 'CUSTOMER_SERVICE', 'INVENTORY'] } },
       { path: 'reviews', component: ReviewsAdminPageComponent,
         canActivate: [staffAuthGuard], data: { title: 'Reviews', roles: ['ADMIN', 'MERCHANDISER', 'CUSTOMER_SERVICE'] } },
+      { path: 'products', component: ProductsAdminPageComponent,
+        canActivate: [staffAuthGuard], data: { title: 'Products', roles: ['ADMIN', 'MERCHANDISER'] } },
+      { path: 'products/new', component: ProductEditPageComponent,
+        canActivate: [staffAuthGuard], data: { title: 'New product', roles: ['ADMIN', 'MERCHANDISER'] } },
+      { path: 'products/:code', component: ProductEditPageComponent,
+        canActivate: [staffAuthGuard], data: { title: 'Edit product', roles: ['ADMIN', 'MERCHANDISER'] } },
+      { path: 'categories', component: CategoriesAdminPageComponent,
+        canActivate: [staffAuthGuard], data: { title: 'Categories', roles: ['ADMIN', 'MERCHANDISER'] } },
+      { path: 'categories/new', component: CategoryEditPageComponent,
+        canActivate: [staffAuthGuard], data: { title: 'New category', roles: ['ADMIN', 'MERCHANDISER'] } },
+      { path: 'categories/:code', component: CategoryEditPageComponent,
+        canActivate: [staffAuthGuard], data: { title: 'Edit category', roles: ['ADMIN', 'MERCHANDISER'] } },
       { path: 'catalog', component: CatalogAdminPageComponent,
         canActivate: [staffAuthGuard], data: { title: 'Catalog', roles: ['ADMIN', 'MERCHANDISER'] } },
       { path: 'prices', component: PricesAdminPageComponent,

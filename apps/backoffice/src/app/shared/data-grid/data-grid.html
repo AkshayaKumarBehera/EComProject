@@ -35,9 +35,10 @@
       <tr><td [attr.colspan]="colCount()" class="state">{{ emptyMessage() }}</td></tr>
     } @else {
       @for (row of rows(); track rowKey()(row)) {
-        <tr>
+        <tr [class.clickable]="clickableRows()" [attr.tabindex]="clickableRows() ? 0 : null"
+            (click)="rowClick.emit(row)" (keydown.enter)="clickableRows() && rowClick.emit(row)">
           @if (selectable()) {
-            <td class="select-col">
+            <td class="select-col" (click)="$event.stopPropagation()">
               <input type="checkbox" [checked]="isSelected(row)" (change)="toggleRow(row)"
                      aria-label="Select row">
             </td>

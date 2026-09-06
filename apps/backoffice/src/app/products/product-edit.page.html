@@ -1,0 +1,82 @@
+<div class="head">
+  <h1>{{ isNew ? 'New product' : code }}</h1>
+  <p>
+    @if (!isNew && status(); as s) { <span class="pill">{{ s }}</span> }
+    @else { A style: name, copy and the fields every category shares. }
+  </p>
+  <a class="back" routerLink="/products">← Products</a>
+</div>
+
+@if (loading()) {
+  <app-loading-indicator />
+} @else {
+  @if (error(); as message) {
+    <app-error-state [message]="message" />
+  }
+
+  <div class="card">
+    <form (ngSubmit)="save()">
+      @if (isNew) {
+        <label>Code
+          <input type="text" name="code" [(ngModel)]="newCode" required placeholder="KURTA-004">
+        </label>
+      }
+
+      <label>Name
+        <input type="text" name="name" [(ngModel)]="name" required>
+      </label>
+
+      <label>Summary
+        <input type="text" name="summary" [(ngModel)]="summary">
+      </label>
+
+      <label>Description
+        <textarea name="description" rows="4" [(ngModel)]="description"></textarea>
+      </label>
+
+      <div class="row">
+        <label>Gender
+          <select name="gender" [(ngModel)]="gender">
+            <option value="">—</option>
+            <option value="WOMEN">Women</option>
+            <option value="MEN">Men</option>
+            <option value="UNISEX">Unisex</option>
+            <option value="GIRLS">Girls</option>
+            <option value="BOYS">Boys</option>
+            <option value="BABY">Baby</option>
+          </select>
+        </label>
+
+        <label>Age group
+          <select name="ageGroup" [(ngModel)]="ageGroup">
+            <option value="">—</option>
+            <option value="ADULT">Adult</option>
+            <option value="TEEN">Teen</option>
+            <option value="KIDS">Kids</option>
+            <option value="INFANT">Infant</option>
+          </select>
+        </label>
+      </div>
+
+      <label class="checkbox">
+        <input type="checkbox" name="returnable" [(ngModel)]="returnable">
+        Returnable
+      </label>
+
+      <div class="actions">
+        <button type="submit" class="btn" [disabled]="busy() || !name.trim() || (isNew && !newCode.trim())">
+          {{ isNew ? 'Create product' : 'Save' }}
+        </button>
+
+        @if (!isNew) {
+          @if (status() !== 'ACTIVE' && status() !== 'ARCHIVED') {
+            <button type="button" class="btn ghost" [disabled]="busy()" (click)="activate()">Activate</button>
+          }
+          @if (status() !== 'ARCHIVED') {
+            <button type="button" class="btn danger" [disabled]="busy()" (click)="archive()">Archive</button>
+          }
+        }
+      </div>
+    </form>
+  </div>
+}

@@ -1,0 +1,16 @@
+<div class="head">
+  <h1>Categories</h1>
+  <p>The merchandising hierarchy — a category may have more than one parent.</p>
+  <a class="btn" routerLink="new">New category</a>
+</div>
+
+<div class="card">
+  @if (loading()) {
+    <app-loading-indicator />
+  } @else {
+    <app-data-grid [columns]="columns" [rows]="categories()" [rowKey]="rowKey"
+                    [totalCount]="categories().length" [page]="0"
+                    [size]="categories().length || 1" [clickableRows]="true"
+                    emptyMessage="No categories yet." (rowClick)="open($event)" />
+  }
+</div>

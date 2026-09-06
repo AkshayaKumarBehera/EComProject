@@ -1,0 +1,73 @@
+<div class="head">
+  <h1>{{ isNew ? 'New category' : code }}</h1>
+  <p>
+    @if (!isNew && view(); as v) { <span class="pill">{{ v.status }}</span> }
+    @else { A node in the merchandising hierarchy. }
+  </p>
+  <a class="back" routerLink="/categories">← Categories</a>
+</div>
+
+@if (loading()) {
+  <app-loading-indicator />
+} @else {
+  @if (error(); as message) {
+    <app-error-state [message]="message" />
+  }
+
+  <div class="card">
+    <form (ngSubmit)="save()">
+      @if (isNew) {
+        <label>Code
+          <input type="text" name="code" [(ngModel)]="newCode" required placeholder="KURTAS">
+        </label>
+        <label>Parent code (optional)
+          <input type="text" name="parentCode" [(ngModel)]="parentCode" placeholder="WOMEN">
+        </label>
+      }
+
+      <label>Name
+        <input type="text" name="name" [(ngModel)]="name" required>
+      </label>
+
+      <label>Description
+        <textarea name="description" rows="3" [(ngModel)]="description"></textarea>
+      </label>
+
+      <div class="actions">
+        <button type="submit" class="btn" [disabled]="busy() || !name.trim() || (isNew && !newCode.trim())">
+          {{ isNew ? 'Create category' : 'Save' }}
+        </button>
+
+        @if (!isNew && view()?.status !== 'ARCHIVED') {
+          <button type="button" class="btn danger" [disabled]="busy()" (click)="archive()">Archive</button>
+        }
+      </div>
+    </form>
+  </div>
+
+  @if (!isNew && view(); as v) {
+    <div class="card">
+      <h2>Parents</h2>
+      <p class="hint">A category may sit under more than one parent — it appears under every one it names.</p>
+
+      @if (v.parentCodes.length === 0) {
+        <p class="empty">None — this is a department (a root of the menu).</p>
+      } @else {
+        <ul class="chips">
+          @for (parent of v.parentCodes; track parent) {
+            <li>
+              {{ parent }}
+              <button type="button" [disabled]="busy()" (click)="removeParent(parent)"
+                      aria-label="Remove parent">×</button>
+            </li>
+          }
+        </ul>
+      }
+
+      <form class="add-parent" (ngSubmit)="addParent()">
+        <input type="text" name="newParentCode" [(ngModel)]="newParentCode" placeholder="Parent code">
+        <button type="submit" class="ghost" [disabled]="busy() || !newParentCode.trim()">Add parent</button>
+      </form>
+    </div>
+  }
+}

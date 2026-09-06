@@ -2,6 +2,10 @@ package com.fashion.commerce.admin.web;
 
 import com.fashion.commerce.admin.MerchandisingService;
 import com.fashion.commerce.catalog.api.AttributeValue;
+import com.fashion.commerce.catalog.api.CategoryAdminView;
+import com.fashion.commerce.catalog.api.CategoryService;
+import com.fashion.commerce.catalog.api.ProductAdminDetail;
+import com.fashion.commerce.catalog.api.ProductAdminService;
 import com.fashion.commerce.catalog.api.ProductQueryService;
 import com.fashion.commerce.catalog.api.ProductQueryService.AdminProductPage;
 import com.fashion.commerce.catalog.api.ProductSummary;
@@ -30,10 +34,15 @@ class CatalogAdminController {
 
     private final MerchandisingService merchandising;
     private final ProductQueryService products;
+    private final ProductAdminService productAdmin;
+    private final CategoryService categories;
 
-    CatalogAdminController(MerchandisingService merchandising, ProductQueryService products) {
+    CatalogAdminController(MerchandisingService merchandising, ProductQueryService products,
+                           ProductAdminService productAdmin, CategoryService categories) {
         this.merchandising = merchandising;
         this.products = products;
+        this.productAdmin = productAdmin;
+        this.categories = categories;
     }
 
     @GetMapping("/products")
@@ -51,6 +60,85 @@ class CatalogAdminController {
     ProductSummary one(@PathVariable String code) {
         return products.findByCode(code)
             .orElseThrow(() -> BusinessException.notFound("Product", code));
+    }
+
+    /** Everything the edit form pre-fills itself with — see {@link ProductAdminDetail}. */
+    @GetMapping("/products/{code}/details")
+    ProductAdminDetail details(@PathVariable String code) {
+        return productAdmin.find(code)
+            .orElseThrow(() -> BusinessException.notFound("Product", code));
+    }
+
+    record ProductDetailsRequest(@NotBlank String name, String summary, String description,
+                                 String gender, String ageGroup, boolean returnable) {
+        ProductAdminService.ProductDetails toDetails() {
+            return new ProductAdminService.ProductDetails(name, summary, description,
+                gender, ageGroup, returnable);
+        }
+    }
+
+    record CreateProductRequest(@NotBlank String code, @NotBlank String name, String summary,
+                                String description, String gender, String ageGroup,
+                                boolean returnable) {}
+
+    @PostMapping("/products")
+    ProductSummary createProduct(@Valid @RequestBody CreateProductRequest request) {
+        return merchandising.createProduct(request.code(), new ProductAdminService.ProductDetails(
+            request.name(), request.summary(), request.description(),
+            request.gender(), request.ageGroup(), request.returnable()));
+    }
+
+    @PutMapping("/products/{code}")
+    void updateProduct(@PathVariable String code, @Valid @RequestBody ProductDetailsRequest request) {
+        merchandising.updateProduct(code, request.toDetails());
+    }
+
+    @PostMapping("/products/{code}/activate")
+    void activateProduct(@PathVariable String code) {
+        merchandising.activateProduct(code);
+    }
+
+    @PostMapping("/products/{code}/archive")
+    void archiveProduct(@PathVariable String code) {
+        merchandising.archiveProduct(code);
+    }
+
+    // ------------------------------------------------------------ categories
+
+    @GetMapping("/categories")
+    List<CategoryAdminView> categories() {
+        return categories.listAll();
+    }
+
+    record CreateCategoryRequest(@NotBlank String code, @NotBlank String name,
+                                 String description, String parentCode) {}
+
+    @PostMapping("/categories")
+    Map<String, UUID> createCategory(@Valid @RequestBody CreateCategoryRequest request) {
+        return Map.of("id", merchandising.createCategory(request.code(), request.name(),
+            request.description(), request.parentCode()));
+    }
+
+    record RenameCategoryRequest(@NotBlank String name, String description) {}
+
+    @PutMapping("/categories/{code}")
+    void renameCategory(@PathVariable String code, @Valid @RequestBody RenameCategoryRequest request) {
+        merchandising.renameCategory(code, request.name(), request.description());
+    }
+
+    @PostMapping("/categories/{code}/archive")
+    void archiveCategory(@PathVariable String code) {
+        merchandising.archiveCategory(code);
+    }
+
+    @PostMapping("/categories/{childCode}/parents/{parentCode}")
+    void addCategoryParent(@PathVariable String childCode, @PathVariable String parentCode) {
+        merchandising.addCategoryParent(childCode, parentCode);
+    }
+
+    @DeleteMapping("/categories/{childCode}/parents/{parentCode}")
+    void removeCategoryParent(@PathVariable String childCode, @PathVariable String parentCode) {
+        merchandising.removeCategoryParent(childCode, parentCode);
     }
 
     record StoreRequest(@NotBlank String storeCode) {}

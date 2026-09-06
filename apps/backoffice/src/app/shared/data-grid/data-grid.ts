@@ -33,10 +33,13 @@ export class DataGridComponent<T> {
   readonly selectable = input(false);
   readonly bulkActions = input<readonly BulkAction<T>[]>([]);
   readonly emptyMessage = input('No results.');
+  /** Opt-in per screen — a grid nobody wired a `rowClick` handler to shouldn't look clickable. */
+  readonly clickableRows = input(false);
 
   readonly pageChange = output<number>();
   readonly sortChange = output<DataGridSort>();
   readonly selectionChange = output<readonly T[]>();
+  readonly rowClick = output<T>();
 
   private readonly selectedKeys = signal<ReadonlySet<string>>(new Set());
 

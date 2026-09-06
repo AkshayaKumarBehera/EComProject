@@ -137,6 +137,151 @@ class MerchandisingApiIT extends AbstractIntegrationTest {
             .andExpect(header().exists("WWW-Authenticate"));
     }
 
+    // -------------------------------------------------------- product CRUD
+
+    @Test
+    @DisplayName("a merchandiser creates a product and edits it")
+    void merchandiser_creates_and_edits_a_product() throws Exception {
+        String merch = token("merch@example.com", StaffRoles.MERCHANDISER);
+
+        mvc.perform(as(post("/admin/v1/catalog/products"), merch, Map.of(
+                "code", "KURTA-002", "name", "Chikankari Kurta", "summary", "Hand-embroidered",
+                "gender", "WOMEN", "ageGroup", "ADULT", "returnable", true)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.code").value("KURTA-002"))
+            .andExpect(jsonPath("$.name").value("Chikankari Kurta"))
+            .andExpect(jsonPath("$.status").value("DRAFT"));
+
+        assertThat(jdbc.queryForObject(
+            "SELECT name FROM product_translation pt JOIN product p ON p.id = pt.product_id WHERE p.code = ?",
+            String.class, "KURTA-002")).isEqualTo("Chikankari Kurta");
+
+        mvc.perform(as(put("/admin/v1/catalog/products/KURTA-002"), merch, Map.of(
+                "name", "Chikankari Kurta — Festive Edit", "gender", "WOMEN",
+                "ageGroup", "ADULT", "returnable", true)))
+            .andExpect(status().isOk());
+
+        assertThat(jdbc.queryForObject(
+            "SELECT name FROM product_translation pt JOIN product p ON p.id = pt.product_id WHERE p.code = ?",
+            String.class, "KURTA-002")).isEqualTo("Chikankari Kurta — Festive Edit");
+    }
+
+    @Test
+    @DisplayName("the details endpoint pre-fills what create wrote, including the fields the summary omits")
+    void product_details_round_trips_what_create_wrote() throws Exception {
+        String merch = token("merch@example.com", StaffRoles.MERCHANDISER);
+        mvc.perform(as(post("/admin/v1/catalog/products"), merch, Map.of(
+                "code", "KURTA-003", "name", "Anarkali Kurta", "summary", "Flowy",
+                "description", "Full description", "gender", "WOMEN", "ageGroup", "ADULT",
+                "returnable", false)))
+            .andExpect(status().isOk());
+
+        mvc.perform(get("/admin/v1/catalog/products/KURTA-003/details")
+                .header("Authorization", "Bearer " + merch))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.name").value("Anarkali Kurta"))
+            .andExpect(jsonPath("$.summary").value("Flowy"))
+            .andExpect(jsonPath("$.description").value("Full description"))
+            .andExpect(jsonPath("$.ageGroup").value("ADULT"))
+            .andExpect(jsonPath("$.returnable").value(false))
+            .andExpect(jsonPath("$.status").value("DRAFT"));
+    }
+
+    @Test
+    @DisplayName("a duplicate product code is refused, not silently overwritten")
+    void duplicate_product_code_is_refused() throws Exception {
+        mvc.perform(as(post("/admin/v1/catalog/products"),
+                token("merch@example.com", StaffRoles.MERCHANDISER),
+                Map.of("code", "KURTA-001", "name", "Duplicate", "returnable", true)))
+            .andExpect(status().isConflict());
+    }
+
+    @Test
+    @DisplayName("activate and archive move the product through its lifecycle")
+    void product_lifecycle_transitions() throws Exception {
+        String merch = token("merch@example.com", StaffRoles.MERCHANDISER);
+
+        mvc.perform(post("/admin/v1/catalog/products/KURTA-001/activate")
+                .header("Authorization", "Bearer " + merch))
+            .andExpect(status().isOk());
+        assertThat(jdbc.queryForObject(
+            "SELECT status FROM product WHERE code = ?", String.class, "KURTA-001"))
+            .isEqualTo("ACTIVE");
+
+        // Already active — activating again is a conflict, not a silent no-op.
+        mvc.perform(post("/admin/v1/catalog/products/KURTA-001/activate")
+                .header("Authorization", "Bearer " + merch))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("product.invalid_status"));
+
+        mvc.perform(post("/admin/v1/catalog/products/KURTA-001/archive")
+                .header("Authorization", "Bearer " + merch))
+            .andExpect(status().isOk());
+        assertThat(jdbc.queryForObject(
+            "SELECT status FROM product WHERE code = ?", String.class, "KURTA-001"))
+            .isEqualTo("ARCHIVED");
+    }
+
+    // ------------------------------------------------------- category CRUD
+
+    @Test
+    @DisplayName("a merchandiser builds a small category tree")
+    void merchandiser_builds_a_category_tree() throws Exception {
+        String merch = token("merch@example.com", StaffRoles.MERCHANDISER);
+
+        mvc.perform(as(post("/admin/v1/catalog/categories"), merch,
+                Map.of("code", "WOMEN", "name", "Women")))
+            .andExpect(status().isOk());
+        mvc.perform(as(post("/admin/v1/catalog/categories"), merch,
+                Map.of("code", "KURTAS", "name", "Kurtas", "parentCode", "WOMEN")))
+            .andExpect(status().isOk());
+
+        mvc.perform(get("/admin/v1/catalog/categories").header("Authorization", "Bearer " + merch))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[?(@.code=='KURTAS')].name").value("Kurtas"))
+            .andExpect(jsonPath("$[?(@.code=='KURTAS')].parentCodes[0]").value("WOMEN"));
+
+        mvc.perform(as(put("/admin/v1/catalog/categories/KURTAS"), merch,
+                Map.of("name", "Kurtas & Kurtis")))
+            .andExpect(status().isOk());
+        mvc.perform(get("/admin/v1/catalog/categories").header("Authorization", "Bearer " + merch))
+            .andExpect(jsonPath("$[?(@.code=='KURTAS')].name").value("Kurtas & Kurtis"));
+
+        mvc.perform(post("/admin/v1/catalog/categories/KURTAS/archive")
+                .header("Authorization", "Bearer " + merch))
+            .andExpect(status().isOk());
+        mvc.perform(get("/admin/v1/catalog/categories").header("Authorization", "Bearer " + merch))
+            .andExpect(jsonPath("$[?(@.code=='KURTAS')].status").value("ARCHIVED"));
+    }
+
+    @Test
+    @DisplayName("reparenting a category rejects a cycle, same as the service layer")
+    void category_reparent_rejects_a_cycle_over_http() throws Exception {
+        String merch = token("merch@example.com", StaffRoles.MERCHANDISER);
+        mvc.perform(as(post("/admin/v1/catalog/categories"), merch, Map.of("code", "A", "name", "A")))
+            .andExpect(status().isOk());
+        mvc.perform(as(post("/admin/v1/catalog/categories"), merch,
+                Map.of("code", "B", "name", "B", "parentCode", "A")))
+            .andExpect(status().isOk());
+
+        // A is already an ancestor of B — making B a parent of A would be a cycle.
+        mvc.perform(post("/admin/v1/catalog/categories/A/parents/B")
+                .header("Authorization", "Bearer " + merch))
+            .andExpect(status().isUnprocessableEntity())
+            .andExpect(jsonPath("$.code").value("category.cycle"));
+    }
+
+    @Test
+    @DisplayName("customer service cannot create a product or category")
+    void support_cannot_write_the_catalogue() throws Exception {
+        String cs = token("cs2@example.com", StaffRoles.CUSTOMER_SERVICE);
+        mvc.perform(as(post("/admin/v1/catalog/products"), cs,
+                Map.of("code", "X", "name", "X", "returnable", true)))
+            .andExpect(status().isForbidden());
+        mvc.perform(as(post("/admin/v1/catalog/categories"), cs, Map.of("code", "X", "name", "X")))
+            .andExpect(status().isForbidden());
+    }
+
     // ------------------------------------------------------------ the writes
 
     @Test

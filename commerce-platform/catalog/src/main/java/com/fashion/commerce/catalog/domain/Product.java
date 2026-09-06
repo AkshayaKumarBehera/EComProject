@@ -1,6 +1,7 @@
 package com.fashion.commerce.catalog.domain;
 
 import com.fashion.commerce.shared.domain.BaseEntity;
+import com.fashion.commerce.shared.error.BusinessException;
 import jakarta.persistence.*;
 
 import java.util.*;
@@ -74,7 +75,11 @@ public class Product extends BaseEntity {
 
     public void activate() {
         if (!"DRAFT".equals(status) && !"PENDING_APPROVAL".equals(status)) {
-            throw new IllegalStateException("Cannot activate a product in status " + status);
+            // A business rule a caller can be told about, not a programming error —
+            // an admin's "activate" button and an archived-product republish both
+            // reach this and need a 409 with a reason, not a 500.
+            throw BusinessException.conflict("product.invalid_status",
+                "Cannot activate a product in status " + status);
         }
         this.status = "ACTIVE";
     }
