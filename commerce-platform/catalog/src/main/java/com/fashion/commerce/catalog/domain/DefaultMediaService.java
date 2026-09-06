@@ -56,6 +56,16 @@ class DefaultMediaService implements MediaService {
     }
 
     @Override
+    @Transactional
+    public void detachFromProduct(String productCode, UUID mediaId) {
+        Product product = products.findByCode(productCode)
+            .orElseThrow(() -> BusinessException.notFound("Product", productCode));
+        List<ProductMedia> matches = attachments.findByProductIdAndMedia_Id(product.getId(), mediaId);
+        attachments.deleteAll(matches);
+        events.changed(product.getId(), productCode, "media");
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<MediaView> galleryFor(String productCode, UUID variantId, String format) {
         Product product = products.findByCode(productCode)

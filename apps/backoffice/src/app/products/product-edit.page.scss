@@ -19,7 +19,10 @@
 }
 
 .pill { @include ui.pill; }
-.card { @include ui.card; max-width: 640px; }
+.card { @include ui.card; max-width: 640px; margin-bottom: var(--s-4); }
+.card.wide { max-width: 900px; }
+
+h2 { font-size: var(--t-base); margin: 0 0 var(--s-4); }
 
 form {
   display: grid;
@@ -51,3 +54,100 @@ label { @include ui.field; }
 .btn { @include ui.btn(primary); }
 .ghost { @include ui.btn(ghost); }
 .danger { @include ui.btn(danger); }
+
+.variant-form {
+  margin-top: var(--s-4);
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  align-items: end;
+
+  .btn { grid-column: 1 / -1; justify-self: start; }
+}
+
+.axis-admin {
+  margin-top: var(--s-4);
+
+  summary {
+    cursor: pointer;
+    font-size: var(--t-sm);
+    font-weight: var(--w-semibold);
+    color: var(--c-ink-soft);
+  }
+
+  .inline-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2);
+    margin-top: var(--s-3);
+
+    input, select {
+      font: inherit;
+      padding: var(--s-2) var(--s-3);
+      border: 1px solid var(--c-border-strong);
+      border-radius: var(--radius);
+      background: var(--c-surface);
+      color: var(--c-ink);
+    }
+  }
+}
+
+.empty { color: var(--c-ink-muted); font-size: var(--t-sm); }
+
+.gallery {
+  list-style: none;
+  margin: 0 0 var(--s-4);
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: var(--s-3);
+
+  li {
+    position: relative;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    background: var(--c-surface-sunk);
+  }
+
+  img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: cover;
+  }
+
+  button {
+    position: absolute;
+    top: var(--s-1);
+    right: var(--s-1);
+    font-size: var(--t-xs);
+    padding: 2px var(--s-2);
+    border-radius: var(--radius-pill);
+    border: none;
+    background: rgb(28 33 40 / 0.7);
+    color: #fff;
+    cursor: pointer;
+
+    &:hover { background: var(--c-danger); }
+  }
+}
+
+.upload {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-4);
+  border: 1px dashed var(--c-border-strong);
+  border-radius: var(--radius);
+  font-size: var(--t-sm);
+  color: var(--c-ink-soft);
+  cursor: pointer;
+
+  input[type="file"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    opacity: 0;
+  }
+}

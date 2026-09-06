@@ -79,4 +79,93 @@
       </div>
     </form>
   </div>
+
+  @if (!isNew) {
+    <div class="card wide">
+      <h2>Variants</h2>
+
+      @if (variantsLoading()) {
+        <app-loading-indicator />
+      } @else {
+        <app-data-grid [columns]="variantColumns" [rows]="variants()" [rowKey]="variantRowKey"
+                        [totalCount]="variants().length" [page]="0" [size]="variants().length || 1"
+                        [selectable]="true" [bulkActions]="variantBulkActions"
+                        emptyMessage="No variants yet." />
+
+        <form class="variant-form" (ngSubmit)="createVariant()">
+          <label>SKU
+            <input type="text" name="sku" [(ngModel)]="newSku" required placeholder="KURTA-001-L">
+          </label>
+          <label>EAN (optional)
+            <input type="text" name="ean" [(ngModel)]="newEan">
+          </label>
+
+          @for (axis of axes(); track axis.code) {
+            <label>{{ axis.name }}
+              <select [name]="'axis-' + axis.code" [(ngModel)]="newAxisValues[axis.code]">
+                <option value="">—</option>
+                @for (value of axis.values; track value.code) {
+                  <option [value]="value.code">{{ value.name }}</option>
+                }
+              </select>
+            </label>
+          }
+
+          <button type="submit" class="btn ghost" [disabled]="busy() || !newSku.trim()">Add variant</button>
+        </form>
+
+        <details class="axis-admin">
+          <summary>Manage axes</summary>
+
+          <form class="inline-form" (ngSubmit)="createAxis()">
+            <input type="text" name="axisCode" [(ngModel)]="newAxisCode" placeholder="Axis code (size)">
+            <input type="text" name="axisName" [(ngModel)]="newAxisName" placeholder="Axis name (Size)">
+            <button type="submit" class="btn ghost"
+                    [disabled]="!newAxisCode.trim() || !newAxisName.trim()">New axis</button>
+          </form>
+
+          <form class="inline-form" (ngSubmit)="addAxisValue()">
+            <select name="targetAxis" [(ngModel)]="targetAxisForNewValue">
+              <option value="">Choose axis…</option>
+              @for (axis of axes(); track axis.code) {
+                <option [value]="axis.code">{{ axis.name }}</option>
+              }
+            </select>
+            <input type="text" name="valueCode" [(ngModel)]="newAxisValueCode" placeholder="Value code (m)">
+            <input type="text" name="valueName" [(ngModel)]="newAxisValueName" placeholder="Value name (Medium)">
+            <button type="submit" class="btn ghost"
+                    [disabled]="!targetAxisForNewValue || !newAxisValueCode.trim() || !newAxisValueName.trim()">
+              Add value
+            </button>
+          </form>
+        </details>
+      }
+    </div>
+
+    <div class="card wide">
+      <h2>Media</h2>
+
+      @if (galleryLoading()) {
+        <app-loading-indicator />
+      } @else {
+        @if (gallery().length === 0) {
+          <p class="empty">No images yet.</p>
+        } @else {
+          <ul class="gallery">
+            @for (item of gallery(); track item.mediaId) {
+              <li>
+                <img [src]="item.url" [alt]="item.usage" loading="lazy">
+                <button type="button" (click)="removeMedia(item.mediaId)">Remove</button>
+              </li>
+            }
+          </ul>
+        }
+
+        <label class="upload">
+          <input type="file" accept="image/*" [disabled]="uploading()" (change)="onFileSelected($event)">
+          {{ uploading() ? 'Uploading…' : 'Upload an image' }}
+        </label>
+      }
+    </div>
+  }
 }

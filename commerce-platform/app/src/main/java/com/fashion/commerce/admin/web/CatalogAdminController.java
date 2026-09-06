@@ -4,16 +4,24 @@ import com.fashion.commerce.admin.MerchandisingService;
 import com.fashion.commerce.catalog.api.AttributeValue;
 import com.fashion.commerce.catalog.api.CategoryAdminView;
 import com.fashion.commerce.catalog.api.CategoryService;
+import com.fashion.commerce.catalog.api.MediaService;
+import com.fashion.commerce.catalog.api.MediaUploadService;
+import com.fashion.commerce.catalog.api.MediaView;
 import com.fashion.commerce.catalog.api.ProductAdminDetail;
 import com.fashion.commerce.catalog.api.ProductAdminService;
 import com.fashion.commerce.catalog.api.ProductQueryService;
 import com.fashion.commerce.catalog.api.ProductQueryService.AdminProductPage;
 import com.fashion.commerce.catalog.api.ProductSummary;
+import com.fashion.commerce.catalog.api.VariantAdminService;
+import com.fashion.commerce.catalog.api.VariantOption;
 import com.fashion.commerce.shared.error.BusinessException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -36,13 +44,18 @@ class CatalogAdminController {
     private final ProductQueryService products;
     private final ProductAdminService productAdmin;
     private final CategoryService categories;
+    private final VariantAdminService variantAdmin;
+    private final MediaService media;
 
     CatalogAdminController(MerchandisingService merchandising, ProductQueryService products,
-                           ProductAdminService productAdmin, CategoryService categories) {
+                           ProductAdminService productAdmin, CategoryService categories,
+                           VariantAdminService variantAdmin, MediaService media) {
         this.merchandising = merchandising;
         this.products = products;
         this.productAdmin = productAdmin;
         this.categories = categories;
+        this.variantAdmin = variantAdmin;
+        this.media = media;
     }
 
     @GetMapping("/products")
@@ -139,6 +152,65 @@ class CatalogAdminController {
     @DeleteMapping("/categories/{childCode}/parents/{parentCode}")
     void removeCategoryParent(@PathVariable String childCode, @PathVariable String parentCode) {
         merchandising.removeCategoryParent(childCode, parentCode);
+    }
+
+    // -------------------------------------------------------------- variants
+
+    @GetMapping("/variant-axes")
+    List<VariantAdminService.AxisView> variantAxes() {
+        return variantAdmin.listAxes();
+    }
+
+    record CreateAxisRequest(@NotBlank String code, @NotBlank String name) {}
+
+    @PostMapping("/variant-axes")
+    VariantAdminService.AxisView createVariantAxis(@Valid @RequestBody CreateAxisRequest request) {
+        return merchandising.createVariantAxis(request.code(), request.name());
+    }
+
+    record AddAxisValueRequest(@NotBlank String code, @NotBlank String name) {}
+
+    @PostMapping("/variant-axes/{axisCode}/values")
+    VariantAdminService.AxisValueView addAxisValue(@PathVariable String axisCode,
+                                                   @Valid @RequestBody AddAxisValueRequest request) {
+        return merchandising.addVariantAxisValue(axisCode, request.code(), request.name());
+    }
+
+    @GetMapping("/products/{code}/variants")
+    List<VariantOption> variants(@PathVariable String code) {
+        return products.variantsOf(code);
+    }
+
+    record CreateVariantRequest(@NotBlank String sku, String ean,
+                                Map<String, String> axisValues) {}
+
+    @PostMapping("/products/{code}/variants")
+    VariantOption createVariant(@PathVariable String code, @Valid @RequestBody CreateVariantRequest request) {
+        return merchandising.createVariant(code, request.sku(), request.ean(),
+            request.axisValues() == null ? Map.of() : request.axisValues());
+    }
+
+    @PostMapping("/variants/{variantId}/discontinue")
+    void discontinueVariant(@PathVariable UUID variantId) {
+        merchandising.discontinueVariant(variantId);
+    }
+
+    // ----------------------------------------------------------------- media
+
+    @GetMapping("/products/{code}/media")
+    List<MediaView> gallery(@PathVariable String code,
+                            @RequestParam(defaultValue = "thumbnail") String format) {
+        return media.galleryFor(code, null, format);
+    }
+
+    @PostMapping(value = "/media/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    MediaUploadService.UploadedMedia upload(@RequestParam("file") MultipartFile file) throws IOException {
+        return merchandising.uploadMedia(file.getOriginalFilename(), file.getContentType(), file.getBytes());
+    }
+
+    @DeleteMapping("/products/{code}/media/{mediaId}")
+    void detachMedia(@PathVariable String code, @PathVariable UUID mediaId) {
+        merchandising.detachMedia(code, mediaId);
     }
 
     record StoreRequest(@NotBlank String storeCode) {}

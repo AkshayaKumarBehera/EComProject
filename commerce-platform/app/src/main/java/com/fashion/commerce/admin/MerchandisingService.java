@@ -37,12 +37,15 @@ public class MerchandisingService {
     private final PriceMaintenanceService prices;
     private final InventoryService inventory;
     private final ProductAdminService productAdmin;
+    private final VariantAdminService variantAdmin;
+    private final MediaUploadService mediaUpload;
     private final StaffAudit audit;
 
     MerchandisingService(ProductPublishingService publishing, AttributeService attributes,
                          MediaService media, CategoryService categories,
                          ProductReferenceService references, PriceMaintenanceService prices,
                          InventoryService inventory, ProductAdminService productAdmin,
+                         VariantAdminService variantAdmin, MediaUploadService mediaUpload,
                          StaffAudit audit) {
         this.publishing = publishing;
         this.attributes = attributes;
@@ -52,6 +55,8 @@ public class MerchandisingService {
         this.prices = prices;
         this.inventory = inventory;
         this.productAdmin = productAdmin;
+        this.variantAdmin = variantAdmin;
+        this.mediaUpload = mediaUpload;
         this.audit = audit;
     }
 
@@ -113,6 +118,39 @@ public class MerchandisingService {
     public void removeCategoryParent(String childCode, String parentCode) {
         categories.removeParent(childCode, parentCode);
         audit.record("CATEGORY_PARENT_REMOVED", "CATEGORY", childCode, Map.of("parent", parentCode));
+    }
+
+    // -------------------------------------------------------------- variants
+
+    @Transactional
+    public VariantAdminService.AxisView createVariantAxis(String code, String name) {
+        VariantAdminService.AxisView axis = variantAdmin.createAxis(code, name);
+        audit.record("VARIANT_AXIS_CREATED", "VARIANT_AXIS", code, Map.of("name", name));
+        return axis;
+    }
+
+    @Transactional
+    public VariantAdminService.AxisValueView addVariantAxisValue(String axisCode, String valueCode,
+                                                                  String name) {
+        VariantAdminService.AxisValueView value = variantAdmin.addAxisValue(axisCode, valueCode, name);
+        audit.record("VARIANT_AXIS_VALUE_ADDED", "VARIANT_AXIS", axisCode,
+            Map.of("value", valueCode, "name", name));
+        return value;
+    }
+
+    @Transactional
+    public VariantOption createVariant(String productCode, String sku, String ean,
+                                       Map<String, String> axisValues) {
+        VariantOption created = variantAdmin.createVariant(productCode, sku, ean, axisValues);
+        audit.record("VARIANT_CREATED", "PRODUCT", productCode,
+            Map.of("sku", sku, "axisValues", axisValues.toString()));
+        return created;
+    }
+
+    @Transactional
+    public void discontinueVariant(UUID variantId) {
+        variantAdmin.discontinueVariant(variantId);
+        audit.record("VARIANT_DISCONTINUED", "VARIANT", variantId.toString(), Map.of());
     }
 
     @Transactional
@@ -178,11 +216,26 @@ public class MerchandisingService {
     }
 
     @Transactional
+    public MediaUploadService.UploadedMedia uploadMedia(String originalFilename, String contentType,
+                                                         byte[] content) {
+        MediaUploadService.UploadedMedia uploaded = mediaUpload.upload(originalFilename, contentType, content);
+        audit.record("MEDIA_UPLOADED", "MEDIA", uploaded.mediaId().toString(),
+            Map.of("filename", originalFilename == null ? "" : originalFilename));
+        return uploaded;
+    }
+
+    @Transactional
     public void attachMedia(String productCode, UUID variantId, UUID mediaId,
                             String usage, int position) {
         media.attachToProduct(productCode, variantId, mediaId, usage, position);
         audit.record("MEDIA_ATTACHED", "PRODUCT", productCode,
             Map.of("media", mediaId.toString(), "usage", usage));
+    }
+
+    @Transactional
+    public void detachMedia(String productCode, UUID mediaId) {
+        media.detachFromProduct(productCode, mediaId);
+        audit.record("MEDIA_DETACHED", "PRODUCT", productCode, Map.of("media", mediaId.toString()));
     }
 
     @Transactional

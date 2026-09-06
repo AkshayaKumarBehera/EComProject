@@ -10,4 +10,6 @@ public interface ProductMediaRepository extends JpaRepository<ProductMedia, UUID
     List<ProductMedia> findByProductIdAndVariantIdOrderByPositionAsc(UUID productId, UUID variantId);
 
     List<ProductMedia> findByProductIdAndVariantIdIsNullOrderByPositionAsc(UUID productId);
+
+    List<ProductMedia> findByProductIdAndMedia_Id(UUID productId, UUID mediaId);
 }

@@ -11,6 +11,9 @@ public interface MediaService {
 
     void attachToProduct(String productCode, UUID variantId, UUID mediaId, String usage, int position);
 
+    /** Removes every attachment of this asset to this product (the style-level gallery today; a variant-scoped detach is unneeded until a screen edits variant galleries). */
+    void detachFromProduct(String productCode, UUID mediaId);
+
     /**
      * The gallery for a variant, in the requested rendition format.
      *

@@ -42,7 +42,13 @@ public class ProductVariant extends BaseEntity {
     public String getSku() { return sku; }
     public String getEan() { return ean; }
     public String getStatus() { return status; }
+    public int getPosition() { return position; }
     public Map<VariantAxis, UUID> getAxisValues() { return Collections.unmodifiableMap(axisValues); }
+
+    public void setEan(String ean) { this.ean = ean; }
+
+    /** Package-private: a new variant's position is decided by the service that also knows every sibling's, like {@code Category.moveTo}. */
+    void place(int position) { this.position = position; }
 
     public void setAxisValue(VariantAxis axis, VariantAxisValue value) {
         if (!value.getAxis().getCode().equals(axis.getCode())) {

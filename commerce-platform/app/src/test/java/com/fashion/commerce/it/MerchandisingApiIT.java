@@ -3,15 +3,22 @@ package com.fashion.commerce.it;
 import com.fashion.commerce.user.api.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -40,6 +47,14 @@ class MerchandisingApiIT extends AbstractIntegrationTest {
     @Autowired JdbcTemplate jdbc;
 
     static final String PASSWORD = "correct-horse-battery";
+
+    @TempDir static Path mediaDir;
+
+    /** Real uploads need somewhere real to land — see DefaultMediaUploadService's own refusal when this is unset. */
+    @DynamicPropertySource
+    static void media(DynamicPropertyRegistry registry) {
+        registry.add("commerce.media.local-directory", () -> mediaDir.toString());
+    }
 
     UUID storeId, product, variant, warehouse;
 
@@ -280,6 +295,125 @@ class MerchandisingApiIT extends AbstractIntegrationTest {
             .andExpect(status().isForbidden());
         mvc.perform(as(post("/admin/v1/catalog/categories"), cs, Map.of("code", "X", "name", "X")))
             .andExpect(status().isForbidden());
+    }
+
+    // -------------------------------------------------------- variant CRUD
+
+    @Test
+    @DisplayName("a merchandiser defines an axis and cuts a variant from it")
+    void merchandiser_creates_a_variant() throws Exception {
+        String merch = token("merch@example.com", StaffRoles.MERCHANDISER);
+
+        mvc.perform(as(post("/admin/v1/catalog/variant-axes"), merch,
+                Map.of("code", "size", "name", "Size")))
+            .andExpect(status().isOk());
+        mvc.perform(as(post("/admin/v1/catalog/variant-axes/size/values"), merch,
+                Map.of("code", "m", "name", "Medium")))
+            .andExpect(status().isOk());
+
+        mvc.perform(as(post("/admin/v1/catalog/products/KURTA-001/variants"), merch,
+                Map.of("sku", "KURTA-001-M2", "ean", "1234567890123",
+                       "axisValues", Map.of("size", "m"))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.sku").value("KURTA-001-M2"))
+            .andExpect(jsonPath("$.axes.size").value("m"))
+            .andExpect(jsonPath("$.status").value("ACTIVE"));
+
+        assertThat(jdbc.queryForObject(
+            "SELECT ean FROM product_variant WHERE sku = ?", String.class, "KURTA-001-M2"))
+            .isEqualTo("1234567890123");
+
+        mvc.perform(get("/admin/v1/catalog/products/KURTA-001/variants")
+                .header("Authorization", "Bearer " + merch))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[?(@.sku=='KURTA-001-M2')].axes.size").value("m"));
+    }
+
+    @Test
+    @DisplayName("a duplicate SKU and an unknown axis value are both refused")
+    void variant_creation_rejects_bad_input() throws Exception {
+        String merch = token("merch@example.com", StaffRoles.MERCHANDISER);
+        mvc.perform(as(post("/admin/v1/catalog/variant-axes"), merch,
+                Map.of("code", "colour", "name", "Colour")))
+            .andExpect(status().isOk());
+
+        // KURTA-001-M was already created by the @BeforeEach fixture.
+        mvc.perform(as(post("/admin/v1/catalog/products/KURTA-001/variants"), merch,
+                Map.of("sku", "KURTA-001-M", "axisValues", Map.of())))
+            .andExpect(status().isConflict());
+
+        mvc.perform(as(post("/admin/v1/catalog/products/KURTA-001/variants"), merch,
+                Map.of("sku", "KURTA-001-NEW", "axisValues", Map.of("colour", "no-such-value"))))
+            .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("discontinuing a variant reaches the database and cannot be undone by the same call")
+    void discontinuing_a_variant() throws Exception {
+        String merch = token("merch@example.com", StaffRoles.MERCHANDISER);
+        mvc.perform(post("/admin/v1/catalog/variants/" + variant + "/discontinue")
+                .header("Authorization", "Bearer " + merch))
+            .andExpect(status().isOk());
+
+        assertThat(jdbc.queryForObject(
+            "SELECT status FROM product_variant WHERE id = ?", String.class, variant))
+            .isEqualTo("DISCONTINUED");
+        assertThat(audit("VARIANT_DISCONTINUED")).singleElement()
+            .satisfies(row -> assertThat(row).containsEntry("staff_email", "merch@example.com"));
+    }
+
+    @Test
+    @DisplayName("an inventory operator cannot cut a new variant")
+    void inventory_cannot_create_variants() throws Exception {
+        mvc.perform(as(post("/admin/v1/catalog/products/KURTA-001/variants"),
+                token("inv2@example.com", StaffRoles.INVENTORY),
+                Map.of("sku", "KURTA-001-X", "axisValues", Map.of())))
+            .andExpect(status().isForbidden());
+    }
+
+    // ----------------------------------------------------------- media CRUD
+
+    @Test
+    @DisplayName("an upload lands a real file, gets attached, and can be removed again")
+    void upload_attach_and_detach_media() throws Exception {
+        String merch = token("merch@example.com", StaffRoles.MERCHANDISER);
+
+        // A minimal 1x1 PNG — real bytes, so dimension detection is exercised too.
+        byte[] png = Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+        MockMultipartFile file = new MockMultipartFile("file", "swatch.png", "image/png", png);
+
+        String response = mvc.perform(multipart("/admin/v1/catalog/media/upload")
+                .file(file).header("Authorization", "Bearer " + merch))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        UUID mediaId = UUID.fromString(json.readTree(response).get("mediaId").asText());
+
+        // The file is really on disk, not just registered as a row.
+        try (var files = Files.walk(mediaDir)) {
+            assertThat(files.anyMatch(p -> p.toString().endsWith(".png"))).isTrue();
+        }
+        assertThat(audit("MEDIA_UPLOADED")).singleElement().satisfies(row ->
+            assertThat(row.get("detail").toString()).contains("swatch.png"));
+
+        mvc.perform(as(post("/admin/v1/catalog/products/KURTA-001/media"), merch,
+                Map.of("mediaId", mediaId.toString(), "usage", "GALLERY", "position", 0)))
+            .andExpect(status().isOk());
+
+        mvc.perform(get("/admin/v1/catalog/products/KURTA-001/media")
+                .header("Authorization", "Bearer " + merch))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].mediaId").value(mediaId.toString()))
+            .andExpect(jsonPath("$[0].width").value(1))
+            .andExpect(jsonPath("$[0].height").value(1));
+
+        mvc.perform(delete("/admin/v1/catalog/products/KURTA-001/media/" + mediaId)
+                .header("Authorization", "Bearer " + merch))
+            .andExpect(status().isOk());
+
+        mvc.perform(get("/admin/v1/catalog/products/KURTA-001/media")
+                .header("Authorization", "Bearer " + merch))
+            .andExpect(jsonPath("$").isEmpty());
     }
 
     // ------------------------------------------------------------ the writes

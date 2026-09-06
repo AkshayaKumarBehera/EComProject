@@ -49,6 +49,44 @@ export interface AdminCategoryView {
   readonly parentCodes: readonly string[];
 }
 
+/** Mirrors `VariantAdminService.AxisValueView`. */
+export interface AxisValue {
+  readonly id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly position: number;
+}
+
+/** Mirrors `VariantAdminService.AxisView`. */
+export interface Axis {
+  readonly id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly position: number;
+  readonly values: readonly AxisValue[];
+}
+
+/** Mirrors `VariantOption` — one sellable SKU, axis code → value code. */
+export interface Variant {
+  readonly id: string;
+  readonly sku: string;
+  readonly axes: Readonly<Record<string, string>>;
+  readonly position: number;
+  readonly status: string;
+}
+
+/** Mirrors `MediaView` — one image ready to render. */
+export interface GalleryItem {
+  readonly mediaId: string;
+  readonly storageKey: string;
+  readonly url: string | null;
+  readonly format: string;
+  readonly width: number | null;
+  readonly height: number | null;
+  readonly usage: string;
+  readonly fallback: boolean;
+}
+
 @Injectable({ providedIn: 'root' })
 export class CatalogAdminApi {
 
@@ -153,5 +191,53 @@ export class CatalogAdminApi {
   removeReference(code: string, targetCode: string, referenceType: string, position: number): Promise<void> {
     return firstValueFrom(this.http.request<void>('DELETE', `${this.base}/products/${code}/references`,
       { body: { targetCode, referenceType, position } }));
+  }
+
+  // ---------------------------------------------------------------- variants
+
+  listVariantAxes(): Promise<readonly Axis[]> {
+    return firstValueFrom(this.http.get<readonly Axis[]>(`${this.base}/variant-axes`));
+  }
+
+  createVariantAxis(code: string, name: string): Promise<Axis> {
+    return firstValueFrom(this.http.post<Axis>(`${this.base}/variant-axes`, { code, name }));
+  }
+
+  addAxisValue(axisCode: string, code: string, name: string): Promise<AxisValue> {
+    return firstValueFrom(this.http.post<AxisValue>(`${this.base}/variant-axes/${axisCode}/values`,
+      { code, name }));
+  }
+
+  listVariants(productCode: string): Promise<readonly Variant[]> {
+    return firstValueFrom(this.http.get<readonly Variant[]>(`${this.base}/products/${productCode}/variants`));
+  }
+
+  createVariant(productCode: string, sku: string, ean: string | null,
+                axisValues: Readonly<Record<string, string>>): Promise<Variant> {
+    return firstValueFrom(this.http.post<Variant>(`${this.base}/products/${productCode}/variants`,
+      { sku, ean, axisValues }));
+  }
+
+  discontinueVariant(variantId: string): Promise<void> {
+    return firstValueFrom(this.http.post<void>(`${this.base}/variants/${variantId}/discontinue`, {}));
+  }
+
+  // ------------------------------------------------------------------ media
+
+  uploadMedia(file: File): Promise<{ mediaId: string; url: string }> {
+    const body = new FormData();
+    body.append('file', file, file.name);
+    return firstValueFrom(this.http.post<{ mediaId: string; url: string }>(
+      `${this.base}/media/upload`, body));
+  }
+
+  productGallery(productCode: string): Promise<readonly GalleryItem[]> {
+    return firstValueFrom(this.http.get<readonly GalleryItem[]>(
+      `${this.base}/products/${productCode}/media`));
+  }
+
+  detachMedia(productCode: string, mediaId: string): Promise<void> {
+    return firstValueFrom(this.http.request<void>('DELETE',
+      `${this.base}/products/${productCode}/media/${mediaId}`));
   }
 }
