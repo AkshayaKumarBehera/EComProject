@@ -1,0 +1,71 @@
+<div class="head">
+  <h1>{{ isNew ? 'New store' : code }}</h1>
+  <p>
+    @if (!isNew) { <span class="pill" [class.inactive]="!active()">{{ active() ? 'ACTIVE' : 'INACTIVE' }}</span> }
+    @else { A sales channel or storefront brand — never a physical location. }
+  </p>
+  <a class="back" routerLink="/stores">← Stores</a>
+</div>
+
+@if (loading()) {
+  <app-loading-indicator />
+} @else {
+  @if (error(); as message) {
+    <app-error-state [message]="message" />
+  }
+
+  <div class="card">
+    <form (ngSubmit)="save()">
+      @if (isNew) {
+        <label>Code
+          <input type="text" name="code" [(ngModel)]="newCode" required placeholder="IN-WEB">
+        </label>
+      }
+
+      <label>Name
+        <input type="text" name="name" [(ngModel)]="name" required>
+      </label>
+
+      <div class="row">
+        <label>Default locale
+          <input type="text" name="defaultLocale" [(ngModel)]="defaultLocale" required
+                 [disabled]="!isNew" placeholder="en-IN">
+        </label>
+        <label>Default currency
+          <input type="text" name="defaultCurrency" [(ngModel)]="defaultCurrency" required
+                 [disabled]="!isNew" placeholder="INR">
+        </label>
+      </div>
+      @if (!isNew) {
+        <p class="hint">Locale and currency are set once at creation — every price and cart already assumes them.</p>
+      }
+
+      <div class="row">
+        <label>Country
+          <input type="text" name="country" [(ngModel)]="country" required placeholder="IN">
+        </label>
+        <label>Timezone
+          <input type="text" name="timezone" [(ngModel)]="timezone" required placeholder="Asia/Kolkata">
+        </label>
+      </div>
+
+      <label>Return window (days)
+        <input type="number" name="returnWindowDays" [(ngModel)]="returnWindowDays" required min="0">
+      </label>
+
+      <div class="actions">
+        <button type="submit" class="btn" [disabled]="busy() || !name.trim() || (isNew && !newCode.trim())">
+          {{ isNew ? 'Create store' : 'Save' }}
+        </button>
+
+        @if (!isNew) {
+          @if (active()) {
+            <button type="button" class="btn danger" [disabled]="busy()" (click)="deactivate()">Deactivate</button>
+          } @else {
+            <button type="button" class="btn ghost" [disabled]="busy()" (click)="activateStore()">Activate</button>
+          }
+        }
+      </div>
+    </form>
+  </div>
+}

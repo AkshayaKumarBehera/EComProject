@@ -75,6 +75,16 @@ export interface Variant {
   readonly status: string;
 }
 
+/** Mirrors `ProductQueryService.AdminPublicationRow` — one product's visibility in one store. */
+export interface AdminPublicationRow {
+  readonly productId: string;
+  readonly code: string;
+  readonly name: string;
+  readonly status: string;
+  readonly visible: boolean;
+  readonly publishedAt: string | null;
+}
+
 /** Mirrors `MediaView` — one image ready to render. */
 export interface GalleryItem {
   readonly mediaId: string;
@@ -150,6 +160,13 @@ export class CatalogAdminApi {
   removeCategoryParent(childCode: string, parentCode: string): Promise<void> {
     return firstValueFrom(this.http.request<void>('DELETE',
       `${this.base}/categories/${childCode}/parents/${parentCode}`));
+  }
+
+  /** The re-scoped "Catalog Management" view — every product, any status, with its visibility in one store. */
+  publications(storeCode: string, page: number, size: number,
+               q?: string): Promise<AdminPage<AdminPublicationRow>> {
+    const params: Record<string, string | number> = q ? { storeCode, page, size, q } : { storeCode, page, size };
+    return firstValueFrom(this.http.get<AdminPage<AdminPublicationRow>>(`${this.base}/publications`, { params }));
   }
 
   publish(code: string, storeCode: string): Promise<void> {

@@ -15,6 +15,7 @@ import com.fashion.commerce.catalog.api.ProductSummary;
 import com.fashion.commerce.catalog.api.VariantAdminService;
 import com.fashion.commerce.catalog.api.VariantOption;
 import com.fashion.commerce.shared.error.BusinessException;
+import com.fashion.commerce.shared.store.StoreDirectory;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.http.MediaType;
@@ -46,16 +47,19 @@ class CatalogAdminController {
     private final CategoryService categories;
     private final VariantAdminService variantAdmin;
     private final MediaService media;
+    private final StoreDirectory storeDirectory;
 
     CatalogAdminController(MerchandisingService merchandising, ProductQueryService products,
                            ProductAdminService productAdmin, CategoryService categories,
-                           VariantAdminService variantAdmin, MediaService media) {
+                           VariantAdminService variantAdmin, MediaService media,
+                           StoreDirectory storeDirectory) {
         this.merchandising = merchandising;
         this.products = products;
         this.productAdmin = productAdmin;
         this.categories = categories;
         this.variantAdmin = variantAdmin;
         this.media = media;
+        this.storeDirectory = storeDirectory;
     }
 
     @GetMapping("/products")
@@ -114,6 +118,22 @@ class CatalogAdminController {
     @PostMapping("/products/{code}/archive")
     void archiveProduct(@PathVariable String code) {
         merchandising.archiveProduct(code);
+    }
+
+    /**
+     * The re-scoped "Catalog Management" screen: every product, any status,
+     * with its visibility in one store — not a separate Catalog/
+     * CatalogVersion entity, which this schema deliberately never had (see
+     * the V1 migration's own header).
+     */
+    @GetMapping("/publications")
+    ProductQueryService.AdminPublicationPage publications(@RequestParam String storeCode,
+                                                          @RequestParam(defaultValue = "0") int page,
+                                                          @RequestParam(defaultValue = "20") int size,
+                                                          @RequestParam(required = false) String q) {
+        UUID storeId = storeDirectory.idForCode(storeCode)
+            .orElseThrow(() -> BusinessException.notFound("Store", storeCode));
+        return products.publicationsIn(storeId, page, size, q);
     }
 
     // ------------------------------------------------------------ categories

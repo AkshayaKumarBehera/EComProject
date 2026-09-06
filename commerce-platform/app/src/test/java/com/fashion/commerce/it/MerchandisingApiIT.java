@@ -297,6 +297,40 @@ class MerchandisingApiIT extends AbstractIntegrationTest {
             .andExpect(status().isForbidden());
     }
 
+    // ------------------------------------------------------ publication view
+
+    @Test
+    @DisplayName("the publication view shows every product's visibility in one store, published or not")
+    void publication_view_shows_visibility_per_store() throws Exception {
+        String merch = token("merch@example.com", StaffRoles.MERCHANDISER);
+
+        // KURTA-001 (the @BeforeEach fixture) is the only product, and starts unpublished everywhere.
+        mvc.perform(get("/admin/v1/catalog/publications").param("storeCode", "IN-WEB")
+                .header("Authorization", "Bearer " + merch))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].code").value("KURTA-001"))
+            .andExpect(jsonPath("$.items[0].visible").value(false))
+            .andExpect(jsonPath("$.items[0].publishedAt").isEmpty());
+
+        mvc.perform(as(post("/admin/v1/catalog/products/KURTA-001/publish"), merch,
+                Map.of("storeCode", "IN-WEB")))
+            .andExpect(status().isOk());
+
+        mvc.perform(get("/admin/v1/catalog/publications").param("storeCode", "IN-WEB")
+                .header("Authorization", "Bearer " + merch))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].visible").value(true))
+            .andExpect(jsonPath("$.items[0].publishedAt").isNotEmpty());
+    }
+
+    @Test
+    @DisplayName("an unknown store code in the publication view is a 404, not an empty page")
+    void publication_view_rejects_unknown_store() throws Exception {
+        mvc.perform(get("/admin/v1/catalog/publications").param("storeCode", "NO-SUCH-STORE")
+                .header("Authorization", "Bearer " + token("merch@example.com", StaffRoles.MERCHANDISER)))
+            .andExpect(status().isNotFound());
+    }
+
     // -------------------------------------------------------- variant CRUD
 
     @Test

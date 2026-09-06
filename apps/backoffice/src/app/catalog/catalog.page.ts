@@ -1,5 +1,6 @@
 import { Component, ChangeDetectionStrategy, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { CatalogAdminApi, AttributeRequest, AdminProductSummary } from './catalog.api';
 import { ProductApi, ProductDetail } from '../features/product/product.api';
 import { AdminPage } from '../admin-page.model';
@@ -18,7 +19,7 @@ type AttrType = AttributeRequest['type'];
 @Component({
   selector: 'app-catalog-admin-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, PagerComponent],
+  imports: [FormsModule, RouterLink, PagerComponent],
   templateUrl: './catalog.page.html',
   styleUrl: './catalog.page.scss',
 })
@@ -37,8 +38,6 @@ export class CatalogAdminPageComponent {
   protected readonly status = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
-
-  protected storeCode = 'IN-WEB';
 
   protected attrType: AttrType = 'TEXT';
   protected attrName = '';
@@ -92,14 +91,6 @@ export class CatalogAdminPageComponent {
       // not a real failure. The browse row already confirmed the code exists.
       this.lookedUp.set(null);
     }
-  }
-
-  protected async publish(): Promise<void> {
-    await this.run(() => this.api.publish(this.code(), this.storeCode.trim()), 'Published.');
-  }
-
-  protected async unpublish(): Promise<void> {
-    await this.run(() => this.api.unpublish(this.code(), this.storeCode.trim()), 'Unpublished.');
   }
 
   protected async submitAttribute(): Promise<void> {

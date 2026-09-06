@@ -1,0 +1,32 @@
+<div class="head">
+  <h1>Publications</h1>
+  <p>Every product, any status, with its visibility in one store at a time.</p>
+</div>
+
+<div class="card">
+  @if (loading() && stores().length === 0) {
+    <app-loading-indicator />
+  } @else if (stores().length === 0) {
+    <p class="empty">No stores yet — create one under Stores first.</p>
+  } @else {
+    <div class="controls">
+      <label>Store
+        <select [(ngModel)]="storeCode" (ngModelChange)="onStoreChange()">
+          @for (store of stores(); track store.code) {
+            <option [value]="store.code">{{ store.name }} ({{ store.code }})</option>
+          }
+        </select>
+      </label>
+
+      <form class="search" (ngSubmit)="search()">
+        <input type="search" name="q" [(ngModel)]="q" placeholder="Search by code">
+        <button type="submit" class="ghost">Search</button>
+      </form>
+    </div>
+
+    <app-data-grid [columns]="columns" [rows]="result()?.items ?? []" [rowKey]="rowKey"
+                    [totalCount]="result()?.totalCount ?? 0" [page]="page()" [size]="size"
+                    [loading]="loading()" [selectable]="true" [bulkActions]="bulkActions"
+                    emptyMessage="No products yet." (pageChange)="goTo($event)" />
+  }
+</div>

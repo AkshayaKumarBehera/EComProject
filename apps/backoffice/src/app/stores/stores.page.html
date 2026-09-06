@@ -1,0 +1,16 @@
+<div class="head">
+  <h1>Stores</h1>
+  <p>Sales channels and storefront brands — never a physical location; see Stock for warehouses.</p>
+  <a class="btn" routerLink="new">New store</a>
+</div>
+
+<div class="card">
+  @if (loading()) {
+    <app-loading-indicator />
+  } @else {
+    <app-data-grid [columns]="columns" [rows]="stores()" [rowKey]="rowKey"
+                    [totalCount]="stores().length" [page]="0"
+                    [size]="stores().length || 1" [clickableRows]="true"
+                    emptyMessage="No stores yet." (rowClick)="open($event)" />
+  }
+</div>

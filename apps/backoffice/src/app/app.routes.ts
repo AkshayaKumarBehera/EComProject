@@ -11,6 +11,9 @@ import { ProductsAdminPageComponent } from './products/products.page';
 import { ProductEditPageComponent } from './products/product-edit.page';
 import { CategoriesAdminPageComponent } from './categories/categories.page';
 import { CategoryEditPageComponent } from './categories/category-edit.page';
+import { StoresAdminPageComponent } from './stores/stores.page';
+import { StoreEditPageComponent } from './stores/store-edit.page';
+import { PublicationsAdminPageComponent } from './publications/publications.page';
 import { PricesAdminPageComponent } from './prices/prices.page';
 import { StockAdminPageComponent } from './stock/stock.page';
 import { SearchIndexAdminPageComponent } from './search/search-index.page';
@@ -50,8 +53,16 @@ export const routes: Routes = [
         canActivate: [staffAuthGuard], data: { title: 'New category', roles: ['ADMIN', 'MERCHANDISER'] } },
       { path: 'categories/:code', component: CategoryEditPageComponent,
         canActivate: [staffAuthGuard], data: { title: 'Edit category', roles: ['ADMIN', 'MERCHANDISER'] } },
+      { path: 'stores', component: StoresAdminPageComponent,
+        canActivate: [staffAuthGuard], data: { title: 'Stores', roles: ['ADMIN'] } },
+      { path: 'stores/new', component: StoreEditPageComponent,
+        canActivate: [staffAuthGuard], data: { title: 'New store', roles: ['ADMIN'] } },
+      { path: 'stores/:code', component: StoreEditPageComponent,
+        canActivate: [staffAuthGuard], data: { title: 'Edit store', roles: ['ADMIN'] } },
+      { path: 'publications', component: PublicationsAdminPageComponent,
+        canActivate: [staffAuthGuard], data: { title: 'Publications', roles: ['ADMIN', 'MERCHANDISER'] } },
       { path: 'catalog', component: CatalogAdminPageComponent,
-        canActivate: [staffAuthGuard], data: { title: 'Catalog', roles: ['ADMIN', 'MERCHANDISER'] } },
+        canActivate: [staffAuthGuard], data: { title: 'Catalog tools', roles: ['ADMIN', 'MERCHANDISER'] } },
       { path: 'prices', component: PricesAdminPageComponent,
         canActivate: [staffAuthGuard], data: { title: 'Prices', roles: ['ADMIN', 'MERCHANDISER'] } },
       { path: 'stock', component: StockAdminPageComponent,

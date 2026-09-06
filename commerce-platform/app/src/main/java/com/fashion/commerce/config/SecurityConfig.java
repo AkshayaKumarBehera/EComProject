@@ -86,6 +86,11 @@ class SecurityConfig {
                 .requestMatchers("/admin/v1/stock/**").hasAnyRole("ADMIN", "INVENTORY")
                 .requestMatchers("/admin/v1/search/**").hasAnyRole("ADMIN", "MERCHANDISER")
 
+                // Currency, locale and checkout policy are load-bearing for every
+                // price and cart in the system — a bigger blast radius than a
+                // merchandiser's usual writes, so this is ADMIN-only.
+                .requestMatchers("/admin/v1/stores/**").hasRole("ADMIN")
+
                 // Returns are split deliberately. Customer service decides
                 // whether one is accepted and books the collection; certifying
                 // that a garment came back resellable, and releasing the money,

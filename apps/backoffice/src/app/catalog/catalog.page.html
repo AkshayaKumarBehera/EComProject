@@ -1,6 +1,6 @@
 <div class="head">
-  <h1>Catalog</h1>
-  <p>Every product, any status.</p>
+  <h1>Catalog tools</h1>
+  <p>Attributes, categories, media and cross-references, by code. For publish/unpublish, see <a routerLink="/publications">Publications</a>.</p>
 </div>
 
 <div class="card browse">
@@ -53,15 +53,6 @@
 @if (error(); as message) { <p class="error" role="alert">{{ message }}</p> }
 
 <div class="grid">
-  <div class="card">
-    <h2>Publish</h2>
-    <label>Store code <input type="text" [(ngModel)]="storeCode"></label>
-    <div class="row">
-      <button type="button" class="btn" [disabled]="busy()" (click)="publish()">Publish</button>
-      <button type="button" class="btn ghost" [disabled]="busy()" (click)="unpublish()">Unpublish</button>
-    </div>
-  </div>
-
   <div class="card">
     <h2>Attribute</h2>
     <label>Attribute code <input type="text" [(ngModel)]="attrName" placeholder="e.g. fabric"></label>

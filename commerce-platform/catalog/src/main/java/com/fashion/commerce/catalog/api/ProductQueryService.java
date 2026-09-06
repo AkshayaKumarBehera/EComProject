@@ -1,5 +1,6 @@
 package com.fashion.commerce.catalog.api;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -77,4 +78,19 @@ public interface ProductQueryService {
 
     /** A page of {@link ProductSummary}, spelled out rather than a library type the web layer would have to import. */
     record AdminProductPage(List<ProductSummary> items, long totalCount, int page, int size) {}
+
+    /**
+     * One product's visibility in one store, for the publication view — the
+     * re-scoped "Catalog Management" screen. There is no separate
+     * Catalog/CatalogVersion entity here (see the V1 migration's own header):
+     * a product either has a {@code product_store} row for this store or it
+     * doesn't, and {@code publishedAt} is null until the first time it did.
+     */
+    record AdminPublicationRow(UUID productId, String code, String name, String status,
+                               boolean visible, Instant publishedAt) {}
+
+    record AdminPublicationPage(List<AdminPublicationRow> items, long totalCount, int page, int size) {}
+
+    /** Every product, any status, with its visibility in {@code storeId} — not just what is already published there. */
+    AdminPublicationPage publicationsIn(UUID storeId, int page, int size, String q);
 }
