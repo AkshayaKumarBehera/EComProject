@@ -4,7 +4,8 @@ import { StaffAuthApi } from '../auth/staff-auth.api';
 import { StaffProfile, StaffRole } from '../auth/staff.models';
 
 const ALL_ROLES: readonly StaffRole[] =
-  ['ADMIN', 'MERCHANDISER', 'INVENTORY', 'CUSTOMER_SERVICE', 'MARKETING_MANAGER'];
+  ['ADMIN', 'MERCHANDISER', 'INVENTORY', 'CUSTOMER_SERVICE', 'MARKETING_MANAGER',
+   'FINANCE_MANAGER', 'REPORT_VIEWER'];
 
 @Component({
   selector: 'app-operators-admin-page',

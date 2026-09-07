@@ -44,4 +44,9 @@ public interface CouponAdminService {
     void activate(String code);
 
     void deactivate(String code);
+
+    record RedemptionRow(String couponCode, String promotionCode, long redemptions) {}
+
+    /** Redemptions in the window, one row per coupon — a promotion linked to no coupon never appears. */
+    List<RedemptionRow> redemptionReport(Instant from, Instant to);
 }

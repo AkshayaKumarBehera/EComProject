@@ -62,4 +62,38 @@ public interface CustomerOrderQueryRepository extends JpaRepository<CustomerOrde
          WHERE current_state NOT IN ('SHIPPED', 'DELIVERED', 'COMPLETED', 'CANCELLED')
         """, nativeQuery = true)
     long countAwaitingFulfilment();
+
+    /**
+     * One row per calendar day in Asia/Kolkata — every store on this platform
+     * defaults to it, and a "day" for a sales report has to mean the day a
+     * shopper in India experienced, not a UTC slice that splits their evening
+     * orders into tomorrow's bucket. {@code [0]} the day, {@code [1]} the
+     * count, {@code [2]} the revenue.
+     */
+    @Query(value = """
+        SELECT date_trunc('day', placed_at AT TIME ZONE 'Asia/Kolkata') AS day,
+               count(*), COALESCE(SUM(grand_total), 0)
+          FROM customer_order
+         WHERE placed_at >= :from AND placed_at < :to AND status <> 'CANCELLED'
+         GROUP BY day
+         ORDER BY day
+        """, nativeQuery = true)
+    List<Object[]> dailySales(@Param("from") java.time.Instant from, @Param("to") java.time.Instant to);
+
+    /**
+     * Ranked by quantity sold. {@code sku}/{@code productName} are the
+     * order-time snapshots on {@code order_entry}, so a since-deleted or
+     * renamed product still reports correctly for the period it actually sold in.
+     */
+    @Query(value = """
+        SELECT oe.sku, oe.product_name, SUM(oe.quantity), SUM(oe.line_total)
+          FROM order_entry oe
+          JOIN customer_order o ON o.id = oe.order_id
+         WHERE o.placed_at >= :from AND o.placed_at < :to AND o.status <> 'CANCELLED'
+         GROUP BY oe.sku, oe.product_name
+         ORDER BY SUM(oe.quantity) DESC
+         LIMIT :limit
+        """, nativeQuery = true)
+    List<Object[]> bestSellers(@Param("from") java.time.Instant from, @Param("to") java.time.Instant to,
+                               @Param("limit") int limit);
 }

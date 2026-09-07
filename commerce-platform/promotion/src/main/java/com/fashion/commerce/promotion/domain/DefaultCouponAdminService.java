@@ -116,6 +116,22 @@ class DefaultCouponAdminService implements CouponAdminService {
         jdbc.update("UPDATE coupon SET active = false, updated_at = now() WHERE id = ?", id);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<RedemptionRow> redemptionReport(Instant from, Instant to) {
+        return jdbc.query("""
+            SELECT c.code, p.code, count(*)
+              FROM coupon_redemption cr
+              JOIN coupon c ON c.id = cr.coupon_id
+              LEFT JOIN coupon_promotion cp ON cp.coupon_id = c.id
+              LEFT JOIN promotion p ON p.id = cp.promotion_id
+             WHERE cr.redeemed_at >= ? AND cr.redeemed_at < ?
+             GROUP BY c.code, p.code
+             ORDER BY count(*) DESC
+            """, (rs, row) -> new RedemptionRow(rs.getString(1), rs.getString(2), rs.getLong(3)),
+            ts(from), ts(to));
+    }
+
     // ------------------------------------------------------------- helpers
 
     private CouponView mustFind(String code) {

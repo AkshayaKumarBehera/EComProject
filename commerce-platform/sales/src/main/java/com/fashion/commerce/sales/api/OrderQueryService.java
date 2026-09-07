@@ -64,4 +64,21 @@ public interface OrderQueryService {
 
     /** How many orders are still somewhere between placed and shipped. */
     long countAwaitingFulfilment();
+
+    record DailySales(java.time.LocalDate date, long orderCount, java.math.BigDecimal revenue) {}
+
+    record SalesReport(List<DailySales> days, long totalOrders, java.math.BigDecimal totalRevenue) {}
+
+    /**
+     * A day-by-day breakdown between two instants (the caller resolves the
+     * date range to a half-open instant window — see the implementation for
+     * why that has to happen in Asia/Kolkata, not UTC). Cancellations excluded,
+     * same as {@link #statsSince}.
+     */
+    SalesReport salesReport(java.time.Instant from, java.time.Instant to);
+
+    record BestSeller(String sku, String productName, long quantitySold, java.math.BigDecimal revenue) {}
+
+    /** Top SKUs by quantity sold in the window, cancellations excluded. */
+    List<BestSeller> bestSellers(java.time.Instant from, java.time.Instant to, int limit);
 }

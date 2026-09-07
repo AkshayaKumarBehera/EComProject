@@ -129,6 +129,12 @@ class SecurityConfig {
                 // colleague did is a different thing from doing your own job.
                 .requestMatchers("/admin/v1/audit/**").hasRole("ADMIN")
 
+                // Matches REPORT_VIEW's seeded holders exactly: a merchandiser
+                // wants best-sellers, finance and the read-only report role
+                // want all three, and nobody else was ever granted this.
+                .requestMatchers("/admin/v1/reports/**")
+                    .hasAnyRole("ADMIN", "MERCHANDISER", "FINANCE_MANAGER", "REPORT_VIEWER")
+
                 // Returns are split deliberately. Customer service decides
                 // whether one is accepted and books the collection; certifying
                 // that a garment came back resellable, and releasing the money,

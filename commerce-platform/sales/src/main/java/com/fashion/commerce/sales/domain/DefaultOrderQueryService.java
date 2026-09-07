@@ -115,4 +115,26 @@ class DefaultOrderQueryService implements OrderQueryService {
     public long countAwaitingFulfilment() {
         return orders.countAwaitingFulfilment();
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SalesReport salesReport(java.time.Instant from, java.time.Instant to) {
+        List<DailySales> days = orders.dailySales(from, to).stream()
+            .map(row -> new DailySales(((java.sql.Timestamp) row[0]).toLocalDateTime().toLocalDate(),
+                ((Number) row[1]).longValue(), (java.math.BigDecimal) row[2]))
+            .toList();
+        long totalOrders = days.stream().mapToLong(DailySales::orderCount).sum();
+        java.math.BigDecimal totalRevenue = days.stream().map(DailySales::revenue)
+            .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        return new SalesReport(days, totalOrders, totalRevenue);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<BestSeller> bestSellers(java.time.Instant from, java.time.Instant to, int limit) {
+        return orders.bestSellers(from, to, Math.min(limit <= 0 ? 20 : limit, 200)).stream()
+            .map(row -> new BestSeller((String) row[0], (String) row[1],
+                ((Number) row[2]).longValue(), (java.math.BigDecimal) row[3]))
+            .toList();
+    }
 }

@@ -5,9 +5,9 @@ import java.util.Set;
 /**
  * The roles a back-office account can hold.
  *
- * <p>Five rather than one, because the separation is what makes the audit trail
- * mean something: if everyone is an administrator, "who could have done this"
- * always answers "anyone".
+ * <p>Seven rather than one, because the separation is what makes the audit
+ * trail mean something: if everyone is an administrator, "who could have
+ * done this" always answers "anyone".
  */
 public final class StaffRoles {
 
@@ -33,8 +33,18 @@ public final class StaffRoles {
      */
     public static final String MARKETING_MANAGER = "MARKETING_MANAGER";
 
-    public static final Set<String> ALL =
-        Set.of(ADMIN, MERCHANDISER, INVENTORY, CUSTOMER_SERVICE, MARKETING_MANAGER);
+    /**
+     * Refunds and financial reporting. Same "seeded but never wired up" gap as
+     * {@link #MARKETING_MANAGER} — named in the V20 permission model against
+     * REPORT_VIEW and ORDER_REFUND, unassignable to any account until now.
+     */
+    public static final String FINANCE_MANAGER = "FINANCE_MANAGER";
+
+    /** Read-only access to reports — its one and only permission, REPORT_VIEW. */
+    public static final String REPORT_VIEWER = "REPORT_VIEWER";
+
+    public static final Set<String> ALL = Set.of(ADMIN, MERCHANDISER, INVENTORY, CUSTOMER_SERVICE,
+        MARKETING_MANAGER, FINANCE_MANAGER, REPORT_VIEWER);
 
     private StaffRoles() {}
 }

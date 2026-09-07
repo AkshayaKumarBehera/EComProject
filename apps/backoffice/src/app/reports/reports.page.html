@@ -1,0 +1,90 @@
+<div class="head">
+  <h1>Reports</h1>
+  <p>Sales, best-sellers and coupon redemptions over a date range.</p>
+</div>
+
+<div class="card filters">
+  <label>From <input type="date" [(ngModel)]="from"></label>
+  <label>To <input type="date" [(ngModel)]="to"></label>
+  <button type="button" class="btn" (click)="run()">Run</button>
+</div>
+
+@if (loading()) {
+  <app-loading-indicator />
+} @else {
+  <div class="card">
+    <div class="card-head">
+      <h2>Sales</h2>
+      <button type="button" class="btn ghost sm" (click)="exportSales()">Export CSV</button>
+    </div>
+    @if (sales(); as report) {
+      <p class="totals">{{ report.totalOrders }} orders · ₹{{ money(report.totalRevenue) }} revenue</p>
+      @if (report.days.length === 0) {
+        <p class="hint">No orders in this range.</p>
+      } @else {
+        <table>
+          <thead><tr><th>Date</th><th>Orders</th><th>Revenue</th><th></th></tr></thead>
+          <tbody>
+            @for (day of report.days; track day.date) {
+              <tr>
+                <td>{{ day.date }}</td>
+                <td>{{ day.orderCount }}</td>
+                <td>₹{{ money(day.revenue) }}</td>
+                <td class="bar-cell">
+                  <span class="bar" [style.width.%]="(day.revenue / maxRevenue()) * 100"></span>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    }
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <h2>Best sellers</h2>
+      <button type="button" class="btn ghost sm" (click)="exportBestSellers()">Export CSV</button>
+    </div>
+    @if (bestSellers().length === 0) {
+      <p class="hint">No sales in this range.</p>
+    } @else {
+      <table>
+        <thead><tr><th>SKU</th><th>Product</th><th>Qty sold</th><th>Revenue</th></tr></thead>
+        <tbody>
+          @for (row of bestSellers(); track row.sku) {
+            <tr>
+              <td>{{ row.sku }}</td>
+              <td>{{ row.productName }}</td>
+              <td>{{ row.quantitySold }}</td>
+              <td>₹{{ money(row.revenue) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <h2>Coupon redemptions</h2>
+      <button type="button" class="btn ghost sm" (click)="exportRedemptions()">Export CSV</button>
+    </div>
+    @if (redemptions().length === 0) {
+      <p class="hint">No coupons redeemed in this range.</p>
+    } @else {
+      <table>
+        <thead><tr><th>Coupon</th><th>Promotion</th><th>Redemptions</th></tr></thead>
+        <tbody>
+          @for (row of redemptions(); track row.couponCode) {
+            <tr>
+              <td>{{ row.couponCode }}</td>
+              <td>{{ row.promotionCode ?? '—' }}</td>
+              <td>{{ row.redemptions }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </div>
+}
