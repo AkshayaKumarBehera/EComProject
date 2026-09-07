@@ -5,7 +5,7 @@ import java.util.Set;
 /**
  * The roles a back-office account can hold.
  *
- * <p>Four rather than one, because the separation is what makes the audit trail
+ * <p>Five rather than one, because the separation is what makes the audit trail
  * mean something: if everyone is an administrator, "who could have done this"
  * always answers "anyone".
  */
@@ -24,8 +24,17 @@ public final class StaffRoles {
     /** Orders and customers, for support. No catalogue write access. */
     public static final String CUSTOMER_SERVICE = "CUSTOMER_SERVICE";
 
+    /**
+     * Takes a promotion live, pauses or retires it. Separate from MERCHANDISER
+     * (who can author one) so the person who wrote a discount is not also the
+     * one who decided it was fit to run. Named in the V20 permission-model seed
+     * (PROMOTION_ACTIVATE) since before this role could actually be granted to
+     * anyone; this is what finishes wiring it up.
+     */
+    public static final String MARKETING_MANAGER = "MARKETING_MANAGER";
+
     public static final Set<String> ALL =
-        Set.of(ADMIN, MERCHANDISER, INVENTORY, CUSTOMER_SERVICE);
+        Set.of(ADMIN, MERCHANDISER, INVENTORY, CUSTOMER_SERVICE, MARKETING_MANAGER);
 
     private StaffRoles() {}
 }

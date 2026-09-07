@@ -32,6 +32,8 @@ export class BackofficeShellComponent {
     { path: 'orders', label: 'Orders', roles: ['ADMIN', 'CUSTOMER_SERVICE'] },
     { path: 'customers', label: 'Customers', roles: ['ADMIN', 'CUSTOMER_SERVICE'] },
     { path: 'carts', label: 'Abandoned carts', roles: ['ADMIN', 'MERCHANDISER', 'CUSTOMER_SERVICE'] },
+    { path: 'promotions', label: 'Promotions', roles: ['ADMIN', 'MERCHANDISER', 'MARKETING_MANAGER'] },
+    { path: 'coupons', label: 'Coupons', roles: ['ADMIN', 'MERCHANDISER', 'MARKETING_MANAGER'] },
     { path: 'returns', label: 'Returns', roles: ['ADMIN', 'CUSTOMER_SERVICE', 'INVENTORY'] },
     { path: 'reviews', label: 'Reviews', roles: ['ADMIN', 'MERCHANDISER', 'CUSTOMER_SERVICE'] },
     { path: 'products', label: 'Products', roles: ['ADMIN', 'MERCHANDISER'] },

@@ -25,6 +25,10 @@ import { PricesAdminPageComponent } from './prices/prices.page';
 import { StockAdminPageComponent } from './stock/stock.page';
 import { SearchIndexAdminPageComponent } from './search/search-index.page';
 import { OperatorsAdminPageComponent } from './operators/operators.page';
+import { PromotionsAdminPageComponent } from './promotions/promotions.page';
+import { PromotionEditPageComponent } from './promotions/promotion-edit.page';
+import { CouponsAdminPageComponent } from './coupons/coupons.page';
+import { CouponEditPageComponent } from './coupons/coupon-edit.page';
 
 /**
  * The whole app is the back office now — this used to be a route tree mounted
@@ -95,6 +99,24 @@ export const routes: Routes = [
         canActivate: [staffAuthGuard], data: { title: 'Search index', roles: ['ADMIN', 'MERCHANDISER'] } },
       { path: 'operators', component: OperatorsAdminPageComponent,
         canActivate: [staffAuthGuard], data: { title: 'Operators', roles: ['ADMIN'] } },
+      { path: 'promotions', component: PromotionsAdminPageComponent,
+        canActivate: [staffAuthGuard],
+        data: { title: 'Promotions', roles: ['ADMIN', 'MERCHANDISER', 'MARKETING_MANAGER'] } },
+      { path: 'promotions/new', component: PromotionEditPageComponent,
+        canActivate: [staffAuthGuard],
+        data: { title: 'New promotion', roles: ['ADMIN', 'MERCHANDISER', 'MARKETING_MANAGER'] } },
+      { path: 'promotions/:code', component: PromotionEditPageComponent,
+        canActivate: [staffAuthGuard],
+        data: { title: 'Edit promotion', roles: ['ADMIN', 'MERCHANDISER', 'MARKETING_MANAGER'] } },
+      { path: 'coupons', component: CouponsAdminPageComponent,
+        canActivate: [staffAuthGuard],
+        data: { title: 'Coupons', roles: ['ADMIN', 'MERCHANDISER', 'MARKETING_MANAGER'] } },
+      { path: 'coupons/new', component: CouponEditPageComponent,
+        canActivate: [staffAuthGuard],
+        data: { title: 'New coupon', roles: ['ADMIN', 'MERCHANDISER', 'MARKETING_MANAGER'] } },
+      { path: 'coupons/:code', component: CouponEditPageComponent,
+        canActivate: [staffAuthGuard],
+        data: { title: 'Edit coupon', roles: ['ADMIN', 'MERCHANDISER', 'MARKETING_MANAGER'] } },
     ],
   },
 ];

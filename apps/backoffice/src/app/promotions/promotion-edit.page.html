@@ -1,0 +1,147 @@
+<div class="head">
+  <h1>{{ isNew ? 'New promotion' : code }}</h1>
+  <p>
+    @if (!isNew) { <span class="pill">{{ status() }}</span> }
+    @else { An order-level discount, fired only through an applied coupon code. }
+  </p>
+  <a class="back" routerLink="/promotions">← Promotions</a>
+</div>
+
+@if (loading()) {
+  <app-loading-indicator />
+} @else {
+  @if (error(); as message) {
+    <app-error-state [message]="message" />
+  }
+
+  <div class="card">
+    <form (ngSubmit)="save()">
+      <div class="row">
+        @if (isNew) {
+          <label>Code
+            <input type="text" name="code" [(ngModel)]="newCode" required placeholder="SUMMER25">
+          </label>
+        }
+        <label>Priority
+          <input type="number" name="priority" [(ngModel)]="priority">
+        </label>
+      </div>
+
+      <label>Name
+        <input type="text" name="name" [(ngModel)]="name" required>
+      </label>
+      <label>Description (internal)
+        <input type="text" name="description" [(ngModel)]="description">
+      </label>
+
+      <div class="row">
+        <label>Fired message (shown when it applies)
+          <input type="text" name="firedMessage" [(ngModel)]="firedMessage" placeholder="You saved ₹200 on this order">
+        </label>
+        <label>Potential message (shown when close to qualifying)
+          <input type="text" name="potentialMessage" [(ngModel)]="potentialMessage" placeholder="Add ₹200 more to save">
+        </label>
+      </div>
+
+      <div class="row">
+        <label>Starts
+          <input type="datetime-local" name="startAt" [(ngModel)]="startAt">
+        </label>
+        <label>Ends
+          <input type="datetime-local" name="endAt" [(ngModel)]="endAt">
+        </label>
+      </div>
+
+      <label class="checkbox">
+        <input type="checkbox" name="excludeFromDisplay" [(ngModel)]="excludeFromDisplay">
+        Hide from the offers page (still fires, e.g. a staff or partner discount)
+      </label>
+
+      <fieldset class="stores">
+        <legend>Stores this promotion applies to</legend>
+        @for (store of stores(); track store.id) {
+          <label class="checkbox">
+            <input type="checkbox" [checked]="selectedStoreIds.has(store.id)"
+                   (change)="toggleStore(store.id, $any($event.target).checked)">
+            {{ store.code }} — {{ store.name }}
+          </label>
+        }
+      </fieldset>
+
+      <fieldset class="mechanic">
+        <legend>Condition</legend>
+        <label class="checkbox">
+          <input type="checkbox" name="hasMinOrderValue" [(ngModel)]="hasMinOrderValue">
+          Requires a minimum order value
+        </label>
+        @if (hasMinOrderValue) {
+          <label>Minimum order value (₹)
+            <input type="number" name="minOrderValue" [(ngModel)]="minOrderValue">
+          </label>
+        }
+      </fieldset>
+
+      <fieldset class="mechanic">
+        <legend>Actions — choose at least one</legend>
+
+        <label class="checkbox">
+          <input type="checkbox" name="hasPercentOff" [(ngModel)]="hasPercentOff">
+          Percentage off the order
+        </label>
+        @if (hasPercentOff) {
+          <div class="row">
+            <label>Percent off
+              <input type="number" name="percentOff" [(ngModel)]="percentOff">
+            </label>
+            <label class="checkbox">
+              <input type="checkbox" name="hasPercentOffCap" [(ngModel)]="hasPercentOffCap">
+              Cap the discount
+            </label>
+            @if (hasPercentOffCap) {
+              <label>Up to (₹)
+                <input type="number" name="percentOffCap" [(ngModel)]="percentOffCap">
+              </label>
+            }
+          </div>
+        }
+
+        <label class="checkbox">
+          <input type="checkbox" name="hasAmountOff" [(ngModel)]="hasAmountOff">
+          Flat amount off the order
+        </label>
+        @if (hasAmountOff) {
+          <label>Amount off (₹)
+            <input type="number" name="amountOff" [(ngModel)]="amountOff">
+          </label>
+        }
+
+        <label class="checkbox">
+          <input type="checkbox" name="freeDelivery" [(ngModel)]="freeDelivery">
+          Free delivery
+        </label>
+
+        @if (!hasAnyAction) {
+          <p class="hint">Choose at least one action, or this promotion cannot be saved.</p>
+        }
+      </fieldset>
+
+      <div class="actions">
+        <button type="submit" class="btn"
+                [disabled]="busy() || !name.trim() || !hasAnyAction || (isNew && !newCode.trim()) || status() === 'ARCHIVED'">
+          {{ isNew ? 'Create promotion' : 'Save' }}
+        </button>
+
+        @if (!isNew && status() !== 'ARCHIVED') {
+          @if (status() === 'PUBLISHED') {
+            <button type="button" class="btn danger" [disabled]="busy()" (click)="deactivate()">Deactivate</button>
+          } @else {
+            <button type="button" class="btn ghost" [disabled]="busy()" (click)="publish()">
+              {{ status() === 'INACTIVE' ? 'Reactivate' : 'Publish' }}
+            </button>
+          }
+          <button type="button" class="btn danger" [disabled]="busy()" (click)="archive()">Archive</button>
+        }
+      </div>
+    </form>
+  </div>
+}

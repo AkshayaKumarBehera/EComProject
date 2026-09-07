@@ -1,0 +1,79 @@
+<div class="head">
+  <h1>{{ isNew ? 'New coupon' : code }}</h1>
+  <p>
+    @if (!isNew) {
+      <span class="pill" [class.inactive]="!active()">{{ active() ? 'ACTIVE' : 'INACTIVE' }}</span>
+      <span class="redemptions">{{ redemptionCount() }} redeemed</span>
+    }
+    @else { A single shared code, redeemable up to its caps. }
+  </p>
+  <a class="back" routerLink="/coupons">← Coupons</a>
+</div>
+
+@if (loading()) {
+  <app-loading-indicator />
+} @else {
+  @if (error(); as message) {
+    <app-error-state [message]="message" />
+  }
+
+  <div class="card">
+    <form (ngSubmit)="save()">
+      @if (isNew) {
+        <label>Code (this is the code customers type)
+          <input type="text" name="code" [(ngModel)]="newCode" required placeholder="WELCOME10">
+        </label>
+      }
+
+      <label>Name
+        <input type="text" name="name" [(ngModel)]="name" required>
+      </label>
+
+      <div class="row">
+        <label>Starts
+          <input type="datetime-local" name="startAt" [(ngModel)]="startAt">
+        </label>
+        <label>Ends
+          <input type="datetime-local" name="endAt" [(ngModel)]="endAt">
+        </label>
+      </div>
+
+      <div class="row">
+        <label>Max total redemptions (blank = unlimited)
+          <input type="number" name="maxTotalRedemptions" [(ngModel)]="maxTotalRedemptions">
+        </label>
+        <label>Max redemptions per customer
+          <input type="number" name="maxRedemptionsPerCustomer" [(ngModel)]="maxRedemptionsPerCustomer">
+        </label>
+      </div>
+
+      <fieldset class="promotions">
+        <legend>Promotions this coupon activates</legend>
+        @if (promotions().length === 0) {
+          <p class="hint">No promotions yet — create one first.</p>
+        }
+        @for (promotion of promotions(); track promotion.id) {
+          <label class="checkbox">
+            <input type="checkbox" [checked]="selectedPromotionCodes.has(promotion.code)"
+                   (change)="togglePromotion(promotion.code, $any($event.target).checked)">
+            {{ promotion.code }} — {{ promotion.name }} ({{ promotion.status }})
+          </label>
+        }
+      </fieldset>
+
+      <div class="actions">
+        <button type="submit" class="btn" [disabled]="busy() || !name.trim() || (isNew && !newCode.trim())">
+          {{ isNew ? 'Create coupon' : 'Save' }}
+        </button>
+
+        @if (!isNew) {
+          @if (active()) {
+            <button type="button" class="btn danger" [disabled]="busy()" (click)="deactivate()">Deactivate</button>
+          } @else {
+            <button type="button" class="btn ghost" [disabled]="busy()" (click)="activateCoupon()">Activate</button>
+          }
+        }
+      </div>
+    </form>
+  </div>
+}

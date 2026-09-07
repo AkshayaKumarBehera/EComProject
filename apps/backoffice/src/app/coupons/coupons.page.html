@@ -1,0 +1,16 @@
+<div class="head">
+  <h1>Coupons</h1>
+  <p>Codes a customer types at checkout — each one activates a promotion.</p>
+  <a class="btn" routerLink="new">New coupon</a>
+</div>
+
+<div class="card">
+  @if (loading()) {
+    <app-loading-indicator />
+  } @else {
+    <app-data-grid [columns]="columns" [rows]="coupons()" [rowKey]="rowKey"
+                    [totalCount]="coupons().length" [page]="0"
+                    [size]="coupons().length || 1" [clickableRows]="true"
+                    emptyMessage="No coupons yet." (rowClick)="open($event)" />
+  }
+</div>

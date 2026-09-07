@@ -1,0 +1,16 @@
+<div class="head">
+  <h1>Promotions</h1>
+  <p>Order-level discounts, fired only through an applied coupon code.</p>
+  <a class="btn" routerLink="new">New promotion</a>
+</div>
+
+<div class="card">
+  @if (loading()) {
+    <app-loading-indicator />
+  } @else {
+    <app-data-grid [columns]="columns" [rows]="promotions()" [rowKey]="rowKey"
+                    [totalCount]="promotions().length" [page]="0"
+                    [size]="promotions().length || 1" [clickableRows]="true"
+                    emptyMessage="No promotions yet." (rowClick)="open($event)" />
+  }
+</div>

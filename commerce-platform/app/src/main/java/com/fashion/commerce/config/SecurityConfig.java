@@ -2,6 +2,7 @@ package com.fashion.commerce.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
@@ -85,6 +86,24 @@ class SecurityConfig {
                 .requestMatchers("/admin/v1/prices/**").hasAnyRole("ADMIN", "MERCHANDISER")
                 .requestMatchers("/admin/v1/tax/**").hasAnyRole("ADMIN", "MERCHANDISER")
 
+                // Taking a promotion live (or pausing/retiring one) is gated to
+                // marketing leadership and admin — matches PROMOTION_ACTIVATE in
+                // the seeded permission table, which a merchandiser does not
+                // hold even though they can author the promotion. Matched before
+                // the broader promotions rule below.
+                .requestMatchers("/admin/v1/promotions/*/publish",
+                                 "/admin/v1/promotions/*/deactivate",
+                                 "/admin/v1/promotions/*/archive")
+                    .hasAnyRole("ADMIN", "MARKETING_MANAGER")
+                .requestMatchers("/admin/v1/promotions/**")
+                    .hasAnyRole("ADMIN", "MERCHANDISER", "MARKETING_MANAGER")
+                // Coupons carry no separate activate-tier permission in the seed —
+                // VOUCHER_CREATE is the only grant, so the same roles manage the
+                // whole lifecycle. A coupon does nothing until it names a
+                // published promotion, which is where the real gate already is.
+                .requestMatchers("/admin/v1/coupons/**")
+                    .hasAnyRole("ADMIN", "MERCHANDISER", "MARKETING_MANAGER")
+
                 // Read-only cart-recovery visibility — open to whoever might act
                 // on it: a merchandiser planning a win-back campaign, or support
                 // helping a shopper who called in about a stuck checkout.
@@ -96,7 +115,13 @@ class SecurityConfig {
 
                 // Currency, locale and checkout policy are load-bearing for every
                 // price and cart in the system — a bigger blast radius than a
-                // merchandiser's usual writes, so this is ADMIN-only.
+                // merchandiser's usual writes, so changing a store is ADMIN-only.
+                // Reading the store list is not: Publications and Promotions both
+                // need it to populate a store picker, and a merchandiser who can
+                // already publish to a store or run a campaign on it can
+                // certainly be told the store exists. Matched before the write rule.
+                .requestMatchers(HttpMethod.GET, "/admin/v1/stores/**")
+                    .hasAnyRole("ADMIN", "MERCHANDISER", "MARKETING_MANAGER")
                 .requestMatchers("/admin/v1/stores/**").hasRole("ADMIN")
 
                 // Returns are split deliberately. Customer service decides
