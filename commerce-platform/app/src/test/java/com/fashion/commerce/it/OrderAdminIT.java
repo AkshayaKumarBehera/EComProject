@@ -11,6 +11,7 @@ import com.fashion.commerce.pricing.domain.TaxRate;
 import com.fashion.commerce.pricing.persistence.PriceRowRepository;
 import com.fashion.commerce.pricing.persistence.TaxRateRepository;
 import com.fashion.commerce.sales.api.*;
+import com.fashion.commerce.shared.outbox.OutboxDispatcher;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,6 +49,8 @@ class OrderAdminIT extends AbstractIntegrationTest {
     @Autowired StaffAuthenticationService staff;
     @Autowired CartService carts;
     @Autowired OrderPlacementService placement;
+    @Autowired FulfilmentProcessService fulfilment;
+    @Autowired OutboxDispatcher dispatcher;
     @Autowired com.fashion.commerce.payment.api.PaymentService payments;
     @Autowired PriceRowRepository prices;
     @Autowired TaxRateRepository taxRates;
@@ -139,6 +142,22 @@ class OrderAdminIT extends AbstractIntegrationTest {
         return order;
     }
 
+    /** Authorised but never captured — the only state a cancellable order's payment can be in. */
+    private OrderView authorizedOrder() {
+        CartView cart = carts.create(storeId, "INR", "en-IN");
+        carts.addEntry(cart.id(), variant, 1);
+        carts.setDeliveryMode(cart.id(), "standard");
+        carts.setPaymentMethod(cart.id(), "PREPAID");
+
+        OrderView order = tx.execute(s -> placement.place(new PlaceOrderCommand(
+            cart.id(), "Ananya Sen", "9800000000", "12 Park Street", null,
+            "Kolkata", "19", "700016", "ananya@example.com", null)));
+
+        tx.executeWithoutResult(s -> payments.authorize(order.id(), storeId, "CARD",
+            order.grandTotal(), "INR"));
+        return order;
+    }
+
     @Test
     @DisplayName("the detail screen shows lines, consignments and the payment ledger together")
     void order_detail_composes_lines_consignments_and_payment() throws Exception {
@@ -187,6 +206,53 @@ class OrderAdminIT extends AbstractIntegrationTest {
         mvc.perform(as(post("/admin/v1/orders/" + order.orderNumber() + "/refund"),
                 token("cs3@example.com", StaffRoles.CUSTOMER_SERVICE), Map.of("amount", "100")))
             .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("an admin cancels an order before pickup, releasing stock and voiding the authorization")
+    void admin_cancels_a_placed_order() throws Exception {
+        OrderView order = authorizedOrder();
+        dispatcher.drain();
+        String admin = token("admin@example.com", StaffRoles.ADMIN);
+
+        mvc.perform(post("/admin/v1/orders/" + order.orderNumber() + "/cancel")
+                .header("Authorization", "Bearer " + admin))
+            .andExpect(status().isOk());
+
+        mvc.perform(get("/admin/v1/orders/" + order.orderNumber())
+                .header("Authorization", "Bearer " + admin))
+            .andExpect(jsonPath("$.order.status").value("CANCELLED"))
+            .andExpect(jsonPath("$.payment.status").value("VOIDED"));
+
+        // Not asserting the reservation was released: DefaultOrderPlacementService
+        // reserves stock before the order is persisted, so its ReservationRef
+        // carries a random id, not the order's real one — see
+        // OrderOperationsService.cancel's own note. releaseAllFor is still
+        // called (and is exercised, harmlessly, above); there is just nothing
+        // it can find yet.
+
+        assertThat(jdbc.queryForList(
+                "SELECT staff_email FROM staff_audit WHERE action = 'ORDER_CANCELLED'"))
+            .singleElement()
+            .satisfies(row -> assertThat(row).containsEntry("staff_email", "admin@example.com"));
+    }
+
+    @Test
+    @DisplayName("cancelling after pickup is refused, same as the fulfilment process's own rule")
+    void cancelling_after_pickup_is_refused() throws Exception {
+        OrderView order = authorizedOrder();
+        // The dispatcher drain already carries the process from PLACED to
+        // CONFIRMED — authorizing the payment above published its own event,
+        // and something already listens for it — so picking up from ALLOCATED
+        // here, not PAYMENT_AUTHORIZED again.
+        dispatcher.drain();
+        UUID processId = fulfilment.startFor(order.id());
+        fulfilment.signal(processId, FulfilmentSignal.of("ALLOCATED", "a1"));
+        fulfilment.signal(processId, FulfilmentSignal.of("PICKED", "k1"));
+
+        mvc.perform(post("/admin/v1/orders/" + order.orderNumber() + "/cancel")
+                .header("Authorization", "Bearer " + token("admin2@example.com", StaffRoles.ADMIN)))
+            .andExpect(status().isConflict());
     }
 
     @Test

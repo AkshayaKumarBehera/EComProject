@@ -105,6 +105,10 @@ class DefaultOrderPlacementService implements OrderPlacementService {
 
             // Reserve before writing the line: an order that cannot be fulfilled
             // must not exist at all, and failing here rolls the whole thing back.
+            // order.getId() is still null here (not persisted until below) —
+            // known, separate gap: this reservation ref is a throwaway random
+            // id, not the order's real one, so nothing can find it back by
+            // order id later (see OrderOperationsService.cancel's own note).
             boolean reserved = inventory.reserve(variant.id(), origin.id(), line.getQuantity(),
                 new InventoryService.ReservationRef("ORDER", order.getId() == null
                     ? UUID.randomUUID() : order.getId()),

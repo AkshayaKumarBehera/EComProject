@@ -3,6 +3,10 @@ package com.fashion.commerce.sales.api;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -78,6 +82,55 @@ public class CartDirectory {
              ORDER BY updated_at DESC
              LIMIT 1
             """, CartDirectory::map, customerId).stream().findFirst();
+    }
+
+    /** One stale cart, for the admin's own "why didn't they check out" view — see {@link #abandoned}. */
+    public record AbandonedCartRow(UUID id, UUID storeId, UUID customerId, String guestEmail,
+                                   BigDecimal grandTotal, int itemCount, Instant updatedAt) {}
+
+    public record AbandonedCartPage(List<AbandonedCartRow> items, long totalCount, int page, int size) {}
+
+    /**
+     * Carts still {@code ACTIVE} but untouched since {@code olderThan} ago —
+     * read-only, per the architecture report's own scope note: this is
+     * visibility, not cart management. Deliberately not {@code status =
+     * 'ABANDONED'}: that value is set only when a customer explicitly clears
+     * their own cart ({@code CartService.discard}), which is the opposite of
+     * what a recovery list wants — a cart someone simply walked away from is
+     * still {@code ACTIVE}, just old.
+     *
+     * <p>{@code olderThan} is a threshold rather than a fixed window: what
+     * counts as abandoned differs by store and season, and an hour during a
+     * flash sale is a very different signal than an hour on an ordinary day.
+     */
+    public AbandonedCartPage abandoned(Duration olderThan, int page, int size) {
+        java.sql.Timestamp cutoff = java.sql.Timestamp.from(Instant.now().minus(olderThan));
+        int limit = Math.min(size, 100);
+        int offset = page * limit;
+
+        Long total = jdbc.queryForObject(
+            "SELECT count(*) FROM cart WHERE status = 'ACTIVE' AND updated_at < ?",
+            Long.class, cutoff);
+
+        List<AbandonedCartRow> items = jdbc.query("""
+            SELECT c.id, c.store_id, c.customer_id, c.guest_email,
+                   COALESCE(c.grand_total, 0) AS grand_total, c.updated_at,
+                   COALESCE(SUM(ce.quantity), 0) AS item_count
+              FROM cart c
+              LEFT JOIN cart_entry ce ON ce.cart_id = c.id
+             WHERE c.status = 'ACTIVE' AND c.updated_at < ?
+             GROUP BY c.id
+             ORDER BY c.updated_at ASC
+             LIMIT ? OFFSET ?
+            """,
+            (rs, n) -> new AbandonedCartRow(
+                rs.getObject("id", UUID.class), rs.getObject("store_id", UUID.class),
+                rs.getObject("customer_id", UUID.class), rs.getString("guest_email"),
+                rs.getBigDecimal("grand_total"), rs.getInt("item_count"),
+                rs.getTimestamp("updated_at").toInstant()),
+            cutoff, limit, offset);
+
+        return new AbandonedCartPage(items, total == null ? 0 : total, page, size);
     }
 
     private static CartRef map(java.sql.ResultSet rs, int row) throws java.sql.SQLException {

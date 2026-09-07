@@ -6,6 +6,7 @@ import { OrdersAdminPageComponent } from './orders/orders.page';
 import { OrderDetailPageComponent } from './orders/order-detail.page';
 import { CustomersAdminPageComponent } from './customers/customers.page';
 import { CustomerDetailPageComponent } from './customers/customer-detail.page';
+import { CartsAdminPageComponent } from './carts/carts.page';
 import { ReturnsAdminListPageComponent } from './returns/returns-list.page';
 import { ReturnDetailPageComponent } from './returns/return-detail.page';
 import { ReviewsAdminPageComponent } from './reviews/reviews.page';
@@ -47,6 +48,9 @@ export const routes: Routes = [
         canActivate: [staffAuthGuard], data: { title: 'Customers', roles: ['ADMIN', 'CUSTOMER_SERVICE'] } },
       { path: 'customers/:id', component: CustomerDetailPageComponent,
         canActivate: [staffAuthGuard], data: { title: 'Customer detail', roles: ['ADMIN', 'CUSTOMER_SERVICE'] } },
+      { path: 'carts', component: CartsAdminPageComponent,
+        canActivate: [staffAuthGuard],
+        data: { title: 'Abandoned carts', roles: ['ADMIN', 'MERCHANDISER', 'CUSTOMER_SERVICE'] } },
       { path: 'returns', component: ReturnsAdminListPageComponent,
         canActivate: [staffAuthGuard], data: { title: 'Returns', roles: ['ADMIN', 'CUSTOMER_SERVICE', 'INVENTORY'] } },
       { path: 'returns/:code', component: ReturnDetailPageComponent,

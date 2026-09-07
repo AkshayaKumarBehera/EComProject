@@ -84,6 +84,12 @@ class SecurityConfig {
                 .requestMatchers("/admin/v1/catalog/**").hasAnyRole("ADMIN", "MERCHANDISER")
                 .requestMatchers("/admin/v1/prices/**").hasAnyRole("ADMIN", "MERCHANDISER")
                 .requestMatchers("/admin/v1/tax/**").hasAnyRole("ADMIN", "MERCHANDISER")
+
+                // Read-only cart-recovery visibility — open to whoever might act
+                // on it: a merchandiser planning a win-back campaign, or support
+                // helping a shopper who called in about a stuck checkout.
+                .requestMatchers("/admin/v1/carts/**")
+                    .hasAnyRole("ADMIN", "MERCHANDISER", "CUSTOMER_SERVICE")
                 .requestMatchers("/admin/v1/stock/**").hasAnyRole("ADMIN", "INVENTORY")
                 .requestMatchers("/admin/v1/warehouses/**").hasAnyRole("ADMIN", "INVENTORY")
                 .requestMatchers("/admin/v1/search/**").hasAnyRole("ADMIN", "MERCHANDISER")

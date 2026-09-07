@@ -51,4 +51,13 @@ class OrderAdminController {
     PaymentView refund(@PathVariable String orderNumber, @Valid @RequestBody RefundRequest request) {
         return operations.refund(orderNumber, request.amount());
     }
+
+    /**
+     * Only valid before the order is picked — see {@code FulfilmentState}'s
+     * own transition table, which this goes through and so inherits exactly.
+     */
+    @PostMapping("/{orderNumber}/cancel")
+    void cancel(@PathVariable String orderNumber) {
+        operations.cancel(orderNumber);
+    }
 }

@@ -14,6 +14,8 @@ public interface StockReservationRepository extends JpaRepository<StockReservati
     @Query("select r from StockReservation r where r.status = 'HELD' and r.expiresAt < :now")
     List<StockReservation> findExpired(@Param("now") Instant now);
 
+    List<StockReservation> findByReferenceTypeAndReferenceId(String referenceType, UUID referenceId);
+
     /** Backs the invariant test: reserved must equal the sum of active reservations. */
     @Query("""
         select coalesce(sum(r.quantity), 0) from StockReservation r

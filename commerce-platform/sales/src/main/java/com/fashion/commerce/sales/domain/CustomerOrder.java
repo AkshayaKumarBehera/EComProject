@@ -79,6 +79,14 @@ public class CustomerOrder extends BaseEntity {
     public String getOrderNumber() { return orderNumber; }
     public UUID getStoreId() { return storeId; }
     public String getStatus() { return status; }
+
+    /**
+     * Called only after {@code FulfilmentProcessService.signal} has already
+     * accepted a CANCELLED transition — that call is what enforces the real
+     * business rule (no cancelling once picked), so this is just recording the
+     * outcome, not re-deciding whether it was allowed.
+     */
+    public void cancel() { this.status = "CANCELLED"; }
     public String getShipStateCode() { return shipStateCode; }
     public BigDecimal getSubtotal() { return subtotal; }
     public BigDecimal getDiscountTotal() { return discountTotal; }

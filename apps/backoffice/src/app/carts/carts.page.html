@@ -1,0 +1,21 @@
+<div class="head">
+  <h1>Abandoned carts</h1>
+  <p>Active carts left untouched — visibility for recovery outreach, not a cart-management surface.</p>
+</div>
+
+<div class="card">
+  <label class="threshold">Untouched for at least
+    <select [(ngModel)]="hours" (ngModelChange)="onHoursChange()">
+      <option [ngValue]="1">1 hour</option>
+      <option [ngValue]="6">6 hours</option>
+      <option [ngValue]="24">24 hours</option>
+      <option [ngValue]="72">3 days</option>
+      <option [ngValue]="168">7 days</option>
+    </select>
+  </label>
+
+  <app-data-grid [columns]="columns" [rows]="result()?.items ?? []" [rowKey]="rowKey"
+                  [totalCount]="result()?.totalCount ?? 0" [page]="page()" [size]="size"
+                  [loading]="loading()" emptyMessage="No carts have gone stale in this window."
+                  (pageChange)="goTo($event)" />
+</div>

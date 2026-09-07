@@ -100,6 +100,16 @@ class DefaultInventoryService implements InventoryService {
     }
 
     @Override
+    @Transactional
+    public void releaseAllFor(String referenceType, UUID referenceId) {
+        for (StockReservation r : reservations.findByReferenceTypeAndReferenceId(referenceType, referenceId)) {
+            if (!r.isActive()) continue;            // idempotent, same as release(UUID)
+            stock.release(r.getStockLevelId(), r.getQuantity());
+            r.release();
+        }
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public java.util.Map<UUID, Integer> availableInStore(
             java.util.Collection<UUID> variantIds, UUID storeId) {

@@ -107,4 +107,9 @@ export class OrdersAdminApi {
   refund(orderNumber: string, amount: number): Promise<PaymentView> {
     return firstValueFrom(this.http.post<PaymentView>(`${this.base}/${orderNumber}/refund`, { amount }));
   }
+
+  /** Only valid before the order is picked — the backend enforces this, not this method. */
+  cancel(orderNumber: string): Promise<void> {
+    return firstValueFrom(this.http.post<void>(`${this.base}/${orderNumber}/cancel`, {}));
+  }
 }

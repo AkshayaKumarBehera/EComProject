@@ -8,6 +8,12 @@
 
   h1 { font-family: var(--f-display); font-size: var(--t-2xl); margin: 0; }
 
+  .cancel {
+    @include ui.btn(ghost);
+    border-color: var(--c-danger);
+    color: var(--c-danger);
+  }
+
   .back {
     margin-left: auto;
     font-size: var(--t-sm);

@@ -71,6 +71,13 @@ public interface InventoryService {
     void release(UUID reservationId);
 
     /**
+     * Releases every active reservation held against one reference — an
+     * order being cancelled, say — without the caller needing to know how
+     * many lines it has or their individual reservation ids.
+     */
+    void releaseAllFor(String referenceType, UUID referenceId);
+
+    /**
      * Goods in: adds to what is physically held at a location.
      *
      * <p>Additive rather than absolute, because a delivery arriving is an event

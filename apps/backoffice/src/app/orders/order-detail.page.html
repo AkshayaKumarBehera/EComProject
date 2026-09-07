@@ -1,6 +1,11 @@
 <div class="head">
   <h1>{{ orderNumber }}</h1>
-  @if (detail(); as d) { <span class="pill">{{ d.order.status }}</span> }
+  @if (detail(); as d) {
+    <span class="pill">{{ d.order.status }}</span>
+    @if (d.order.status !== 'CANCELLED') {
+      <button type="button" class="cancel" [disabled]="busy()" (click)="cancel()">Cancel order</button>
+    }
+  }
   <a class="back" routerLink="/orders">← Orders</a>
 </div>
 

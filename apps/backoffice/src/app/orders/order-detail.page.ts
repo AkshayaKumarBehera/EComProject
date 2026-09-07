@@ -61,6 +61,32 @@ export class OrderDetailPageComponent {
     }
   }
 
+  protected async cancel(): Promise<void> {
+    if (this.busy()) return;
+    const confirmed = await this.confirmation.confirm({
+      title: 'Cancel this order?',
+      message: 'Only possible before it has been picked. This releases any hold on stock and voids the payment authorization, and cannot be undone.',
+      confirmLabel: 'Cancel order',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
+
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      await this.api.cancel(this.orderNumber);
+      this.notifications.success('Order cancelled.');
+      await this.load();
+    } catch (failure: unknown) {
+      const problem = failure as { error?: { detail?: string } };
+      const message = problem?.error?.detail ?? 'That action failed.';
+      this.error.set(message);
+      this.notifications.error(message);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
   private async load(): Promise<void> {
     this.loading.set(true);
     this.detail.set(await this.api.one(this.orderNumber));
