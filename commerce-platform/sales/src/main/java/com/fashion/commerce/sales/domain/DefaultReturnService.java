@@ -347,6 +347,12 @@ class DefaultReturnService implements ReturnService {
         return new AdminReturnPage(items, result.getTotalElements(), page, size);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public long countAwaitingInspection() {
+        return returns.countByStatus("RECEIVED");
+    }
+
     // ----------------------------------------------------------------- detail
 
     private ReturnView transition(String returnCode, java.util.function.Consumer<ReturnRequest> step,

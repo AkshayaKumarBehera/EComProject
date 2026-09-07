@@ -30,6 +30,7 @@ import { PromotionEditPageComponent } from './promotions/promotion-edit.page';
 import { CouponsAdminPageComponent } from './coupons/coupons.page';
 import { CouponEditPageComponent } from './coupons/coupon-edit.page';
 import { AuditAdminPageComponent } from './audit/audit.page';
+import { DashboardAdminPageComponent } from './dashboard/dashboard.page';
 
 /**
  * The whole app is the back office now — this used to be a route tree mounted
@@ -44,7 +45,9 @@ export const routes: Routes = [
     component: BackofficeShellComponent,
     canActivate: [staffAuthGuard],
     children: [
-      { path: '', redirectTo: 'orders', pathMatch: 'full' },
+      { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
+      { path: 'dashboard', component: DashboardAdminPageComponent,
+        canActivate: [staffAuthGuard], data: { title: 'Dashboard' } },
       { path: 'orders', component: OrdersAdminPageComponent,
         canActivate: [staffAuthGuard], data: { title: 'Orders', roles: ['ADMIN', 'CUSTOMER_SERVICE'] } },
       { path: 'orders/:orderNumber', component: OrderDetailPageComponent,

@@ -15,6 +15,8 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, UU
 
     List<ReturnRequest> findByCustomerIdOrderByCreatedAtDesc(UUID customerId);
 
+    long countByStatus(String status);
+
     /**
      * How many units of each order line are already spoken for by other returns.
      *

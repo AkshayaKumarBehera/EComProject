@@ -1,0 +1,38 @@
+@use '../backoffice-ui' as ui;
+
+.head { @include ui.page-head; }
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--s-4);
+}
+
+.tile {
+  @include ui.card;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+  border: 1px solid var(--c-border);
+
+  &:hover {
+    border-color: var(--c-accent);
+    transform: translateY(-1px);
+  }
+
+  .value {
+    font-family: var(--f-display);
+    font-size: var(--t-2xl);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .label {
+    font-size: var(--t-sm);
+    color: var(--c-ink-soft);
+  }
+
+  &.warn .value { color: var(--c-urgent); }
+}

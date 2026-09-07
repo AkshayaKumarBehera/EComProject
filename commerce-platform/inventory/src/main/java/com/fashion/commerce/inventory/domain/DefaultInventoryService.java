@@ -183,6 +183,12 @@ class DefaultInventoryService implements InventoryService {
         announce(variantId, "safety-stock");
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public long countLowStock() {
+        return stock.countLowStock();
+    }
+
     /**
      * The stock row for a SKU at a location, created on first receipt.
      *

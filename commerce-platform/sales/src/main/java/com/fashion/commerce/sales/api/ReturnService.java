@@ -49,6 +49,9 @@ public interface ReturnService {
     /** Every return in the store, newest first — the back office's triage queue. */
     AdminReturnPage findAll(int page, int size);
 
+    /** Received but not yet inspected — the warehouse's own work queue. */
+    long countAwaitingInspection();
+
     record AdminReturnSummary(UUID id, String code, String orderNumber, String status,
                               UUID customerId, java.time.Instant createdAt) {}
 

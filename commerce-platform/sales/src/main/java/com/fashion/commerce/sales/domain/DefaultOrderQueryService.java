@@ -102,4 +102,17 @@ class DefaultOrderQueryService implements OrderQueryService {
             .toList();
         return new AdminOrderPage(items, result.getTotalElements(), page, size);
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public OrderStats statsSince(java.time.Instant since) {
+        Object[] row = orders.orderStatsSince(since).getFirst();
+        return new OrderStats(((Number) row[0]).longValue(), (java.math.BigDecimal) row[1]);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public long countAwaitingFulfilment() {
+        return orders.countAwaitingFulfilment();
+    }
 }

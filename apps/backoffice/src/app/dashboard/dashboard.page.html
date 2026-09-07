@@ -1,0 +1,17 @@
+<div class="head">
+  <h1>Dashboard</h1>
+  <p>Where to look first.</p>
+</div>
+
+@if (loading()) {
+  <app-loading-indicator />
+} @else {
+  <div class="grid">
+    @for (tile of tiles(); track tile.label) {
+      <a class="tile" [class.warn]="tile.tone === 'warn'" [routerLink]="tile.link">
+        <span class="value">{{ tile.value }}</span>
+        <span class="label">{{ tile.label }}</span>
+      </a>
+    }
+  </div>
+}

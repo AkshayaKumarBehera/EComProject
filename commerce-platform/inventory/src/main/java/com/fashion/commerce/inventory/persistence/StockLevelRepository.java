@@ -63,6 +63,18 @@ public interface StockLevelRepository extends JpaRepository<StockLevel, UUID> {
     Optional<StockLevel> findByIdForUpdate(@Param("id") UUID id);
 
     /**
+     * Compares on-hand minus reserved against the safety buffer for the same
+     * row — arithmetic a derived method name cannot express, since it can only
+     * compare a column against a passed-in parameter, not against another
+     * column of the same row.
+     */
+    @Query(value = """
+        SELECT count(*) FROM stock_level
+         WHERE safety_stock > 0 AND (quantity_on_hand - quantity_reserved) <= safety_stock
+        """, nativeQuery = true)
+    long countLowStock();
+
+    /**
      * Available-to-promise per variant across a store's sourcing locations.
      *
      * <p>Clamped at zero per location before summing, so a warehouse that has

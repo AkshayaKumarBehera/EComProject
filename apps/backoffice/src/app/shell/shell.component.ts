@@ -29,6 +29,7 @@ export class BackofficeShellComponent {
   // Mirrors SecurityConfig's role rules exactly, so nobody sees a nav item
   // that leads to a page the backend will just refuse.
   protected readonly nav: readonly NavItem[] = [
+    { path: 'dashboard', label: 'Dashboard', roles: [] },
     { path: 'orders', label: 'Orders', roles: ['ADMIN', 'CUSTOMER_SERVICE'] },
     { path: 'customers', label: 'Customers', roles: ['ADMIN', 'CUSTOMER_SERVICE'] },
     { path: 'carts', label: 'Abandoned carts', roles: ['ADMIN', 'MERCHANDISER', 'CUSTOMER_SERVICE'] },
@@ -51,6 +52,8 @@ export class BackofficeShellComponent {
   ];
 
   protected visibleNav(): readonly NavItem[] {
-    return this.nav.filter(item => this.auth.has(...item.roles));
+    // An empty roles list means "any signed-in operator" — Dashboard's own
+    // case — not "nobody"; `has()` with no arguments is vacuously false.
+    return this.nav.filter(item => item.roles.length === 0 || this.auth.has(...item.roles));
   }
 }

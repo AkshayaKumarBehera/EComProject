@@ -56,4 +56,12 @@ public interface OrderQueryService {
 
     /** A page of {@link AdminOrderSummary}, spelled out rather than a library type the web layer would have to import. */
     record AdminOrderPage(List<AdminOrderSummary> items, long totalCount, int page, int size) {}
+
+    /** Orders placed since a point in time, cancellations excluded — a dashboard metric, not a ledger. */
+    record OrderStats(long orderCount, java.math.BigDecimal revenue) {}
+
+    OrderStats statsSince(java.time.Instant since);
+
+    /** How many orders are still somewhere between placed and shipped. */
+    long countAwaitingFulfilment();
 }

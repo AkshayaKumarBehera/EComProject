@@ -100,5 +100,12 @@ public interface InventoryService {
     /** How much stock is held back from online sale for walk-in demand. */
     void setSafetyStock(UUID variantId, UUID warehouseId, int safetyStock);
 
+    /**
+     * SKU/warehouse pairs where on-hand minus reserved has hit or dropped below
+     * the safety buffer. Only counts locations where a safety stock policy was
+     * actually set — a SKU nobody has configured is not "low", it is unmanaged.
+     */
+    long countLowStock();
+
     record ReservationRef(String type, UUID id) {}
 }
