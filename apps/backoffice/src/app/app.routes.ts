@@ -29,6 +29,7 @@ import { PromotionsAdminPageComponent } from './promotions/promotions.page';
 import { PromotionEditPageComponent } from './promotions/promotion-edit.page';
 import { CouponsAdminPageComponent } from './coupons/coupons.page';
 import { CouponEditPageComponent } from './coupons/coupon-edit.page';
+import { AuditAdminPageComponent } from './audit/audit.page';
 
 /**
  * The whole app is the back office now — this used to be a route tree mounted
@@ -117,6 +118,8 @@ export const routes: Routes = [
       { path: 'coupons/:code', component: CouponEditPageComponent,
         canActivate: [staffAuthGuard],
         data: { title: 'Edit coupon', roles: ['ADMIN', 'MERCHANDISER', 'MARKETING_MANAGER'] } },
+      { path: 'audit', component: AuditAdminPageComponent,
+        canActivate: [staffAuthGuard], data: { title: 'Audit trail', roles: ['ADMIN'] } },
     ],
   },
 ];

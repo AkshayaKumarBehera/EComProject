@@ -1,0 +1,33 @@
+@use '../backoffice-ui' as ui;
+
+.head { @include ui.page-head; }
+.card { @include ui.card; }
+
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--s-3);
+  align-items: end;
+  margin-bottom: var(--s-4);
+  padding-bottom: var(--s-4);
+  border-bottom: 1px solid var(--c-border);
+
+  label { @include ui.field; }
+
+  input, select {
+    font: inherit;
+    padding: var(--s-2) var(--s-3);
+    border: 1px solid var(--c-border-strong);
+    border-radius: var(--radius);
+    background: var(--c-surface);
+    color: var(--c-ink);
+  }
+
+  .buttons {
+    display: flex;
+    gap: var(--s-2);
+  }
+
+  .btn { @include ui.btn(primary); }
+  .ghost { @include ui.btn(ghost); }
+}

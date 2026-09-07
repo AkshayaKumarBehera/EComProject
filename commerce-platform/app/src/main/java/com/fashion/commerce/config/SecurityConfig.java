@@ -124,6 +124,11 @@ class SecurityConfig {
                     .hasAnyRole("ADMIN", "MERCHANDISER", "MARKETING_MANAGER")
                 .requestMatchers("/admin/v1/stores/**").hasRole("ADMIN")
 
+                // Every other operator's own actions — ADMIN-only, and no
+                // narrower permission was ever seeded for it. Seeing what a
+                // colleague did is a different thing from doing your own job.
+                .requestMatchers("/admin/v1/audit/**").hasRole("ADMIN")
+
                 // Returns are split deliberately. Customer service decides
                 // whether one is accepted and books the collection; certifying
                 // that a garment came back resellable, and releasing the money,

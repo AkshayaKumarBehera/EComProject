@@ -47,6 +47,7 @@ export class BackofficeShellComponent {
     { path: 'warehouses', label: 'Warehouses', roles: ['ADMIN', 'INVENTORY'] },
     { path: 'search', label: 'Search index', roles: ['ADMIN', 'MERCHANDISER'] },
     { path: 'operators', label: 'Operators', roles: ['ADMIN'] },
+    { path: 'audit', label: 'Audit trail', roles: ['ADMIN'] },
   ];
 
   protected visibleNav(): readonly NavItem[] {

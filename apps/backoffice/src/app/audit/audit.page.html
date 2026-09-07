@@ -1,0 +1,45 @@
+<div class="head">
+  <h1>Audit trail</h1>
+  <p>Every recorded staff write, across every module.</p>
+</div>
+
+<div class="card">
+  <form class="filters" (ngSubmit)="search()">
+    <label>Entity type
+      <select name="entityType" [(ngModel)]="entityType">
+        <option value="">Any</option>
+        @for (type of entityTypes(); track type) {
+          <option [value]="type">{{ type }}</option>
+        }
+      </select>
+    </label>
+    <label>Entity ID
+      <input type="text" name="entityId" [(ngModel)]="entityId" placeholder="order number, code, id…">
+    </label>
+    <label>Action
+      <select name="action" [(ngModel)]="action">
+        <option value="">Any</option>
+        @for (a of actions(); track a) {
+          <option [value]="a">{{ a }}</option>
+        }
+      </select>
+    </label>
+    <label>Operator email
+      <input type="text" name="staffEmail" [(ngModel)]="staffEmail" placeholder="who@example.com">
+    </label>
+    <label>From
+      <input type="datetime-local" name="from" [(ngModel)]="from">
+    </label>
+    <label>To
+      <input type="datetime-local" name="to" [(ngModel)]="to">
+    </label>
+    <div class="buttons">
+      <button type="submit" class="btn">Search</button>
+      <button type="button" class="ghost" (click)="clear()">Clear</button>
+    </div>
+  </form>
+
+  <app-data-grid [columns]="columns" [rows]="result()?.items ?? []" [rowKey]="rowKey"
+                  [totalCount]="result()?.totalCount ?? 0" [page]="page()" [size]="size"
+                  [loading]="loading()" emptyMessage="No matching audit entries." (pageChange)="goTo($event)" />
+</div>
