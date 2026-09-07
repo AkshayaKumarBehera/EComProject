@@ -1,6 +1,7 @@
 package com.fashion.commerce.user.domain;
 
 import com.fashion.commerce.shared.domain.BaseEntity;
+import com.fashion.commerce.shared.error.BusinessException;
 import jakarta.persistence.*;
 
 import java.time.Instant;
@@ -78,7 +79,21 @@ public class Customer extends BaseEntity {
     public void markPhoneVerified() { this.phoneVerified = true; }
     public void markEmailVerified() { this.emailVerified = true; }
     public void recordLogin() { this.lastLoginAt = Instant.now(); }
-    public void disable() { this.status = "DISABLED"; }
+    public void disable() {
+        if ("CLOSED".equals(status)) {
+            throw BusinessException.conflict("customer.closed", "A closed account cannot be disabled");
+        }
+        this.status = "DISABLED";
+    }
+
+    /** Reverses {@link #disable}. Never reverses {@link #close} — that one has already scrubbed the row. */
+    public void enable() {
+        if ("CLOSED".equals(status)) {
+            throw BusinessException.conflict("customer.closed",
+                "A closed account cannot be reactivated — its personal data has already been removed");
+        }
+        this.status = "ACTIVE";
+    }
 
     /**
      * Closes the account and strips the personal data from it.

@@ -6,6 +6,6 @@
 <div class="card">
   <app-data-grid [columns]="columns" [rows]="result()?.items ?? []" [rowKey]="rowKey"
                   [totalCount]="result()?.totalCount ?? 0" [page]="page()" [size]="size"
-                  [loading]="loading()" emptyMessage="No orders yet."
-                  (pageChange)="goTo($event)" />
+                  [loading]="loading()" emptyMessage="No orders yet." [clickableRows]="true"
+                  (pageChange)="goTo($event)" (rowClick)="open($event)" />
 </div>

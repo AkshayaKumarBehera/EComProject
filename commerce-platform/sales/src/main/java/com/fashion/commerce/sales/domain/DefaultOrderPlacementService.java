@@ -186,7 +186,8 @@ class DefaultOrderPlacementService implements OrderPlacementService {
         List<OrderView.ConsignmentView> consignments = order.getConsignments().stream()
             .map(c -> new OrderView.ConsignmentView(c.getId(), c.getCode(), c.getWarehouseId(),
                 origin.stateCode(), c.getPlaceOfSupplyState(), c.getTaxTreatment(),
-                c.getInvoiceNumber(), c.getStatus()))
+                c.getInvoiceNumber(), c.getStatus(),
+                c.getCarrier(), c.getTrackingId(), c.getShippedAt(), c.getDeliveredAt()))
             .toList();
 
         List<OrderView.OrderLineView> lines = order.getEntries().stream()

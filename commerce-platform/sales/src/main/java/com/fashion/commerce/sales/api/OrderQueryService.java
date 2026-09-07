@@ -1,6 +1,7 @@
 package com.fashion.commerce.sales.api;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface OrderQueryService {
@@ -36,6 +37,14 @@ public interface OrderQueryService {
      * not on the same method a shopper's session can reach.
      */
     AdminOrderPage findAll(int page, int size);
+
+    /**
+     * By number alone, any customer's, any status — the back office's own
+     * lookup for the detail screen behind {@link #findAll}. Unlike
+     * {@link #byNumberForCustomer}, ownership is deliberately not part of the
+     * lookup: staff routinely need to open an order a shopper is asking about.
+     */
+    Optional<OrderView> byNumberForAdmin(String orderNumber);
 
     record OrderSummary(UUID id, String orderNumber, String status,
                         java.math.BigDecimal grandTotal, java.time.Instant placedAt) {}

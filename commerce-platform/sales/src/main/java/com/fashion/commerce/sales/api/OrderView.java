@@ -33,5 +33,6 @@ public record OrderView(UUID id, String orderNumber, String status,
      */
     public record ConsignmentView(UUID id, String code, UUID warehouseId,
                                   String originStateCode, String placeOfSupplyState,
-                                  String taxTreatment, String invoiceNumber, String status) {}
+                                  String taxTreatment, String invoiceNumber, String status,
+                                  String carrier, String trackingId, Instant shippedAt, Instant deliveredAt) {}
 }

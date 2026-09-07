@@ -1,0 +1,22 @@
+@use '../backoffice-ui' as ui;
+
+.head { @include ui.page-head; }
+.card { @include ui.card; }
+
+.search {
+  display: flex;
+  gap: var(--s-2);
+  margin-bottom: var(--s-4);
+
+  input {
+    font: inherit;
+    padding: var(--s-2) var(--s-3);
+    border: 1px solid var(--c-border-strong);
+    border-radius: var(--radius);
+    background: var(--c-surface);
+    color: var(--c-ink);
+    flex: 0 1 280px;
+  }
+
+  .ghost { @include ui.btn(ghost); }
+}

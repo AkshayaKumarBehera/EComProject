@@ -109,10 +109,21 @@ class SecurityConfig {
                 .requestMatchers("/admin/v1/reviews/**")
                     .hasAnyRole("ADMIN", "MERCHANDISER", "CUSTOMER_SERVICE")
 
+                // A direct refund, outside the Returns flow's inspection step —
+                // money moving on staff say-so alone, so ADMIN-only. Must be
+                // matched before the broader /admin/v1/orders/** rule below.
+                .requestMatchers("/admin/v1/orders/*/refund").hasRole("ADMIN")
+
                 // Every order across every customer — the back-office view
                 // customer service needs for triage, not the storefront's
                 // self-service lookup scoped to one shopper's session.
                 .requestMatchers("/admin/v1/orders/**")
+                    .hasAnyRole("ADMIN", "CUSTOMER_SERVICE")
+
+                // A PII-scrub is a different decision than a suspension — ADMIN-only,
+                // matched before the broader customers rule below.
+                .requestMatchers("/admin/v1/customers/*/close").hasRole("ADMIN")
+                .requestMatchers("/admin/v1/customers/**")
                     .hasAnyRole("ADMIN", "CUSTOMER_SERVICE")
 
                 .requestMatchers("/admin/**").authenticated()

@@ -1,4 +1,5 @@
 import { Component, ChangeDetectionStrategy, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { OrdersAdminApi, AdminOrderSummary } from './orders.api';
 import { AdminPage } from '../admin-page.model';
 import { DataGridComponent } from '../shared/data-grid/data-grid';
@@ -14,6 +15,7 @@ import { DataGridColumn } from '../shared/data-grid/data-grid.model';
 export class OrdersAdminPageComponent {
 
   private readonly api = inject(OrdersAdminApi);
+  private readonly router = inject(Router);
 
   protected readonly page = signal(0);
   protected readonly size = 20;
@@ -40,6 +42,10 @@ export class OrdersAdminPageComponent {
   protected async goTo(page: number): Promise<void> {
     this.page.set(page);
     await this.load();
+  }
+
+  protected open(order: AdminOrderSummary): void {
+    void this.router.navigate([order.orderNumber]);
   }
 
   private async load(): Promise<void> {

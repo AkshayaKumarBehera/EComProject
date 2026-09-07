@@ -1,0 +1,64 @@
+@use '../backoffice-ui' as ui;
+
+.head {
+  @include ui.page-head;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+
+  h1 { font-family: var(--f-display); font-size: var(--t-2xl); margin: 0; }
+
+  .back {
+    margin-left: auto;
+    font-size: var(--t-sm);
+    color: var(--c-ink-soft);
+    text-decoration: none;
+
+    &:hover { color: var(--c-accent); }
+  }
+}
+
+.pill { @include ui.pill; }
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-4);
+  align-items: start;
+}
+
+.card { @include ui.card; }
+
+table { @include ui.table; }
+
+h2 { font-size: var(--t-base); margin: 0 0 var(--s-4); }
+
+dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--s-2) var(--s-4);
+  font-size: var(--t-sm);
+  margin: 0;
+}
+dt { color: var(--c-ink-muted); }
+dd { margin: 0; }
+
+address {
+  font-style: normal;
+  font-size: var(--t-sm);
+  line-height: 1.6;
+}
+
+.empty { color: var(--c-ink-muted); font-size: var(--t-sm); }
+.hint { color: var(--c-ink-muted); font-size: var(--t-xs); margin: var(--s-2) 0 0; }
+
+.refund-form {
+  display: flex;
+  align-items: end;
+  gap: var(--s-3);
+  margin-top: var(--s-4);
+
+  label { @include ui.field; flex: 0 1 200px; }
+}
+
+.btn.danger { @include ui.btn(danger); }

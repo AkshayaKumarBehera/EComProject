@@ -1,0 +1,16 @@
+<div class="head">
+  <h1>Customers</h1>
+  <p>Registered shoppers — search by email or phone.</p>
+</div>
+
+<div class="card">
+  <form class="search" (ngSubmit)="search()">
+    <input type="search" name="q" [(ngModel)]="q" placeholder="Search by email or phone">
+    <button type="submit" class="ghost">Search</button>
+  </form>
+
+  <app-data-grid [columns]="columns" [rows]="result()?.items ?? []" [rowKey]="rowKey"
+                  [totalCount]="result()?.totalCount ?? 0" [page]="page()" [size]="size"
+                  [loading]="loading()" emptyMessage="No customers yet." [clickableRows]="true"
+                  (pageChange)="goTo($event)" (rowClick)="open($event)" />
+</div>

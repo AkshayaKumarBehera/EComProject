@@ -1,0 +1,111 @@
+<div class="head">
+  <h1>{{ orderNumber }}</h1>
+  @if (detail(); as d) { <span class="pill">{{ d.order.status }}</span> }
+  <a class="back" routerLink="/orders">← Orders</a>
+</div>
+
+@if (loading()) {
+  <app-loading-indicator />
+} @else if (detail(); as d) {
+  @if (error(); as message) {
+    <app-error-state [message]="message" />
+  }
+
+  <div class="grid">
+    <div class="card">
+      <h2>Lines</h2>
+      <table>
+        <thead>
+          <tr><th>SKU</th><th>Product</th><th>Qty</th><th>Unit</th><th>Discount</th><th>Tax</th><th>Total</th></tr>
+        </thead>
+        <tbody>
+          @for (line of d.order.lines; track line.sku) {
+            <tr>
+              <td>{{ line.sku }}</td>
+              <td>{{ line.productName }}</td>
+              <td>{{ line.quantity }}</td>
+              <td>{{ money(line.unitPrice) }}</td>
+              <td>{{ money(line.discountAmount) }}</td>
+              <td>{{ money(line.taxAmount) }}</td>
+              <td>{{ money(line.lineTotal) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>Summary</h2>
+      <dl>
+        <dt>Placed</dt><dd>{{ dateTime(d.order.placedAt) }}</dd>
+        <dt>Payment method</dt><dd>{{ d.order.paymentMethod }}</dd>
+        <dt>Subtotal</dt><dd>{{ money(d.order.subtotal) }}</dd>
+        <dt>Discount</dt><dd>{{ money(d.order.discountTotal) }}</dd>
+        <dt>Tax</dt><dd>{{ money(d.order.taxTotal) }}</dd>
+        <dt>Delivery</dt><dd>{{ money(d.order.deliveryCost) }}</dd>
+        @if (d.order.codSurcharge > 0) { <dt>COD surcharge</dt><dd>{{ money(d.order.codSurcharge) }}</dd> }
+        <dt>Grand total</dt><dd><strong>{{ money(d.order.grandTotal) }}</strong></dd>
+      </dl>
+    </div>
+
+    <div class="card">
+      <h2>Shipping address</h2>
+      <address>
+        {{ d.order.shipping.recipientName }}<br>
+        {{ d.order.shipping.line1 }}<br>
+        @if (d.order.shipping.line2) { {{ d.order.shipping.line2 }}<br> }
+        {{ d.order.shipping.city }}, {{ d.order.shipping.state }} {{ d.order.shipping.postalCode }}<br>
+        {{ d.order.shipping.phone }}
+      </address>
+    </div>
+
+    <div class="card">
+      <h2>Consignments</h2>
+      @if (d.order.consignments.length === 0) {
+        <p class="empty">No parcels yet.</p>
+      } @else {
+        <table>
+          <thead>
+            <tr><th>Code</th><th>Status</th><th>Carrier</th><th>Tracking</th><th>Invoice</th></tr>
+          </thead>
+          <tbody>
+            @for (c of d.order.consignments; track c.id) {
+              <tr>
+                <td>{{ c.code }}</td>
+                <td><span class="pill">{{ c.status }}</span></td>
+                <td>{{ c.carrier ?? '—' }}</td>
+                <td>{{ c.trackingId ?? '—' }}</td>
+                <td>{{ c.invoiceNumber ?? '—' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    </div>
+
+    <div class="card">
+      <h2>Payment</h2>
+      @if (d.payment; as p) {
+        <dl>
+          <dt>Status</dt><dd><span class="pill">{{ p.status }}</span></dd>
+          <dt>Gateway</dt><dd>{{ p.gateway }} ({{ p.methodType }})</dd>
+          <dt>Requested</dt><dd>{{ money(p.requestedAmount) }}</dd>
+          <dt>Captured</dt><dd>{{ money(p.capturedAmount) }}</dd>
+          <dt>Refunded</dt><dd>{{ money(p.refundedAmount) }}</dd>
+        </dl>
+
+        <form class="refund-form" (ngSubmit)="refund()">
+          <label>Refund amount
+            <input type="number" name="refundAmount" step="0.01" [(ngModel)]="refundAmount">
+          </label>
+          <button type="submit" class="btn danger" [disabled]="busy() || refundAmount === null">
+            Issue direct refund
+          </button>
+        </form>
+        <p class="hint">Outside the Returns flow — for the Returns team's own inspection-then-refund path, use Returns.</p>
+      } @else {
+        <p class="empty">No payment attempt on record (cash on delivery, or not yet charged).</p>
+      }
+    </div>
+  </div>
+}

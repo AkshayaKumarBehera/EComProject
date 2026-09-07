@@ -76,6 +76,8 @@ public class Consignment extends BaseEntity {
 
     public Instant getDeliveredAt() { return deliveredAt; }
     public Instant getShippedAt() { return shippedAt; }
+    public String getCarrier() { return carrier; }
+    public String getTrackingId() { return trackingId; }
     public List<ConsignmentEntry> getEntries() { return Collections.unmodifiableList(entries); }
 
     void addEntry(OrderEntry orderEntry, int quantity) {

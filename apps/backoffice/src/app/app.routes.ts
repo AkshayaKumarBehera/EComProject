@@ -3,6 +3,9 @@ import { StaffLoginPageComponent } from './auth/login.page';
 import { BackofficeShellComponent } from './shell/shell.component';
 import { staffAuthGuard } from './auth/staff-auth.guard';
 import { OrdersAdminPageComponent } from './orders/orders.page';
+import { OrderDetailPageComponent } from './orders/order-detail.page';
+import { CustomersAdminPageComponent } from './customers/customers.page';
+import { CustomerDetailPageComponent } from './customers/customer-detail.page';
 import { ReturnsAdminListPageComponent } from './returns/returns-list.page';
 import { ReturnDetailPageComponent } from './returns/return-detail.page';
 import { ReviewsAdminPageComponent } from './reviews/reviews.page';
@@ -38,6 +41,12 @@ export const routes: Routes = [
       { path: '', redirectTo: 'orders', pathMatch: 'full' },
       { path: 'orders', component: OrdersAdminPageComponent,
         canActivate: [staffAuthGuard], data: { title: 'Orders', roles: ['ADMIN', 'CUSTOMER_SERVICE'] } },
+      { path: 'orders/:orderNumber', component: OrderDetailPageComponent,
+        canActivate: [staffAuthGuard], data: { title: 'Order detail', roles: ['ADMIN', 'CUSTOMER_SERVICE'] } },
+      { path: 'customers', component: CustomersAdminPageComponent,
+        canActivate: [staffAuthGuard], data: { title: 'Customers', roles: ['ADMIN', 'CUSTOMER_SERVICE'] } },
+      { path: 'customers/:id', component: CustomerDetailPageComponent,
+        canActivate: [staffAuthGuard], data: { title: 'Customer detail', roles: ['ADMIN', 'CUSTOMER_SERVICE'] } },
       { path: 'returns', component: ReturnsAdminListPageComponent,
         canActivate: [staffAuthGuard], data: { title: 'Returns', roles: ['ADMIN', 'CUSTOMER_SERVICE', 'INVENTORY'] } },
       { path: 'returns/:code', component: ReturnDetailPageComponent,

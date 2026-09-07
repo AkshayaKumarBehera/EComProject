@@ -1,0 +1,84 @@
+<div class="head">
+  <h1>{{ detail()?.profile?.firstName ?? '' }} {{ detail()?.profile?.lastName ?? '' }}</h1>
+  @if (detail(); as d) { <span class="pill" [class.inactive]="d.summary.status !== 'ACTIVE'">{{ d.summary.status }}</span> }
+  <a class="back" routerLink="/customers">← Customers</a>
+</div>
+
+@if (loading()) {
+  <app-loading-indicator />
+} @else if (detail(); as d) {
+  @if (error(); as message) {
+    <app-error-state [message]="message" />
+  }
+
+  <div class="grid">
+    <div class="card">
+      <h2>Profile</h2>
+      <dl>
+        <dt>Email</dt><dd>{{ d.profile.email }} @if (d.profile.emailVerified) { <span class="verified">✓</span> }</dd>
+        <dt>Phone</dt><dd>{{ d.profile.phone ?? '—' }} @if (d.profile.phoneVerified) { <span class="verified">✓</span> }</dd>
+        <dt>Locale</dt><dd>{{ d.profile.preferredLocale ?? '—' }}</dd>
+        <dt>Has password</dt><dd>{{ d.profile.hasPassword ? 'Yes' : 'No (OTP only)' }}</dd>
+        <dt>Groups</dt>
+        <dd>
+          @if (d.groups.length === 0) { — }
+          @for (g of d.groups; track g.code) { <span class="chip">{{ g.name }}</span> }
+        </dd>
+      </dl>
+
+      <div class="actions">
+        @if (d.summary.status === 'ACTIVE') {
+          <button type="button" class="btn danger" [disabled]="busy()" (click)="disable()">Suspend</button>
+        } @else if (d.summary.status === 'DISABLED') {
+          <button type="button" class="btn ghost" [disabled]="busy()" (click)="enable()">Reinstate</button>
+        }
+        @if (d.summary.status !== 'CLOSED') {
+          <button type="button" class="btn danger" [disabled]="busy()" (click)="close()">Close account</button>
+        }
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Addresses</h2>
+      @if (d.addresses.length === 0) {
+        <p class="empty">No saved addresses.</p>
+      } @else {
+        <ul class="addresses">
+          @for (a of d.addresses; track a.id) {
+            <li>
+              <strong>{{ a.recipientName }}</strong>
+              @if (a.defaultShipping) { <span class="tag">Default shipping</span> }
+              @if (a.defaultBilling) { <span class="tag">Default billing</span> }
+              <br>{{ a.line1 }}{{ a.line2 ? ', ' + a.line2 : '' }}<br>
+              {{ a.city }}, {{ a.state }} {{ a.postalCode }}<br>
+              {{ a.phone }}
+            </li>
+          }
+        </ul>
+      }
+    </div>
+
+    <div class="card wide">
+      <h2>Order history</h2>
+      @if (d.orders.length === 0) {
+        <p class="empty">No orders yet.</p>
+      } @else {
+        <table>
+          <thead>
+            <tr><th>Order #</th><th>Status</th><th>Total</th><th>Placed</th></tr>
+          </thead>
+          <tbody>
+            @for (o of d.orders; track o.id) {
+              <tr class="clickable" (click)="openOrder(o.orderNumber)">
+                <td>{{ o.orderNumber }}</td>
+                <td><span class="pill">{{ o.status }}</span></td>
+                <td>{{ money(o.grandTotal) }}</td>
+                <td>{{ dateTime(o.placedAt) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    </div>
+  </div>
+}

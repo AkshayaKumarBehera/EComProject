@@ -44,6 +44,12 @@ class DefaultOrderQueryService implements OrderQueryService {
 
     @Override
     @Transactional(readOnly = true)
+    public java.util.Optional<OrderView> byNumberForAdmin(String orderNumber) {
+        return orders.findByOrderNumber(orderNumber).map(this::view);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<OrderSummary> historyFor(UUID customerId) {
         return orders.findByCustomerIdOrderByPlacedAtDesc(customerId).stream()
             .map(o -> new OrderSummary(o.getId(), o.getOrderNumber(), o.getStatus(),
@@ -57,7 +63,8 @@ class DefaultOrderQueryService implements OrderQueryService {
                 warehouses.byId(c.getWarehouseId())
                     .map(w -> w.stateCode()).orElse(null),
                 c.getPlaceOfSupplyState(), c.getTaxTreatment(),
-                c.getInvoiceNumber(), c.getStatus()))
+                c.getInvoiceNumber(), c.getStatus(),
+                c.getCarrier(), c.getTrackingId(), c.getShippedAt(), c.getDeliveredAt()))
             .toList();
 
         List<OrderView.OrderLineView> lines = order.getEntries().stream()

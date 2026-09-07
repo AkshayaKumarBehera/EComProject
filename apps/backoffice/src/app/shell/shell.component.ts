@@ -30,6 +30,7 @@ export class BackofficeShellComponent {
   // that leads to a page the backend will just refuse.
   protected readonly nav: readonly NavItem[] = [
     { path: 'orders', label: 'Orders', roles: ['ADMIN', 'CUSTOMER_SERVICE'] },
+    { path: 'customers', label: 'Customers', roles: ['ADMIN', 'CUSTOMER_SERVICE'] },
     { path: 'returns', label: 'Returns', roles: ['ADMIN', 'CUSTOMER_SERVICE', 'INVENTORY'] },
     { path: 'reviews', label: 'Reviews', roles: ['ADMIN', 'MERCHANDISER', 'CUSTOMER_SERVICE'] },
     { path: 'products', label: 'Products', roles: ['ADMIN', 'MERCHANDISER'] },

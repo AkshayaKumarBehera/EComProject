@@ -11,6 +11,9 @@ public interface CustomerOrderQueryRepository extends JpaRepository<CustomerOrde
 
     Optional<CustomerOrder> findByOrderNumberAndCustomerId(String orderNumber, UUID customerId);
 
+    /** Unscoped by owner — the back office's own lookup. */
+    Optional<CustomerOrder> findByOrderNumber(String orderNumber);
+
     Optional<CustomerOrder> findByOrderNumberAndGuestLookupToken(String orderNumber, String token);
 
     List<CustomerOrder> findByCustomerIdOrderByPlacedAtDesc(UUID customerId);
