@@ -1,5 +1,6 @@
 package com.fashion.commerce.user.domain;
 
+import com.fashion.commerce.user.persistence.LoginFailureRepository;
 import com.fashion.commerce.user.persistence.RefreshTokenRepository;
 import com.fashion.commerce.user.persistence.VerificationTokenRepository;
 import org.springframework.stereotype.Service;
@@ -32,11 +33,14 @@ public class SecurityStateWriter {
 
     private final VerificationTokenRepository verificationTokens;
     private final RefreshTokenRepository refreshTokens;
+    private final LoginFailureRepository loginFailures;
 
     SecurityStateWriter(VerificationTokenRepository verificationTokens,
-                        RefreshTokenRepository refreshTokens) {
+                        RefreshTokenRepository refreshTokens,
+                        LoginFailureRepository loginFailures) {
         this.verificationTokens = verificationTokens;
         this.refreshTokens = refreshTokens;
+        this.loginFailures = loginFailures;
     }
 
     /** Commits immediately, so a wrong guess is counted even though the login fails. */
@@ -49,5 +53,14 @@ public class SecurityStateWriter {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void revokeFamily(UUID familyId, String reason) {
         refreshTokens.revokeFamily(familyId, reason, Instant.now());
+    }
+
+    /**
+     * Commits immediately, so a wrong password is counted even though the
+     * login it belongs to throws. See {@code LoginThrottle} for the read side.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void recordLoginFailure(String identifier, String principal) {
+        loginFailures.save(new LoginFailure(identifier, principal));
     }
 }

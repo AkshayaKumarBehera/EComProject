@@ -165,6 +165,29 @@ class AccountIT extends AbstractIntegrationTest {
             .isEqualTo(unknownEmail);
     }
 
+    @Test
+    @DisplayName("repeated wrong passwords lock the identifier out, even for the right password")
+    void repeated_failures_lock_out() {
+        tx.executeWithoutResult(s -> passwords.changePassword(ananya, null, "first-password-x"));
+
+        for (int i = 0; i < 5; i++) {
+            assertThatThrownBy(() -> tx.execute(s ->
+                auth.loginWithPassword("ananya@example.com", "wrong-password")))
+                .isInstanceOf(BusinessException.class);
+        }
+
+        assertThatThrownBy(() -> tx.execute(s ->
+            auth.loginWithPassword("ananya@example.com", "first-password-x")))
+            .isInstanceOf(BusinessException.class)
+            .hasMessageContaining("Too many failed sign-in attempts");
+
+        // A different customer's identifier is untouched — one account under
+        // attack must not lock out everyone else.
+        tx.executeWithoutResult(s -> passwords.changePassword(rahul, null, "another-password-x"));
+        assertThat(tx.execute(s -> auth.loginWithPassword("rahul@example.com", "another-password-x"))
+            .customerId()).isEqualTo(rahul);
+    }
+
     // ----------------------------------------------------------- address book
 
     @Test

@@ -30,7 +30,7 @@ final class TestFixtures {
         "promotion",
         "cart_entry", "cart", "store_warehouse", "delivery_cost", "delivery_mode",
         "oauth_client", "staff_audit", "staff_role", "staff_user",
-        "refresh_token", "verification_token", "address", "customer",
+        "refresh_token", "verification_token", "login_failure", "address", "customer",
         "outbox_event", "invoice_series_counter", "gst_registration", "legal_entity",
         "store_opening_exception", "store_opening_hours",
         "stock_reservation", "stock_level", "price_row", "tax_rate",

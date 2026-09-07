@@ -1,5 +1,7 @@
 package com.fashion.commerce.user.domain;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
@@ -21,9 +23,31 @@ public record UserProperties(
     Duration resetTokenValidity,
     Duration accessTokenValidity,
     Duration refreshTokenValidity,
+    int loginMaxAttempts,
+    Duration loginCooldown,
     String jwtSecret,
     String jwtIssuer
 ) {
+    /**
+     * The value shipped in application.yml's own default, so a fresh clone
+     * starts with no setup. Long enough (and random-looking enough) to pass
+     * the length check below on its own — length alone would let this exact
+     * string run in a real deployment forever if an operator forgot to set
+     * {@code COMMERCE_JWT_SECRET}. It is checked into the repository, so
+     * anyone can forge a token — including one claiming the ADMIN role —
+     * against any deployment still running it.
+     *
+     * <p>Logged loudly rather than refused outright: this class has no way to
+     * tell a developer's laptop from a real deployment, and this codebase
+     * otherwise goes out of its way to let a fresh clone run with zero setup
+     * (see the media base-url default). Refusing to boot on the default would
+     * break that for everyone to stop the one deployment that never rotated it.
+     */
+    private static final String DEV_DEFAULT_JWT_SECRET =
+        "dev-only-secret-do-not-use-in-production-32ch";
+
+    private static final Logger log = LoggerFactory.getLogger(UserProperties.class);
+
     public UserProperties {
         if (otpValidity == null)          otpValidity = Duration.ofMinutes(5);
         if (otpMaxAttempts <= 0)          otpMaxAttempts = 5;
@@ -32,10 +56,28 @@ public record UserProperties(
         if (resetTokenValidity == null)   resetTokenValidity = Duration.ofMinutes(30);
         if (accessTokenValidity == null)  accessTokenValidity = Duration.ofMinutes(15);
         if (refreshTokenValidity == null) refreshTokenValidity = Duration.ofDays(30);
+        // Five wrong passwords in fifteen minutes is generous for a fumbled
+        // login and still makes an online guessing attack impractical against
+        // a password with any real entropy — the same balance OTP's own
+        // attempt cap strikes against a six-digit code.
+        if (loginMaxAttempts <= 0)        loginMaxAttempts = 5;
+        if (loginCooldown == null)        loginCooldown = Duration.ofMinutes(15);
         if (jwtIssuer == null)            jwtIssuer = "commerce-platform";
         if (jwtSecret == null || jwtSecret.length() < 32) {
             throw new IllegalStateException(
                 "commerce.user.jwt-secret must be set and at least 32 characters");
+        }
+        if (jwtSecret.equals(DEV_DEFAULT_JWT_SECRET)) {
+            log.warn("""
+                ****************************************************************
+                SECURITY WARNING: commerce.user.jwt-secret is still the checked-in
+                development default. Anyone with a copy of this repository can
+                forge a valid access token for any account, including ADMIN, on
+                any deployment still running it. Set COMMERCE_JWT_SECRET to a
+                real, private value before this is reachable from outside your
+                own machine.
+                ****************************************************************
+                """);
         }
     }
 }

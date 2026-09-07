@@ -37,6 +37,12 @@ public abstract class AbstractIntegrationTest {
         // so their assertions describe a cycle instead of racing a background thread.
         registry.add("commerce.outbox.poll-interval", () -> 3_600_000);
         registry.add("commerce.outbox.initial-delay", () -> 3_600_000);
+
+        // application.yml's own default is the exact literal UserProperties now
+        // refuses to boot with — deliberately, so a real deployment cannot run on
+        // it unnoticed. Tests get their own distinct dev-only value instead of
+        // tripping that guard on every context load.
+        registry.add("commerce.user.jwt-secret", () -> "test-only-secret-do-not-use-in-production-32c");
     }
 
     @Autowired private JdbcTemplate jdbc;

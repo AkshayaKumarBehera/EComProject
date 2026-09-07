@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
@@ -17,33 +18,49 @@ class DefaultStaffAuthenticationService implements StaffAuthenticationService {
 
     private static final int MIN_PASSWORD_LENGTH = 12;
 
+    /** Hashed once at class-load; matched against on every login with no real hash to compare, so timing does not reveal that. */
+    private static final String DUMMY_PASSWORD_HASH =
+        "$2a$10$ZZZZZZZZZZZZZZZZZZZZZuZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ";
+
     private final StaffUserRepository staff;
     private final PasswordEncoder passwords;
     private final AccessTokenIssuer accessTokens;
     private final RefreshTokenService refreshTokens;
     private final StaffAudit audit;
+    private final LoginThrottle throttle;
+    private final SecurityStateWriter securityState;
 
     DefaultStaffAuthenticationService(StaffUserRepository staff, PasswordEncoder passwords,
                                       AccessTokenIssuer accessTokens,
-                                      RefreshTokenService refreshTokens, StaffAudit audit) {
+                                      RefreshTokenService refreshTokens, StaffAudit audit,
+                                      LoginThrottle throttle, SecurityStateWriter securityState) {
         this.staff = staff;
         this.passwords = passwords;
         this.accessTokens = accessTokens;
         this.refreshTokens = refreshTokens;
         this.audit = audit;
+        this.throttle = throttle;
+        this.securityState = securityState;
     }
 
     @Override
     @Transactional
     public AuthTokens login(String email, String password) {
+        String identifier = email.trim().toLowerCase(Locale.ROOT);
+        throttle.requireNotLockedOut(identifier, "STAFF");
+
         StaffUser user = staff.findByEmailIgnoreCase(email.trim())
             .orElse(null);
 
         // One message and one code whether the account is unknown, suspended or
         // the password is wrong. Distinguishing them turns this endpoint into a
-        // way to enumerate who works here.
-        if (user == null || !user.isActive()
-                || !passwords.matches(password, user.getPasswordHash())) {
+        // way to enumerate who works here — and hashing a dummy value when there
+        // is no real one to compare against keeps the timing the same too.
+        boolean valid = user != null && user.isActive()
+            && passwords.matches(password, user.getPasswordHash());
+        if (!valid) {
+            if (user == null || !user.isActive()) passwords.matches(password, DUMMY_PASSWORD_HASH);
+            securityState.recordLoginFailure(identifier, "STAFF");
             throw BusinessException.unauthorized("auth.failed", "Sign-in failed");
         }
 

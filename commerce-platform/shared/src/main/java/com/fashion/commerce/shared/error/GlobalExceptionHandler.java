@@ -1,5 +1,7 @@
 package com.fashion.commerce.shared.error;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -15,6 +17,8 @@ import java.util.Map;
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(BusinessException.class)
     public ProblemDetail onBusiness(BusinessException ex) {
@@ -50,6 +54,33 @@ public class GlobalExceptionHandler {
                 "message", fe.getDefaultMessage() == null ? "invalid" : fe.getDefaultMessage()))
             .toList();
         pd.setProperty("errors", errors);
+        return pd;
+    }
+
+    /**
+     * Everything genuinely unanticipated — a null reference, a constraint this
+     * class never taught to speak BusinessException, a database hiccup. Scoped
+     * to {@code RuntimeException} rather than {@code Exception}: Spring's own
+     * method-not-allowed, no-handler-found and media-type exceptions are all
+     * checked exceptions extending {@code ServletException} or {@code
+     * Exception} directly, not this, so they still reach Spring's own
+     * resolvers and keep their correct 404/405/415 — this only ever catches
+     * what nothing else already answers correctly.
+     *
+     * <p>The message is never returned to the caller. Unlike {@link
+     * BusinessException}, nothing here vetted this exception's message as
+     * safe to expose, and a stray SQL fragment or file path in a stack trace
+     * is exactly what {@code server.error.include-message: never} exists to
+     * stop the servlet container's own default handler from leaking — this
+     * handler must not reopen that door.
+     */
+    @ExceptionHandler(RuntimeException.class)
+    public ProblemDetail onUnexpected(RuntimeException ex) {
+        log.error("Unhandled exception reaching the API boundary", ex);
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(
+            HttpStatus.INTERNAL_SERVER_ERROR, "Something went wrong. Please try again.");
+        pd.setTitle("INTERNAL_ERROR");
+        pd.setProperty("code", "internal_error");
         return pd;
     }
 }

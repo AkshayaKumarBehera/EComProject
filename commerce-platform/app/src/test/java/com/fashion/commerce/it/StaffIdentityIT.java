@@ -92,6 +92,28 @@ class StaffIdentityIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("repeated wrong passwords lock an operator's account out, scoped to that account alone")
+    void repeated_failures_lock_out() {
+        operator("merch2@example.com", StaffRoles.MERCHANDISER);
+        operator("merch3@example.com", StaffRoles.MERCHANDISER);
+
+        for (int i = 0; i < 5; i++) {
+            assertThatThrownBy(() -> tx.execute(s -> staff.login("merch2@example.com", "wrong")))
+                .isInstanceOf(BusinessException.class);
+        }
+
+        // Refused before the password is even checked now — the correct
+        // password no longer matters until the window passes.
+        assertThatThrownBy(() -> tx.execute(s -> staff.login("merch2@example.com", PASSWORD)))
+            .isInstanceOf(BusinessException.class)
+            .hasMessageContaining("Too many failed sign-in attempts");
+
+        // A different operator is unaffected by merch2's lockout.
+        assertThat(tx.execute(s -> staff.login("merch3@example.com", PASSWORD)).accessToken())
+            .isNotBlank();
+    }
+
+    @Test
     @DisplayName("a suspended operator cannot sign in")
     void suspended_cannot_sign_in() {
         AuthTokens tokens = operator("merch@example.com", StaffRoles.MERCHANDISER);

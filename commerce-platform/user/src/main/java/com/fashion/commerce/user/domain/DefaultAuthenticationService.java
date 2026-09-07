@@ -8,6 +8,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -19,16 +20,21 @@ class DefaultAuthenticationService implements AuthenticationService {
     private final AccessTokenIssuer accessTokens;
     private final RefreshTokenService refreshTokens;
     private final PasswordEncoder passwords;
+    private final LoginThrottle throttle;
+    private final SecurityStateWriter securityState;
 
     DefaultAuthenticationService(CustomerRepository customers, OtpIssuer otps,
                                  AccessTokenIssuer accessTokens,
                                  RefreshTokenService refreshTokens,
-                                 PasswordEncoder passwords) {
+                                 PasswordEncoder passwords,
+                                 LoginThrottle throttle, SecurityStateWriter securityState) {
         this.customers = customers;
         this.otps = otps;
         this.accessTokens = accessTokens;
         this.refreshTokens = refreshTokens;
         this.passwords = passwords;
+        this.throttle = throttle;
+        this.securityState = securityState;
     }
 
     @Override
@@ -60,6 +66,9 @@ class DefaultAuthenticationService implements AuthenticationService {
     @Override
     @Transactional
     public AuthTokens loginWithPassword(String email, String password) {
+        String identifier = email.trim().toLowerCase(Locale.ROOT);
+        throttle.requireNotLockedOut(identifier, "CUSTOMER");
+
         Optional<Customer> found = customers.findRegisteredByEmail(email);
 
         // Hash a dummy value when the account does not exist, so the response
@@ -67,11 +76,13 @@ class DefaultAuthenticationService implements AuthenticationService {
         // that skipping it would be measurable.
         if (found.isEmpty() || !found.get().hasPassword()) {
             passwords.matches(password, "$2a$10$ZZZZZZZZZZZZZZZZZZZZZuZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ");
+            securityState.recordLoginFailure(identifier, "CUSTOMER");
             throw BusinessException.unauthorized("auth.failed", "Email or password is incorrect");
         }
 
         Customer customer = found.get();
         if (!passwords.matches(password, customer.getPasswordHash())) {
+            securityState.recordLoginFailure(identifier, "CUSTOMER");
             throw BusinessException.unauthorized("auth.failed", "Email or password is incorrect");
         }
         requireActive(customer);
