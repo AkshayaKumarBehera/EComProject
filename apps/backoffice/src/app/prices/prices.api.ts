@@ -26,6 +26,29 @@ export interface AdminPriceRow {
   readonly active: boolean;
 }
 
+/** Mirrors `PriceMaintenanceService.CatalogPriceRow` — a repricing worksheet row. */
+export interface CatalogPriceRow {
+  readonly sku: string;
+  readonly productCode: string;
+  readonly productName: string;
+  readonly variantStatus: string;
+  readonly amount: number | null;
+  readonly mrp: number | null;
+}
+
+export interface BulkPriceRow {
+  readonly sku: string;
+  readonly amount: number;
+  readonly mrp?: number;
+}
+
+/** Mirrors `PriceAdminController.BulkPriceResult` — one outcome per row, never an all-or-nothing failure. */
+export interface BulkPriceResult {
+  readonly sku: string;
+  readonly success: boolean;
+  readonly error: string | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class PricesAdminApi {
 
@@ -56,5 +79,14 @@ export class PricesAdminApi {
 
   withdraw(priceRowId: string): Promise<void> {
     return firstValueFrom(this.http.post<void>(`${this.base}/${priceRowId}/withdraw`, {}));
+  }
+
+  exportCatalog(currency = 'INR'): Promise<CatalogPriceRow[]> {
+    return firstValueFrom(this.http.get<CatalogPriceRow[]>(`${this.base}/export`, { params: { currency } }));
+  }
+
+  bulkImport(rows: readonly BulkPriceRow[], currency = 'INR'): Promise<BulkPriceResult[]> {
+    return firstValueFrom(this.http.post<BulkPriceResult[]>(`${this.base}/bulk-import`, rows,
+      { params: { currency } }));
   }
 }

@@ -17,6 +17,26 @@ public interface PriceRowRepository extends JpaRepository<PriceRow, UUID> {
     List<PriceRow> findByProductIdOrderByCreatedAtDesc(UUID productId);
 
     /**
+     * Every active SKU with its current untargeted base price, if it has one —
+     * a repricing worksheet. Only the global, single-unit price is exported
+     * (store_id, segment_id null, min_qty = 1); store-specific or quantity-break
+     * pricing is a separate, unbuilt kind of bulk edit, not a shortcut taken here.
+     */
+    @Query(value = """
+        SELECT pv.sku, p.code, COALESCE(pt.name, p.code), pv.status, pr.amount, pr.mrp
+          FROM product_variant pv
+          JOIN product p ON p.id = pv.product_id
+          LEFT JOIN product_translation pt ON pt.product_id = p.id AND pt.locale = 'en-IN'
+          LEFT JOIN price_row pr ON pr.variant_id = pv.id AND pr.currency = :currency
+                                AND pr.store_id IS NULL AND pr.segment_id IS NULL AND pr.min_qty = 1
+                                AND (pr.valid_from IS NULL OR pr.valid_from <= now())
+                                AND (pr.valid_to IS NULL OR pr.valid_to > now())
+         WHERE pv.status = 'ACTIVE'
+         ORDER BY p.code, pv.sku
+        """, nativeQuery = true)
+    List<Object[]> exportCatalog(@Param("currency") String currency);
+
+    /**
      * Pull every row that COULD apply, then rank in memory. Candidate sets are
      * small (a handful of rows per SKU) and ranking in SQL would need a CASE
      * ladder that is far harder to test than the Java equivalent.

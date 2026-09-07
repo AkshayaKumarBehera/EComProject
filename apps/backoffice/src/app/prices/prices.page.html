@@ -106,4 +106,44 @@
       <button type="button" class="btn danger" [disabled]="busy()" (click)="withdraw()">Withdraw</button>
     </div>
   </div>
+
+  <div class="card bulk">
+    <h2>Bulk repricing</h2>
+    <p class="hint">
+      Export every active SKU's current base price, edit it in a spreadsheet, and import it back.
+      Each row is applied on its own — one bad SKU will not stop the rest of the file.
+    </p>
+    <label>Currency <input type="text" [(ngModel)]="bulkCurrency" placeholder="INR"></label>
+    <div class="row">
+      <button type="button" class="btn ghost" (click)="exportCsv()">Export CSV</button>
+      <label class="btn ghost file">
+        Import CSV
+        <input type="file" accept=".csv,text/csv" [disabled]="bulkBusy()" (change)="importCsv($event)">
+      </label>
+    </div>
+
+    @if (bulkResults(); as results) {
+      <table class="bulk-results">
+        <thead><tr><th>SKU</th><th>Result</th></tr></thead>
+        <tbody>
+          @for (result of results; track result.sku) {
+            <tr>
+              <td>{{ result.sku }}</td>
+              <td>
+                @if (result.success) {
+                  <span class="result-pill ok">Updated</span>
+                } @else {
+                  <span class="result-pill fail">{{ result.error }}</span>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <p class="hint">
+        {{ results.length }} rows — {{ bulkSuccessCount(results) }} updated,
+        {{ results.length - bulkSuccessCount(results) }} failed.
+      </p>
+    }
+  </div>
 </div>

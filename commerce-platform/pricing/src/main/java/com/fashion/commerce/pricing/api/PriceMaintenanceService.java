@@ -53,4 +53,15 @@ public interface PriceMaintenanceService {
     record AdminPriceRow(UUID id, BigDecimal amount, BigDecimal mrp, String currency,
                          UUID storeId, UUID segmentId, int minQty,
                          Instant validFrom, Instant validTo, boolean active) {}
+
+    record CatalogPriceRow(String sku, String productCode, String productName,
+                           String variantStatus, BigDecimal amount, BigDecimal mrp) {}
+
+    /**
+     * Every active SKU and its current base price, if it has one — a
+     * repricing worksheet a merchandiser edits and feeds back through bulk
+     * import. {@code amount}/{@code mrp} are null for a SKU that has never
+     * been priced, not zero: zero would read as "free".
+     */
+    List<CatalogPriceRow> exportCatalog(String currency);
 }

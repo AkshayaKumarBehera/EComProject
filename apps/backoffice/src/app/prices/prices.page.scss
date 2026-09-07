@@ -29,3 +29,22 @@ h2 { font-size: var(--t-base); margin: 0; }
 .btn.ghost { @include ui.btn(ghost); }
 .btn.ghost.sm { padding: var(--s-1) var(--s-3); font-size: var(--t-xs); }
 .btn.danger { @include ui.btn(danger); }
+
+.bulk {
+  .file {
+    position: relative;
+    overflow: hidden;
+    display: inline-flex;
+
+    input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+  }
+
+  .bulk-results { @include ui.table; margin-top: var(--s-2); }
+  .result-pill.ok { @include ui.pill(success); }
+  .result-pill.fail { @include ui.pill(danger); }
+}

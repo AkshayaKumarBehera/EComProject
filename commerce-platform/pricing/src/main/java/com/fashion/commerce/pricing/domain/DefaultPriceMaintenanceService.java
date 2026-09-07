@@ -96,6 +96,15 @@ class DefaultPriceMaintenanceService implements PriceMaintenanceService {
         return rows.findByProductIdOrderByCreatedAtDesc(productId).stream().map(this::view).toList();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<CatalogPriceRow> exportCatalog(String currency) {
+        return rows.exportCatalog(currency).stream()
+            .map(row -> new CatalogPriceRow((String) row[0], (String) row[1], (String) row[2],
+                (String) row[3], (BigDecimal) row[4], (BigDecimal) row[5]))
+            .toList();
+    }
+
     private AdminPriceRow view(PriceRow row) {
         return new AdminPriceRow(row.getId(), row.getAmount(), row.getMrp(), row.getCurrency(),
             row.getStoreId(), row.getSegmentId(), row.getMinQty(),

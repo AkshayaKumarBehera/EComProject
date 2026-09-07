@@ -1,7 +1,8 @@
 import { Component, ChangeDetectionStrategy, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { PricesAdminApi, PriceRequest, AdminPriceRow } from './prices.api';
+import { PricesAdminApi, PriceRequest, AdminPriceRow, BulkPriceRow, BulkPriceResult } from './prices.api';
 import { ProductApi, ProductDetail } from '../features/product/product.api';
+import { toCsv, downloadText, parseCsv } from '../shared/csv';
 
 /**
  * The lookup panel goes through the public storefront API for the richer
@@ -43,6 +44,10 @@ export class PricesAdminPageComponent {
   protected priceRowId = '';
   protected repriceAmount: number | null = null;
   protected repriceMrp: number | null = null;
+
+  protected readonly bulkBusy = signal(false);
+  protected readonly bulkResults = signal<readonly BulkPriceResult[] | null>(null);
+  protected bulkCurrency = 'INR';
 
   protected async lookUp(): Promise<void> {
     if (!this.productCode.trim()) return;
@@ -123,6 +128,48 @@ export class PricesAdminPageComponent {
       await this.api.withdraw(this.priceRowId.trim());
       await this.loadRows();
     }, 'Price row withdrawn.');
+  }
+
+  protected bulkSuccessCount(results: readonly BulkPriceResult[]): number {
+    return results.filter(r => r.success).length;
+  }
+
+  protected async exportCsv(): Promise<void> {
+    const rows = await this.api.exportCatalog(this.bulkCurrency.trim() || 'INR');
+    const csv = toCsv(['sku', 'productCode', 'productName', 'variantStatus', 'amount', 'mrp'], rows);
+    downloadText(`prices-${this.bulkCurrency}-${new Date().toISOString().slice(0, 10)}.csv`, csv);
+  }
+
+  protected async importCsv(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file || this.bulkBusy()) return;
+
+    this.bulkBusy.set(true);
+    this.bulkResults.set(null);
+    try {
+      const text = await file.text();
+      const table = parseCsv(text);
+      const header = table[0]?.map(h => h.toLowerCase()) ?? [];
+      const dataRows = header[0] === 'sku' ? table.slice(1) : table;
+
+      const rows: BulkPriceRow[] = dataRows
+        .filter(cells => cells.some(c => c.length > 0))
+        .map(cells => ({
+          sku: cells[0] ?? '',
+          amount: Number(cells[1]),
+          mrp: cells[2] ? Number(cells[2]) : undefined,
+        }));
+
+      this.bulkResults.set(await this.api.bulkImport(rows, this.bulkCurrency.trim() || 'INR'));
+      await this.loadRows();
+    } catch (failure: unknown) {
+      const problem = failure as { error?: { detail?: string } };
+      this.error.set(problem?.error?.detail ?? 'Could not import that file.');
+    } finally {
+      this.bulkBusy.set(false);
+      input.value = '';
+    }
   }
 
   private async run(action: () => Promise<void>, confirmation: string): Promise<void> {
