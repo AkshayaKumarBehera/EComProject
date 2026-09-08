@@ -1,6 +1,10 @@
 <header class="topbar">
   <app-breadcrumb />
 
+  @if (environmentName() !== 'local') {
+    <span class="env-badge" [class.prod]="environmentName() === 'prod'">{{ environmentName() }}</span>
+  }
+
   <div class="search">
     <span class="icon" aria-hidden="true">⌕</span>
     <input type="search" placeholder="Search products, orders, customers…" disabled

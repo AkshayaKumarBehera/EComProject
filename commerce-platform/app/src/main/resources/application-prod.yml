@@ -1,0 +1,15 @@
+# Production. Same rule as staging's own file: no secrets, no per-deployment
+# URLs — those come from that deployment's own environment variables, the
+# same way application.yml's ${VAR:default} placeholders already expect.
+# This file is for what is true of every production deployment because it
+# is production, not for what is true of one particular one.
+#
+# Activating this profile (SPRING_PROFILES_ACTIVE=prod) also switches
+# logback-spring.xml over to JSON console output — see its own comment.
+logging:
+  level:
+    com.fashion.commerce: INFO
+
+commerce:
+  environment:
+    name: prod

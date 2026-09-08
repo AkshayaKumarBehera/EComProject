@@ -1,0 +1,13 @@
+# Pre-production. Secrets and per-deployment values (DB_URL, COMMERCE_JWT_SECRET,
+# COMMERCE_BACKOFFICE_ORIGIN, the payment gateway toggles) are deliberately not
+# duplicated here — those are properties of one specific deployment, not of
+# the "staging" tier itself, and belong in that environment's own injected
+# variables. What belongs in this file is anything true of every staging
+# deployment simply because it is staging.
+logging:
+  level:
+    com.fashion.commerce: INFO
+
+commerce:
+  environment:
+    name: staging

@@ -17,6 +17,26 @@
   min-width: 0;
 }
 
+.env-badge {
+  flex: 0 0 auto;
+  padding: 0.15rem 0.6rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--t-xs);
+  font-weight: var(--w-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: var(--c-surface-sunk);
+  color: var(--c-ink-soft);
+
+  // Everywhere else this badge just orients you. In prod it should make you
+  // pause — a mistaken write here is the one this whole hardening phase's
+  // login-throttling, rate-limiting and jwt-secret warnings were about.
+  &.prod {
+    background: color-mix(in srgb, var(--c-danger) 18%, transparent);
+    color: var(--c-danger);
+  }
+}
+
 .search {
   position: relative;
   display: flex;

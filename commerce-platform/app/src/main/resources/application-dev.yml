@@ -1,0 +1,16 @@
+# Local development. application.yml's own defaults already let a fresh
+# clone run with zero profile at all — this exists for anyone who wants dev's
+# own overrides explicitly, or is running dev alongside another profile
+# side by side (SPRING_PROFILES_ACTIVE=dev).
+#
+# Every key below is read the normal Spring way (@Value, @ConfigurationProperties,
+# Environment) or through DynamicConfigService for a plain string key nothing
+# has a dedicated settings class for yet — commerce.environment.name is that
+# second kind, and exists specifically to prove the seam end to end.
+logging:
+  level:
+    com.fashion.commerce: DEBUG
+
+commerce:
+  environment:
+    name: dev

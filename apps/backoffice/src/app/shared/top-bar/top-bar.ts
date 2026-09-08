@@ -2,6 +2,7 @@ import { Component, ChangeDetectionStrategy, inject, signal, HostListener } from
 import { Router } from '@angular/router';
 import { StaffAuthStore } from '../../auth/staff-auth.store';
 import { BreadcrumbComponent } from '../breadcrumb/breadcrumb';
+import { EnvironmentApi } from './environment.api';
 
 /**
  * The shell's top row: page title, global search, notifications, and the
@@ -23,8 +24,17 @@ import { BreadcrumbComponent } from '../breadcrumb/breadcrumb';
 export class TopBarComponent {
   protected readonly auth = inject(StaffAuthStore);
   private readonly router = inject(Router);
+  private readonly environmentApi = inject(EnvironmentApi);
 
   protected readonly menuOpen = signal(false);
+  // 'local' until the real read completes — the fallback the backend itself
+  // reports whenever no profile is active, so this never shows a made-up
+  // placeholder the server wouldn't also say.
+  protected readonly environmentName = signal('local');
+
+  constructor() {
+    void this.environmentApi.current().then(env => this.environmentName.set(env.name));
+  }
 
   protected toggleMenu(): void {
     this.menuOpen.update(open => !open);
