@@ -43,6 +43,21 @@ public abstract class AbstractIntegrationTest {
         // it unnoticed. Tests get their own distinct dev-only value instead of
         // tripping that guard on every context load.
         registry.add("commerce.user.jwt-secret", () -> "test-only-secret-do-not-use-in-production-32c");
+
+        // The cap itself (300) stays at its real, configured value — shrinking
+        // the window instead of raising the cap is what keeps this honest.
+        // Every IT class shares one Spring context and therefore one
+        // RateLimitFilter instance, and MockMvc's default caller has no
+        // X-Forwarded-For, so every test that never sets one collapses onto the
+        // same bucket as every other. A real minute-long window would let that
+        // shared bucket's count drift up across the whole suite's runtime and
+        // eventually 429 an unrelated test — RateLimitFilterIT itself proved
+        // this the first time this suite ran with the real default. A window
+        // this short means only calls that are genuinely back-to-back (like
+        // that test's own deliberate burst) ever land together — two seconds
+        // is short enough for that and long enough that a tight, in-process
+        // loop of MockMvc calls reliably finishes inside a single window.
+        registry.add("commerce.rate-limit.window", () -> "2s");
     }
 
     @Autowired private JdbcTemplate jdbc;
