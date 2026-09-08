@@ -4,6 +4,25 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/commerce}
     username: ${DB_USER:commerce}
     password: ${DB_PASSWORD:commerce}
+    hikari:
+      pool-name: commerce-platform
+      # Spring Boot/HikariCP's own default (10) — pinned explicitly rather
+      # than inherited, so a future Spring Boot upgrade changing that default
+      # cannot silently change this application's behaviour underneath it.
+      maximum-pool-size: 10
+      # HikariCP's own default is 30s. Under real pool exhaustion that means
+      # a web request thread hangs for up to thirty seconds waiting for a
+      # connection that may never come — holding a Tomcat worker the whole
+      # time and turning one slow query into a second, compounding failure.
+      # Failing fast surfaces the exhaustion immediately instead of queuing
+      # requests invisibly behind it.
+      connection-timeout: 3000
+      # Off by default. A connection held longer than this logs a warning
+      # with a stack trace showing exactly where — the one setting here that
+      # changes no limit and carries no downside, and the one most likely to
+      # catch a real bug (a missing close, a transaction that never commits)
+      # before it erodes the pool all the way to the timeout above.
+      leak-detection-threshold: 30000
   jpa:
     hibernate.ddl-auto: validate     # Flyway owns the schema; Hibernate only verifies
     open-in-view: false              # avoids lazy-loading in the view layer
