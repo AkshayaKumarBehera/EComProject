@@ -11,15 +11,20 @@ import { NotificationService } from '../core/notification.service';
 import { LoadingIndicatorComponent } from '../shared/loading-indicator/loading-indicator';
 
 const VARIANTS = ['thumbnail', 'small', 'medium', 'large'] as const;
+const STORAGE_PROVIDERS = ['local', 's3'] as const;
 
 interface VariantForm { width: number; height: number; }
 
 /**
- * Administrator-configurable media storage/URL settings. Every field this
- * screen edits is either a URL, a path segment, a size limit or a MIME
- * allowlist — never a credential or a filesystem path, since the backend
- * itself never returns one (see MediaConfigurationView's own javadoc), so
- * there is nothing here that needs masking.
+ * Administrator-configurable media storage/URL settings — including where
+ * bytes physically live: a local directory, or an S3 bucket, with an
+ * optional CDN URL in front of either. Never a credential: S3 auth always
+ * comes from the environment/IAM role, regardless of what is set here (see
+ * `MediaConfigurationView`'s own javadoc). The local directory field is a
+ * deliberate, disclosed exception to "never a filesystem path in the
+ * Backoffice" — the backend validates it (absolute path required, no
+ * traversal sequences, a short deny-list of system roots) rather than
+ * accepting anything at all.
  */
 @Component({
   selector: 'app-media-settings-page',
@@ -35,6 +40,7 @@ export class MediaSettingsPageComponent {
   private readonly notifications = inject(NotificationService);
 
   protected readonly variants = VARIANTS;
+  protected readonly storageProviders = STORAGE_PROVIDERS;
   protected readonly loading = signal(true);
   protected readonly saving = signal(false);
   protected readonly testing = signal(false);
@@ -57,6 +63,10 @@ export class MediaSettingsPageComponent {
   protected maxFileSizeMb = 0;
   protected allowedMimeTypesText = '';
   protected variantForms: Record<string, VariantForm> = {};
+  protected localRootDirectory = '';
+  protected s3Bucket = '';
+  protected s3Region = '';
+  protected s3EndpointOverride = '';
   protected reason = '';
 
   constructor() {
@@ -153,6 +163,10 @@ export class MediaSettingsPageComponent {
       const dims = view.variantSettings[name];
       this.variantForms[name] = dims ? { ...dims } : { width: 0, height: 0 };
     }
+    this.localRootDirectory = view.localRootDirectory;
+    this.s3Bucket = view.s3Bucket;
+    this.s3Region = view.s3Region;
+    this.s3EndpointOverride = view.s3EndpointOverride;
   }
 
   private buildUpdate(): MediaConfigurationUpdate {
@@ -176,6 +190,10 @@ export class MediaSettingsPageComponent {
       allowedMimeTypes: this.clearedFields.has('allowedMimeTypes') ? null
         : this.allowedMimeTypesText.split(',').map(s => s.trim()).filter(Boolean),
       variantSettings: this.clearedFields.has('variantSettings') ? null : variantSettings,
+      localRootDirectory: this.clearedFields.has('localRootDirectory') ? null : this.localRootDirectory,
+      s3Bucket: this.clearedFields.has('s3Bucket') ? null : this.s3Bucket,
+      s3Region: this.clearedFields.has('s3Region') ? null : this.s3Region,
+      s3EndpointOverride: this.clearedFields.has('s3EndpointOverride') ? null : this.s3EndpointOverride,
       clearedFields: cleared,
       reason: this.reason.trim(),
     };

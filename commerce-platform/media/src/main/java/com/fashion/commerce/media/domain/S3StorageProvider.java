@@ -1,5 +1,6 @@
 package com.fashion.commerce.media.domain;
 
+import com.fashion.commerce.media.api.MediaConfigurationView;
 import com.fashion.commerce.media.api.StorageProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -13,6 +14,7 @@ import software.amazon.awssdk.services.s3.model.*;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.net.URI;
+import java.util.Objects;
 
 /**
  * Selected when {@code media.storage.provider=s3}. Credentials come from the
@@ -21,11 +23,18 @@ import java.net.URI;
  * this application's own configuration, so there is nothing here an API
  * response could ever leak.
  *
- * <p>The {@link S3Client} is built lazily, on first real use, rather than as
- * a Spring bean's constructor work — this provider bean must exist even in a
- * deployment where {@code local} is the active provider and no S3 region or
- * bucket is configured at all, so building the client eagerly would fail
- * application startup for a provider nobody selected.
+ * <p>Bucket/region/endpoint come from {@link MediaConfigurationCache} (the
+ * administrator-overridable effective configuration) rather than
+ * {@link MediaProperties} directly, so a Media Settings save takes effect on
+ * the very next call — no restart. Depending on the cache bean rather than
+ * {@code MediaConfigurationService} itself avoids a real circular
+ * dependency: {@code DefaultMediaConfigurationService} depends on
+ * {@code StorageProviderRegistry}, which depends on this class. The cache
+ * can read as {@code null} before anything has warmed it (see
+ * {@code DefaultMediaUrlResolver}'s own note on this) — every accessor here
+ * falls back to {@link MediaProperties} in that case, which is exactly
+ * correct: "no cached override yet" and "no override configured" mean the
+ * same thing to a caller this early.
  */
 @Component
 class S3StorageProvider implements StorageProvider {
@@ -33,18 +42,29 @@ class S3StorageProvider implements StorageProvider {
     private static final Logger log = LoggerFactory.getLogger(S3StorageProvider.class);
 
     private final MediaProperties properties;
+    private final MediaConfigurationCache cache;
+    /** Bypasses region/endpoint-change detection entirely — a test-injected mock is never rebuilt. */
+    private final boolean clientIsInjected;
     private volatile S3Client client;
+    /** What the cached {@link #client} was actually built from — a change here forces a rebuild. */
+    private volatile String clientBuiltFrom;
 
     // Explicitly marked: with two constructors present (the second is
     // test-only, see below), Spring cannot infer which one to autowire and
     // otherwise tries a no-arg constructor that does not exist.
     @org.springframework.beans.factory.annotation.Autowired
-    S3StorageProvider(MediaProperties properties) { this.properties = properties; }
+    S3StorageProvider(MediaProperties properties, MediaConfigurationCache cache) {
+        this.properties = properties;
+        this.cache = cache;
+        this.clientIsInjected = false;
+    }
 
     /** Test-only: substitutes a mock client, bypassing the real SDK builder entirely. */
-    S3StorageProvider(MediaProperties properties, S3Client injectedClient) {
+    S3StorageProvider(MediaProperties properties, MediaConfigurationCache cache, S3Client injectedClient) {
         this.properties = properties;
+        this.cache = cache;
         this.client = injectedClient;
+        this.clientIsInjected = true;
     }
 
     @Override
@@ -94,28 +114,53 @@ class S3StorageProvider implements StorageProvider {
         }
     }
 
+    private MediaConfigurationView effectiveOrNull() { return cache.get(); }
+
     private String bucket() {
-        String bucket = properties.storage().s3().bucket();
+        MediaConfigurationView effective = effectiveOrNull();
+        String bucket = effective != null ? effective.s3Bucket() : properties.storage().s3().bucket();
         if (bucket == null || bucket.isBlank()) {
             throw new IllegalStateException(
-                "media.storage.provider=s3 requires media.storage.s3.bucket to be set");
+                "media.storage.provider=s3 requires an S3 bucket to be configured");
         }
         return bucket;
     }
 
+    private String region() {
+        MediaConfigurationView effective = effectiveOrNull();
+        return effective != null ? effective.s3Region() : properties.storage().s3().region();
+    }
+
+    private String endpointOverride() {
+        MediaConfigurationView effective = effectiveOrNull();
+        return effective != null ? effective.s3EndpointOverride() : properties.storage().s3().endpointOverride();
+    }
+
+    /**
+     * Rebuilds the client whenever the region/endpoint it was built from no
+     * longer matches the current effective configuration — an administrator
+     * changing either from Media Settings takes effect on the very next
+     * call, not just on the next process restart.
+     */
     private S3Client client() {
+        if (clientIsInjected) return client;
+
+        String region = region();
+        String endpointOverride = endpointOverride();
+        String desired = region + "|" + endpointOverride;
+
         S3Client existing = client;
-        if (existing != null) return existing;
+        if (existing != null && Objects.equals(clientBuiltFrom, desired)) return existing;
+
         synchronized (this) {
-            if (client == null) {
+            if (client == null || !Objects.equals(clientBuiltFrom, desired)) {
                 var builder = S3Client.builder();
-                String region = properties.storage().s3().region();
                 if (region != null && !region.isBlank()) builder.region(Region.of(region));
-                String endpointOverride = properties.storage().s3().endpointOverride();
                 if (endpointOverride != null && !endpointOverride.isBlank()) {
                     builder.endpointOverride(URI.create(endpointOverride));
                 }
                 client = builder.build();
+                clientBuiltFrom = desired;
             }
             return client;
         }

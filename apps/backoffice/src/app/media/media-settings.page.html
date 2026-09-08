@@ -22,11 +22,16 @@
   }
 
   <div class="card">
-    <h2>Storage &amp; URLs</h2>
+    <h2>Storage location</h2>
+    <p class="hint">Where uploaded files actually live. Switching providers does not move existing files.</p>
 
     <div class="field-row">
       <label>Storage provider
-        <input type="text" [(ngModel)]="storageProvider" [disabled]="isCleared('storageProvider')">
+        <select [(ngModel)]="storageProvider" [disabled]="isCleared('storageProvider')">
+          @for (p of storageProviders; track p) {
+            <option [value]="p">{{ p === 's3' ? 'Amazon S3' : 'Local disk' }}</option>
+          }
+        </select>
       </label>
       <span class="badge" [class.override]="isOverridden('storageProvider')">
         {{ isOverridden('storageProvider') ? 'Override' : 'Default' }}
@@ -35,6 +40,66 @@
         {{ isCleared('storageProvider') ? 'Keep' : 'Reset to default' }}
       </button>
     </div>
+
+    @if (storageProvider === 'local') {
+      <div class="field-row">
+        <label>Local storage directory
+          <input type="text" [(ngModel)]="localRootDirectory" [disabled]="isCleared('localRootDirectory')"
+                 placeholder="/var/data/media">
+        </label>
+        <span class="badge" [class.override]="isOverridden('localRootDirectory')">
+          {{ isOverridden('localRootDirectory') ? 'Override' : 'Default' }}
+        </span>
+        <button type="button" class="link" (click)="toggleReset('localRootDirectory')">
+          {{ isCleared('localRootDirectory') ? 'Keep' : 'Reset to default' }}
+        </button>
+      </div>
+    }
+
+    @if (storageProvider === 's3') {
+      <div class="field-row">
+        <label>S3 bucket
+          <input type="text" [(ngModel)]="s3Bucket" [disabled]="isCleared('s3Bucket')" placeholder="my-media-bucket">
+        </label>
+        <span class="badge" [class.override]="isOverridden('s3Bucket')">
+          {{ isOverridden('s3Bucket') ? 'Override' : 'Default' }}
+        </span>
+        <button type="button" class="link" (click)="toggleReset('s3Bucket')">
+          {{ isCleared('s3Bucket') ? 'Keep' : 'Reset to default' }}
+        </button>
+      </div>
+
+      <div class="field-row">
+        <label>S3 region
+          <input type="text" [(ngModel)]="s3Region" [disabled]="isCleared('s3Region')" placeholder="ap-south-1">
+        </label>
+        <span class="badge" [class.override]="isOverridden('s3Region')">
+          {{ isOverridden('s3Region') ? 'Override' : 'Default' }}
+        </span>
+        <button type="button" class="link" (click)="toggleReset('s3Region')">
+          {{ isCleared('s3Region') ? 'Keep' : 'Reset to default' }}
+        </button>
+      </div>
+
+      <div class="field-row">
+        <label>S3 endpoint override <span class="muted">(LocalStack/testing only — leave blank for real AWS)</span>
+          <input type="text" [(ngModel)]="s3EndpointOverride" [disabled]="isCleared('s3EndpointOverride')"
+                 placeholder="(none)">
+        </label>
+        <span class="badge" [class.override]="isOverridden('s3EndpointOverride')">
+          {{ isOverridden('s3EndpointOverride') ? 'Override' : 'Default' }}
+        </span>
+        <button type="button" class="link" (click)="toggleReset('s3EndpointOverride')">
+          {{ isCleared('s3EndpointOverride') ? 'Keep' : 'Reset to default' }}
+        </button>
+      </div>
+
+      <p class="hint">Credentials are never entered here — S3 access comes from this server's own environment (IAM role or environment variables), never from the Backoffice.</p>
+    }
+  </div>
+
+  <div class="card">
+    <h2>URLs</h2>
 
     <div class="field-row">
       <label>Base media URL

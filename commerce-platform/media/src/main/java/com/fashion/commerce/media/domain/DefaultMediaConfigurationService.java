@@ -156,11 +156,21 @@ class DefaultMediaConfigurationService implements MediaConfigurationService {
             }
         }
 
+        String localRootDirectory = pick(override == null ? null : override.getLocalRootDirectory(),
+            properties.storage().local().rootDirectory(), overridden, "localRootDirectory");
+        String s3Bucket = pick(override == null ? null : override.getS3Bucket(),
+            properties.storage().s3().bucket(), overridden, "s3Bucket");
+        String s3Region = pick(override == null ? null : override.getS3Region(),
+            properties.storage().s3().region(), overridden, "s3Region");
+        String s3EndpointOverride = pick(override == null ? null : override.getS3EndpointOverride(),
+            properties.storage().s3().endpointOverride(), overridden, "s3EndpointOverride");
+
         return new MediaConfigurationView(
             override == null ? 0 : override.getRowVersion(),
             storageProvider, baseUrl, cdnUrl, publicBaseUrl,
             originalPath, thumbnailPath, smallPath, mediumPath, largePath,
-            maxFileSizeBytes, allowedMimeTypes, variantSettings, overridden,
+            maxFileSizeBytes, allowedMimeTypes, variantSettings,
+            localRootDirectory, s3Bucket, s3Region, s3EndpointOverride, overridden,
             override == null ? null : override.getUpdatedBy(),
             override == null ? null : override.getUpdatedAt());
     }
@@ -193,6 +203,15 @@ class DefaultMediaConfigurationService implements MediaConfigurationService {
         } else if (command.variantSettings() != null) {
             command.variantSettings().forEach((name, dims) -> configuration.putVariantSetting(name, dims.width(), dims.height()));
         }
+
+        configuration.setLocalRootDirectory(cleared.contains("localRootDirectory") ? null
+            : orKeep(command.localRootDirectory(), configuration.getLocalRootDirectory()));
+        configuration.setS3Bucket(cleared.contains("s3Bucket") ? null
+            : orKeep(command.s3Bucket(), configuration.getS3Bucket()));
+        configuration.setS3Region(cleared.contains("s3Region") ? null
+            : orKeep(command.s3Region(), configuration.getS3Region()));
+        configuration.setS3EndpointOverride(cleared.contains("s3EndpointOverride") ? null
+            : orKeep(command.s3EndpointOverride(), configuration.getS3EndpointOverride()));
     }
 
     private <T> T orKeep(T incoming, T existing) { return incoming != null ? incoming : existing; }
@@ -219,6 +238,19 @@ class DefaultMediaConfigurationService implements MediaConfigurationService {
                 errors.add("'" + command.storageProvider() + "' is not a registered storage provider");
             }
         }
+        boolean clearingLocalDirectory = command.clearedFields() != null && command.clearedFields().contains("localRootDirectory");
+        if (command.localRootDirectory() != null && !clearingLocalDirectory) {
+            errors.addAll(validation.validateLocalDirectory(command.localRootDirectory()));
+        }
+        boolean clearingBucket = command.clearedFields() != null && command.clearedFields().contains("s3Bucket");
+        if (command.s3Bucket() != null && !clearingBucket) {
+            errors.addAll(validation.validateS3Bucket(command.s3Bucket()));
+        }
+        boolean clearingRegion = command.clearedFields() != null && command.clearedFields().contains("s3Region");
+        if (command.s3Region() != null && !clearingRegion) {
+            errors.addAll(validation.validateS3Region(command.s3Region()));
+        }
+        errors.addAll(validation.validateConfiguredUrl("s3EndpointOverride", command.s3EndpointOverride(), true));
         return errors;
     }
 

@@ -11,9 +11,13 @@ import java.util.UUID;
  * fields are actually overridden, and the optimistic-lock version to send
  * back on save.
  *
- * <p>Never carries a credential, an access key, or a filesystem path —
- * {@code baseUrl}/{@code cdnUrl}/{@code publicBaseUrl} are the only location
- * information this type exposes, and they are URLs by construction.
+ * <p>Never carries a credential or an access key — S3 authentication stays
+ * on the AWS SDK's own default credential chain regardless of what this
+ * type or the screen that edits it holds. {@code localRootDirectory} is a
+ * deliberate, disclosed exception to "never a filesystem path": exposing it
+ * here is what lets an administrator repoint local storage without a
+ * redeploy, at the cost of trusting {@code MediaValidationService}'s path
+ * checks rather than never accepting one at all.
  */
 public record MediaConfigurationView(
     long version,
@@ -29,6 +33,10 @@ public record MediaConfigurationView(
     long maxFileSizeBytes,
     List<String> allowedMimeTypes,
     Map<String, VariantDimensions> variantSettings,
+    String localRootDirectory,
+    String s3Bucket,
+    String s3Region,
+    String s3EndpointOverride,
     /** Property names currently overridden by an administrator, e.g. "baseUrl", "cdnUrl". */
     List<String> overriddenFields,
     UUID lastUpdatedBy,

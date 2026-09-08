@@ -85,8 +85,8 @@ class MediaVariantGenerationHandler implements OutboxEventHandler {
     }
 
     private List<MediaVariantPersistence.GeneratedResult> generateEveryVariant(MediaVariantPersistence.ForGeneration subject) {
-        byte[] original = readOriginal(subject);
         MediaConfigurationView effective = configuration.effective();
+        byte[] original = readOriginal(subject, effective);
 
         List<MediaVariantPersistence.GeneratedResult> results = new ArrayList<>();
         effective.variantSettings().forEach((variantName, dims) ->
@@ -102,8 +102,14 @@ class MediaVariantGenerationHandler implements OutboxEventHandler {
         return results;
     }
 
-    private byte[] readOriginal(MediaVariantPersistence.ForGeneration subject) {
-        try (InputStream in = storageProviders.forName(subject.storageProvider()).retrieve(subject.storageKey())) {
+    /**
+     * The original physically lives at {@code originalPath/storageKey} (see
+     * {@code DefaultMediaAssetService.originalStorageKey}), not the bare
+     * {@code storageKey} — this must stay consistent with that convention.
+     */
+    private byte[] readOriginal(MediaVariantPersistence.ForGeneration subject, MediaConfigurationView effective) {
+        String originalKey = effective.originalPath() + "/" + subject.storageKey();
+        try (InputStream in = storageProviders.forName(subject.storageProvider()).retrieve(originalKey)) {
             return in.readAllBytes();
         } catch (IOException e) {
             throw new UncheckedIOException("Could not read original media for variant generation", e);

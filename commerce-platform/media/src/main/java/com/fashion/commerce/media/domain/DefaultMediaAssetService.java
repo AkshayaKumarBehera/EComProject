@@ -50,7 +50,7 @@ class DefaultMediaAssetService implements MediaAssetService {
         String storageKey = validation.generateStorageKey(command.mediaType().name(), sanitizedFileName);
         int[] dimensions = validation.readDimensions(command.content());
 
-        storageProviders.active().store(storageKey, command.content(), command.contentType());
+        storageProviders.active().store(originalStorageKey(effective, storageKey), command.content(), command.contentType());
 
         MediaAsset asset = new MediaAsset(storageKey, command.contentType(),
             dimensions[0] < 0 ? null : dimensions[0], dimensions[1] < 0 ? null : dimensions[1],
@@ -93,12 +93,12 @@ class DefaultMediaAssetService implements MediaAssetService {
         validation.validateUpload(command.contentType(), command.content(),
             effective.maxFileSizeBytes(), effective.allowedMimeTypes());
 
-        deleteStoredBytes(asset);
+        deleteStoredBytes(asset, effective);
 
         String sanitizedFileName = validation.sanitizeFileName(command.originalFilename());
         String storageKey = validation.generateStorageKey(asset.getMediaType().name(), sanitizedFileName);
         int[] dimensions = validation.readDimensions(command.content());
-        storageProviders.active().store(storageKey, command.content(), command.contentType());
+        storageProviders.active().store(originalStorageKey(effective, storageKey), command.content(), command.contentType());
 
         asset.replaceContent(storageKey, command.contentType(),
             dimensions[0] < 0 ? null : dimensions[0], dimensions[1] < 0 ? null : dimensions[1],
@@ -112,7 +112,7 @@ class DefaultMediaAssetService implements MediaAssetService {
     @Transactional
     public void delete(UUID mediaId) {
         MediaAsset asset = requireAsset(mediaId);
-        deleteStoredBytes(asset);
+        deleteStoredBytes(asset, configuration.effective());
         assignments.deleteAll(assignments.findByMedia_Id(mediaId));
         asset.markDeleted();
     }
@@ -121,7 +121,9 @@ class DefaultMediaAssetService implements MediaAssetService {
     @Transactional(readOnly = true)
     public Download download(UUID mediaId) {
         MediaAsset asset = requireAsset(mediaId);
-        var content = storageProviders.forName(asset.getStorageProvider()).retrieve(asset.getStorageKey());
+        MediaConfigurationView effective = configuration.effective();
+        var content = storageProviders.forName(asset.getStorageProvider())
+            .retrieve(originalStorageKey(effective, asset.getStorageKey()));
         return new Download(content, asset.getFileName(), asset.getMimeType(),
             asset.getSizeBytes() == null ? 0 : asset.getSizeBytes());
     }
@@ -183,10 +185,26 @@ class DefaultMediaAssetService implements MediaAssetService {
             new MediaVariantGenerationRequested(asset.getId()));
     }
 
-    private void deleteStoredBytes(MediaAsset asset) {
+    private void deleteStoredBytes(MediaAsset asset, MediaConfigurationView effective) {
         StorageProvider provider = storageProviders.forName(asset.getStorageProvider());
-        provider.delete(asset.getStorageKey());
+        provider.delete(originalStorageKey(effective, asset.getStorageKey()));
+        // A variant's own storage key is already the full physical path (see
+        // MediaVariantGenerationHandler.variantKey) — unlike the original, it
+        // needs no prefix computed here.
         asset.getVariants().forEach(v -> provider.delete(v.getStorageKey()));
+    }
+
+    /**
+     * {@code MediaAsset.storageKey} is an opaque base identity, never itself
+     * a real storage path — {@code MediaUrlResolver.resolveOriginalUrl}
+     * builds the original's URL as {@code publicBase/originalPath/storageKey},
+     * so the file must physically live at exactly {@code originalPath/storageKey}
+     * for that URL to resolve, the same rule
+     * {@code MediaVariantGenerationHandler.variantKey} already applies to
+     * every generated variant.
+     */
+    private String originalStorageKey(MediaConfigurationView effective, String baseKey) {
+        return effective.originalPath() + "/" + baseKey;
     }
 
     private MediaAsset requireAsset(UUID mediaId) {

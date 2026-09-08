@@ -28,6 +28,12 @@ public interface MediaConfigurationService {
         String originalPath, String thumbnailPath, String smallPath, String mediumPath, String largePath,
         Long maxFileSizeBytes, List<String> allowedMimeTypes,
         Map<String, MediaConfigurationView.VariantDimensions> variantSettings,
+        /**
+         * Where bytes live for the {@code local}/{@code s3} provider
+         * respectively — never a credential; S3 auth stays on the SDK's own
+         * default credential chain regardless of what is set here.
+         */
+        String localRootDirectory, String s3Bucket, String s3Region, String s3EndpointOverride,
         /** Fields to explicitly reset to the application default rather than leave unchanged. */
         Set<String> clearedFields,
         String reason, UUID updatedBy

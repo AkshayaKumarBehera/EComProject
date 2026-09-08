@@ -1,11 +1,14 @@
 package com.fashion.commerce.media.domain;
 
+import com.fashion.commerce.media.api.MediaConfigurationView;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -19,7 +22,8 @@ class LocalStorageProviderTest {
             new MediaProperties.Storage("local", new MediaProperties.Storage.Local(root.toString()),
                 new MediaProperties.Storage.S3(null, null, null)),
             null, null, null, null);
-        return new LocalStorageProvider(properties);
+        // An empty cache (never populated) falls back to MediaProperties above.
+        return new LocalStorageProvider(properties, new MediaConfigurationCache());
     }
 
     @Test
@@ -63,5 +67,24 @@ class LocalStorageProviderTest {
     @Test
     void provider_name_matches_the_media_storage_provider_configuration_value() {
         assertThat(providerFor(tempDir).providerName()).isEqualTo("local");
+    }
+
+    @Test
+    void an_administrator_override_directory_wins_over_the_application_default(@TempDir Path overrideDir) {
+        MediaProperties properties = new MediaProperties(
+            new MediaProperties.Storage("local", new MediaProperties.Storage.Local(tempDir.toString()),
+                new MediaProperties.Storage.S3(null, null, null)),
+            null, null, null, null);
+        MediaConfigurationCache cache = new MediaConfigurationCache();
+        cache.set(new MediaConfigurationView(1, "local", "http://localhost:8080/media", "", "http://localhost:8080/media",
+            "original", "thumbnail", "small", "medium", "large", 50_000_000,
+            List.of("image/jpeg"), Map.of(), overrideDir.toString(), null, null, null,
+            List.of("localRootDirectory"), null, null));
+        LocalStorageProvider provider = new LocalStorageProvider(properties, cache);
+
+        provider.store("photo.jpg", "content".getBytes(), "image/jpeg");
+
+        assertThat(overrideDir.resolve("photo.jpg")).exists();
+        assertThat(tempDir.resolve("photo.jpg")).doesNotExist();
     }
 }

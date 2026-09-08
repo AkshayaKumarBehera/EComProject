@@ -39,6 +39,14 @@ public class MediaConfiguration extends BaseEntity {
     @Column(name = "allowed_mime_types")
     private List<String> allowedMimeTypes;
 
+    // Where bytes actually live — deliberately still excludes any credential;
+    // S3 auth stays on the AWS SDK's own default credential chain regardless
+    // of what this row (or the Backoffice screen that edits it) holds.
+    @Column(name = "local_root_directory", length = 500) private String localRootDirectory;
+    @Column(name = "s3_bucket", length = 63) private String s3Bucket;
+    @Column(name = "s3_region", length = 50) private String s3Region;
+    @Column(name = "s3_endpoint_override", length = 500) private String s3EndpointOverride;
+
     @Column(name = "updated_by") private UUID updatedBy;
 
     // Eager rather than this codebase's usual lazy default: at most four rows,
@@ -65,6 +73,10 @@ public class MediaConfiguration extends BaseEntity {
     public String getLargePath() { return largePath; }
     public Long getMaxFileSizeBytes() { return maxFileSizeBytes; }
     public List<String> getAllowedMimeTypes() { return allowedMimeTypes; }
+    public String getLocalRootDirectory() { return localRootDirectory; }
+    public String getS3Bucket() { return s3Bucket; }
+    public String getS3Region() { return s3Region; }
+    public String getS3EndpointOverride() { return s3EndpointOverride; }
     public UUID getUpdatedBy() { return updatedBy; }
     public List<MediaVariantSetting> getVariantSettings() { return Collections.unmodifiableList(variantSettings); }
 
@@ -79,6 +91,10 @@ public class MediaConfiguration extends BaseEntity {
     public void setLargePath(String v) { largePath = v; }
     public void setMaxFileSizeBytes(Long v) { maxFileSizeBytes = v; }
     public void setAllowedMimeTypes(List<String> v) { allowedMimeTypes = v; }
+    public void setLocalRootDirectory(String v) { localRootDirectory = v; }
+    public void setS3Bucket(String v) { s3Bucket = v; }
+    public void setS3Region(String v) { s3Region = v; }
+    public void setS3EndpointOverride(String v) { s3EndpointOverride = v; }
     public void setUpdatedBy(UUID v) { updatedBy = v; }
 
     public void putVariantSetting(String variantName, int width, int height) {

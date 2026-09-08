@@ -178,6 +178,76 @@ class MediaValidationService {
         return errors;
     }
 
+    /** Roots whose contents no deployment should ever let an admin-editable field point at, whatever the OS. */
+    private static final Set<String> FORBIDDEN_DIRECTORY_ROOTS = Set.of(
+        "/", "/etc", "/bin", "/sbin", "/usr", "/boot", "/root", "/proc", "/sys",
+        "/System", "/Library", "/Windows", "/Program Files", "/Program Files (x86)", "C:\\", "C:\\Windows");
+
+    /**
+     * An administrator-editable filesystem path is a deliberate, disclosed
+     * exception to "never trust a client-supplied path" (see
+     * {@code MediaConfigurationView}'s own javadoc) — these checks are what
+     * keep that exception from becoming "any path at all": an absolute path
+     * is required (no ambiguity about what a relative one resolves against
+     * on a given deployment), traversal sequences are rejected outright, and
+     * a short deny-list blocks the small number of roots where a mistake
+     * would be catastrophic rather than merely wrong.
+     */
+    List<String> validateLocalDirectory(String path) {
+        List<String> errors = new ArrayList<>();
+        if (path == null || path.isBlank()) {
+            errors.add("Local storage directory must not be blank");
+            return errors;
+        }
+        if (path.contains("..")) {
+            errors.add("Local storage directory must not contain path traversal sequences");
+        }
+        java.nio.file.Path normalized;
+        try {
+            normalized = java.nio.file.Path.of(path).normalize();
+        } catch (java.nio.file.InvalidPathException e) {
+            errors.add("Local storage directory is not a valid path");
+            return errors;
+        }
+        if (!normalized.isAbsolute()) {
+            errors.add("Local storage directory must be an absolute path");
+        }
+        String normalizedText = normalized.toString();
+        for (String forbidden : FORBIDDEN_DIRECTORY_ROOTS) {
+            if (normalizedText.equals(forbidden) || normalizedText.equalsIgnoreCase(forbidden)) {
+                errors.add("Local storage directory must not be a system root ('" + forbidden + "')");
+                break;
+            }
+        }
+        return errors;
+    }
+
+    /** AWS's own naming rules: 3-63 characters, lowercase letters/digits/dots/hyphens, must start and end alphanumeric. */
+    private static final java.util.regex.Pattern S3_BUCKET_NAME =
+        java.util.regex.Pattern.compile("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$");
+
+    List<String> validateS3Bucket(String bucket) {
+        List<String> errors = new ArrayList<>();
+        if (bucket == null || bucket.isBlank()) {
+            errors.add("S3 bucket must not be blank");
+        } else if (!S3_BUCKET_NAME.matcher(bucket).matches()) {
+            errors.add("'" + bucket + "' is not a valid S3 bucket name");
+        }
+        return errors;
+    }
+
+    private static final java.util.regex.Pattern AWS_REGION = java.util.regex.Pattern.compile("^[a-z]{2}-[a-z]+-\\d$");
+
+    List<String> validateS3Region(String region) {
+        List<String> errors = new ArrayList<>();
+        if (region == null || region.isBlank()) {
+            errors.add("S3 region must not be blank");
+        } else if (!AWS_REGION.matcher(region).matches()) {
+            errors.add("'" + region + "' does not look like a valid AWS region (e.g. ap-south-1)");
+        }
+        return errors;
+    }
+
     private boolean isProductionEnvironment() {
         return "prod".equals(dynamicConfig.get("commerce.environment.name", "local"));
     }

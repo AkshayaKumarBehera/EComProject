@@ -18,6 +18,7 @@ describe('media settings page', () => {
       thumbnail: { width: 150, height: 150 }, small: { width: 320, height: 320 },
       medium: { width: 768, height: 768 }, large: { width: 1440, height: 1440 },
     },
+    localRootDirectory: './media-storage', s3Bucket: '', s3Region: '', s3EndpointOverride: '',
     overriddenFields: [], lastUpdatedBy: null, lastUpdatedAt: null, ...overrides,
   });
 
@@ -69,13 +70,51 @@ describe('media settings page', () => {
     expect(badges).toContain('Override');
   });
 
-  it('never renders a credential or a filesystem path — there is nothing here to mask', async () => {
+  it('never renders a credential — S3 auth always comes from the environment, not this screen', async () => {
     const fixture = await build();
 
     const text = el(fixture).textContent ?? '';
-    expect(text.toLowerCase()).not.toContain('secret');
+    expect(text.toLowerCase()).not.toContain('secret key');
     expect(text.toLowerCase()).not.toContain('access key');
-    expect(text).not.toMatch(/\/Users\/|C:\\/);
+    expect(el(fixture).querySelector('input[type="password"]')).toBeNull();
+  });
+
+  it('shows the local storage directory field for the local provider, hidden for s3', async () => {
+    const fixture = await build();
+
+    expect(el(fixture).textContent).toContain('Local storage directory');
+    expect(el(fixture).textContent).not.toContain('S3 bucket');
+  });
+
+  it('switching the provider to s3 reveals the bucket/region fields instead', async () => {
+    const fixture = await build();
+    const select = el(fixture).querySelector<HTMLSelectElement>('select')!;
+
+    select.value = 's3';
+    select.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+
+    expect(el(fixture).textContent).toContain('S3 bucket');
+    expect(el(fixture).textContent).toContain('S3 region');
+    expect(el(fixture).textContent).not.toContain('Local storage directory');
+  });
+
+  it('saves the s3 bucket and region an administrator enters', async () => {
+    const fixture = await build();
+    const component = fixture.componentInstance as unknown as {
+      storageProvider: string; s3Bucket: string; s3Region: string; reason: string;
+    };
+    component.storageProvider = 's3';
+    component.s3Bucket = 'kala-product-media';
+    component.s3Region = 'ap-south-1';
+    component.reason = 'Moving to S3';
+
+    el(fixture).querySelector<HTMLButtonElement>('.save-bar .btn')!.click();
+    await fixture.whenStable();
+
+    expect(api.updateConfiguration).toHaveBeenCalledWith(expect.objectContaining({
+      storageProvider: 's3', s3Bucket: 'kala-product-media', s3Region: 'ap-south-1',
+    }));
   });
 
   it('refuses to save without a reason', async () => {

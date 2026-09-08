@@ -55,6 +55,7 @@ class MediaConfigurationController {
         String originalPath, String thumbnailPath, String smallPath, String mediumPath, String largePath,
         Long maxFileSizeBytes, List<String> allowedMimeTypes,
         Map<String, VariantDimensionsRequest> variantSettings,
+        String localRootDirectory, String s3Bucket, String s3Region, String s3EndpointOverride,
         Set<String> clearedFields,
         @NotBlank String reason
     ) {
@@ -65,8 +66,8 @@ class MediaConfigurationController {
                         e.getValue().width(), e.getValue().height())));
             return new UpdateCommand(expectedVersion, storageProvider, baseUrl, cdnUrl, publicBaseUrl,
                 originalPath, thumbnailPath, smallPath, mediumPath, largePath, maxFileSizeBytes,
-                allowedMimeTypes, dims, clearedFields,
-                reason, CurrentStaff.require().id());
+                allowedMimeTypes, dims, localRootDirectory, s3Bucket, s3Region, s3EndpointOverride,
+                clearedFields, reason, CurrentStaff.require().id());
         }
     }
 

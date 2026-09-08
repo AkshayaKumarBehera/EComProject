@@ -1,5 +1,6 @@
 package com.fashion.commerce.media.domain;
 
+import com.fashion.commerce.media.api.MediaConfigurationView;
 import com.fashion.commerce.media.api.StorageProvider;
 import org.springframework.stereotype.Component;
 
@@ -10,17 +11,29 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Writes under {@code media.storage.local.root-directory}. Selected when
- * {@code media.storage.provider=local}; see {@link StorageProviderRegistry}
- * for how the active provider is chosen without a single line of business
- * logic ever naming this class.
+ * Writes under the effective local storage directory. Selected when {@code
+ * media.storage.provider=local}; see {@link StorageProviderRegistry} for how
+ * the active provider is chosen without a single line of business logic
+ * ever naming this class.
+ *
+ * <p>The directory comes from {@link MediaConfigurationCache} (the
+ * administrator-overridable effective configuration) rather than
+ * {@link MediaProperties} directly, so a Media Settings save takes effect on
+ * the very next call — no restart. See {@link S3StorageProvider}'s own
+ * javadoc for why this depends on the cache bean rather than
+ * {@code MediaConfigurationService} itself, and why a cold (not yet warmed)
+ * cache falling back to {@link MediaProperties} is correct rather than a bug.
  */
 @Component
 class LocalStorageProvider implements StorageProvider {
 
     private final MediaProperties properties;
+    private final MediaConfigurationCache cache;
 
-    LocalStorageProvider(MediaProperties properties) { this.properties = properties; }
+    LocalStorageProvider(MediaProperties properties, MediaConfigurationCache cache) {
+        this.properties = properties;
+        this.cache = cache;
+    }
 
     @Override
     public String providerName() { return "local"; }
@@ -61,7 +74,7 @@ class LocalStorageProvider implements StorageProvider {
 
     @Override
     public ConnectivityResult testConnectivity() {
-        Path root = Path.of(properties.storage().local().rootDirectory());
+        Path root = Path.of(rootDirectory());
         try {
             Files.createDirectories(root);
             boolean writable = Files.isWritable(root);
@@ -75,6 +88,12 @@ class LocalStorageProvider implements StorageProvider {
         }
     }
 
+    String rootDirectory() {
+        MediaConfigurationView effective = cache.get();
+        String override = effective != null ? effective.localRootDirectory() : null;
+        return (override != null && !override.isBlank()) ? override : properties.storage().local().rootDirectory();
+    }
+
     /**
      * {@code storageKey} is always server-generated (see
      * {@code MediaValidationService.generateStorageKey}) and never contains
@@ -82,6 +101,6 @@ class LocalStorageProvider implements StorageProvider {
      * construction, not by re-checking a client-supplied value.
      */
     private Path resolve(String storageKey) {
-        return Path.of(properties.storage().local().rootDirectory(), storageKey);
+        return Path.of(rootDirectory(), storageKey);
     }
 }

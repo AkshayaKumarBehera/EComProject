@@ -67,7 +67,9 @@ class DefaultMediaConfigurationServiceTest {
         StorageProvider local = mock(StorageProvider.class);
         when(local.providerName()).thenReturn("local");
         when(local.testConnectivity()).thenReturn(new StorageProvider.ConnectivityResult(true, "ok"));
-        StorageProviderRegistry registry = new StorageProviderRegistry(List.of(local), defaults());
+        StorageProvider s3 = mock(StorageProvider.class);
+        when(s3.providerName()).thenReturn("s3");
+        StorageProviderRegistry registry = new StorageProviderRegistry(List.of(local, s3), defaults());
 
         MediaValidationService validation = new MediaValidationService(dynamicConfig, scanner);
         service = new DefaultMediaConfigurationService(repository, defaults(), validation, registry, new MediaConfigurationCache());
@@ -119,9 +121,79 @@ class DefaultMediaConfigurationServiceTest {
     @Test
     void a_disallowed_mime_type_override_is_rejected() {
         UpdateCommand command = new UpdateCommand(0, null, null, null, null, null, null, null, null, null,
-            null, List.of("application/x-msdownload"), null, Set.of(), "reason", UUID.randomUUID());
+            null, List.of("application/x-msdownload"), null, null, null, null, null, Set.of(), "reason", UUID.randomUUID());
 
         assertThatThrownBy(() -> service.update(command)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void a_relative_local_directory_is_rejected() {
+        UpdateCommand command = new UpdateCommand(0, "local", null, null, null, null, null, null, null, null,
+            null, null, null, "relative/path", null, null, null, Set.of(), "reason", UUID.randomUUID());
+
+        assertThatThrownBy(() -> service.update(command))
+            .isInstanceOf(BusinessException.class)
+            .hasMessageContaining("absolute");
+    }
+
+    @Test
+    void a_local_directory_containing_traversal_is_rejected() {
+        UpdateCommand command = new UpdateCommand(0, "local", null, null, null, null, null, null, null, null,
+            null, null, null, "/var/data/../../etc", null, null, null, Set.of(), "reason", UUID.randomUUID());
+
+        assertThatThrownBy(() -> service.update(command))
+            .isInstanceOf(BusinessException.class)
+            .hasMessageContaining("traversal");
+    }
+
+    @Test
+    void a_system_root_local_directory_is_rejected() {
+        UpdateCommand command = new UpdateCommand(0, "local", null, null, null, null, null, null, null, null,
+            null, null, null, "/etc", null, null, null, Set.of(), "reason", UUID.randomUUID());
+
+        assertThatThrownBy(() -> service.update(command))
+            .isInstanceOf(BusinessException.class)
+            .hasMessageContaining("system root");
+    }
+
+    @Test
+    void a_valid_absolute_local_directory_is_accepted_and_becomes_effective() {
+        UpdateCommand command = new UpdateCommand(0, "local", null, null, null, null, null, null, null, null,
+            null, null, null, "/var/data/kala-media", null, null, null, Set.of(), "moving storage", UUID.randomUUID());
+
+        MediaConfigurationView updated = service.update(command);
+
+        assertThat(updated.localRootDirectory()).isEqualTo("/var/data/kala-media");
+        assertThat(updated.overriddenFields()).contains("localRootDirectory");
+    }
+
+    @Test
+    void an_invalid_s3_bucket_name_is_rejected() {
+        UpdateCommand command = new UpdateCommand(0, "s3", null, null, null, null, null, null, null, null,
+            null, null, null, null, "Not_A_Valid_Bucket!", null, null, Set.of(), "reason", UUID.randomUUID());
+
+        assertThatThrownBy(() -> service.update(command)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void an_invalid_aws_region_is_rejected() {
+        UpdateCommand command = new UpdateCommand(0, "s3", null, null, null, null, null, null, null, null,
+            null, null, null, null, "kala-bucket", "not-a-region", null, Set.of(), "reason", UUID.randomUUID());
+
+        assertThatThrownBy(() -> service.update(command)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void a_valid_s3_location_switches_the_admin_over_from_local_to_s3() {
+        UpdateCommand command = new UpdateCommand(0, "s3", null, null, null, null, null, null, null, null,
+            null, null, null, null, "kala-product-media", "ap-south-1", null, Set.of(),
+            "switching to S3", UUID.randomUUID());
+
+        MediaConfigurationView updated = service.update(command);
+
+        assertThat(updated.storageProvider()).isEqualTo("s3");
+        assertThat(updated.s3Bucket()).isEqualTo("kala-product-media");
+        assertThat(updated.s3Region()).isEqualTo("ap-south-1");
     }
 
     @Test
@@ -129,7 +201,7 @@ class DefaultMediaConfigurationServiceTest {
         MediaConfigurationView first = service.update(updateCommand(0, "https://cdn.example.com/media"));
 
         UpdateCommand clear = new UpdateCommand(first.version(), null, null, null, null, null, null, null, null, null,
-            null, null, null, Set.of("baseUrl"), "revert", UUID.randomUUID());
+            null, null, null, null, null, null, null, Set.of("baseUrl"), "revert", UUID.randomUUID());
         MediaConfigurationView reverted = service.update(clear);
 
         assertThat(reverted.baseUrl()).isEqualTo("http://localhost:8080/media");
@@ -152,7 +224,7 @@ class DefaultMediaConfigurationServiceTest {
 
     private UpdateCommand updateCommand(long expectedVersion, String baseUrl) {
         return new UpdateCommand(expectedVersion, null, baseUrl, null, null, null, null, null, null, null,
-            null, null, null, Set.of(), "operator requested change", UUID.randomUUID());
+            null, null, null, null, null, null, null, Set.of(), "operator requested change", UUID.randomUUID());
     }
 
     private UUID getId(MediaConfiguration entity) {

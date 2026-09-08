@@ -29,7 +29,8 @@ class MediaConfigurationIT extends AbstractIntegrationTest {
 
     private static final Set<String> EVERY_OVERRIDABLE_FIELD = Set.of(
         "storageProvider", "baseUrl", "cdnUrl", "publicBaseUrl", "originalPath", "thumbnailPath",
-        "smallPath", "mediumPath", "largePath", "maxFileSizeBytes", "allowedMimeTypes", "variantSettings");
+        "smallPath", "mediumPath", "largePath", "maxFileSizeBytes", "allowedMimeTypes", "variantSettings",
+        "localRootDirectory", "s3Bucket", "s3Region", "s3EndpointOverride");
 
     /**
      * This row is shared, persistent application state (see TestFixtures'
@@ -48,7 +49,8 @@ class MediaConfigurationIT extends AbstractIntegrationTest {
     void resetToDefaults() {
         long currentVersion = jdbc.queryForObject("SELECT row_version FROM media_configuration LIMIT 1", Long.class);
         configuration.update(new UpdateCommand(currentVersion, null, null, null, null, null, null,
-            null, null, null, null, null, null, EVERY_OVERRIDABLE_FIELD, "test reset", UUID.randomUUID()));
+            null, null, null, null, null, null, null, null, null, null,
+            EVERY_OVERRIDABLE_FIELD, "test reset", UUID.randomUUID()));
     }
 
     @Test
@@ -110,6 +112,6 @@ class MediaConfigurationIT extends AbstractIntegrationTest {
 
     private UpdateCommand command(long expectedVersion, String baseUrl) {
         return new UpdateCommand(expectedVersion, null, baseUrl, null, null, null, null, null, null, null,
-            null, null, null, Set.of(), "integration test", UUID.randomUUID());
+            null, null, null, null, null, null, null, Set.of(), "integration test", UUID.randomUUID());
     }
 }

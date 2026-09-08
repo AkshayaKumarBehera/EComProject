@@ -62,6 +62,11 @@ export interface MediaConfigurationView {
   readonly maxFileSizeBytes: number;
   readonly allowedMimeTypes: readonly string[];
   readonly variantSettings: Readonly<Record<string, { width: number; height: number }>>;
+  /** Where bytes actually live for the local/s3 provider respectively — never a credential. */
+  readonly localRootDirectory: string;
+  readonly s3Bucket: string;
+  readonly s3Region: string;
+  readonly s3EndpointOverride: string;
   readonly overriddenFields: readonly string[];
   readonly lastUpdatedBy: string | null;
   readonly lastUpdatedAt: string | null;
@@ -81,6 +86,10 @@ export interface MediaConfigurationUpdate {
   readonly maxFileSizeBytes?: number | null;
   readonly allowedMimeTypes?: readonly string[] | null;
   readonly variantSettings?: Readonly<Record<string, { width: number; height: number }>> | null;
+  readonly localRootDirectory?: string | null;
+  readonly s3Bucket?: string | null;
+  readonly s3Region?: string | null;
+  readonly s3EndpointOverride?: string | null;
   readonly clearedFields?: readonly string[];
   readonly reason: string;
 }

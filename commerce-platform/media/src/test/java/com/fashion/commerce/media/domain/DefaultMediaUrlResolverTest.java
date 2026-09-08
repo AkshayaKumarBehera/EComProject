@@ -29,7 +29,8 @@ class DefaultMediaUrlResolverTest {
         when(configuration.effective()).thenReturn(new MediaConfigurationView(1, "local",
             "http://localhost:8080/media", "", publicBase,
             "original", "thumbnail", "small", "medium", "large",
-            50_000_000, List.of("image/jpeg"), Map.of(), List.of(), null, null));
+            50_000_000, List.of("image/jpeg"), Map.of(),
+            "./media-storage", null, null, null, List.of(), null, null));
     }
 
     @Test

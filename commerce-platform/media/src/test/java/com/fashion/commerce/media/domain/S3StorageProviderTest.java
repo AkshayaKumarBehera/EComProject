@@ -1,11 +1,15 @@
 package com.fashion.commerce.media.domain;
 
+import com.fashion.commerce.media.api.MediaConfigurationView;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.*;
+
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -15,6 +19,7 @@ import static org.mockito.Mockito.*;
 class S3StorageProviderTest {
 
     private S3Client mockClient;
+    private MediaConfigurationCache cache;
     private S3StorageProvider provider;
 
     @BeforeEach
@@ -24,7 +29,10 @@ class S3StorageProviderTest {
             new MediaProperties.Storage("s3", new MediaProperties.Storage.Local("./unused"),
                 new MediaProperties.Storage.S3("media-bucket", "ap-south-1", null)),
             null, null, null, null);
-        provider = new S3StorageProvider(properties, mockClient);
+        cache = new MediaConfigurationCache();
+        // An empty cache (never populated) falls back to MediaProperties above —
+        // exactly the "cache not warmed yet" case S3StorageProvider itself documents.
+        provider = new S3StorageProvider(properties, cache, mockClient);
     }
 
     @Test
@@ -87,5 +95,19 @@ class S3StorageProviderTest {
     @Test
     void provider_name_matches_the_media_storage_provider_configuration_value() {
         assertThat(provider.providerName()).isEqualTo("s3");
+    }
+
+    @Test
+    void an_administrator_override_bucket_wins_over_the_application_default() {
+        cache.set(new MediaConfigurationView(1, "s3", "http://localhost:8080/media", "", "http://localhost:8080/media",
+            "original", "thumbnail", "small", "medium", "large", 50_000_000,
+            List.of("image/jpeg"), Map.of(), "./unused", "admin-overridden-bucket", "ap-south-1", null,
+            List.of("s3Bucket"), null, null));
+
+        provider.store("products/abc/photo.jpg", "bytes".getBytes(), "image/jpeg");
+
+        var captor = org.mockito.ArgumentCaptor.forClass(PutObjectRequest.class);
+        verify(mockClient).putObject(captor.capture(), any(software.amazon.awssdk.core.sync.RequestBody.class));
+        assertThat(captor.getValue().bucket()).isEqualTo("admin-overridden-bucket");
     }
 }
