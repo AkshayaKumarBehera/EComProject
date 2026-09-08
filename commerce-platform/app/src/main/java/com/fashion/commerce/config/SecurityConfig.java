@@ -42,6 +42,22 @@ class SecurityConfig {
             .csrf(csrf -> csrf.disable())
             .cors(cors -> cors.configurationSource(adminCorsConfigurationSource()))
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .headers(headers -> headers
+                // This origin serves JSON, not pages — the storefront and back
+                // office are separate deployments that call it as an API. The
+                // one HTML this server can still emit is Spring Boot's own error
+                // page, to a browser that navigated here directly (a stray link,
+                // a mistyped URL) rather than sent an Accept header asking for
+                // JSON. That page is static and carries no third-party or
+                // attacker-controlled content, so "load nothing" is not merely
+                // safe here, it is the correct policy for the entire origin.
+                .contentSecurityPolicy(csp -> csp.policyDirectives(
+                    "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"))
+                // Spring Security's other defaults (nosniff, deny framing, HSTS)
+                // already cover the rest; only Referrer-Policy was actually
+                // absent when checked against a real response.
+                .referrerPolicy(referrer -> referrer
+                    .policy(org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)))
             .authorizeHttpRequests(auth -> auth
                 // Browsing and the whole guest path stay open: requiring a login to
                 // see a product page, or to build a cart, would be a conversion
