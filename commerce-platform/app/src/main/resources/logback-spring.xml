@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Text console by default — unchanged from Spring Boot's own out-of-the-box
+  behaviour, just with requestId added to the pattern (see application.yml).
+  A local `bootRun` or a laptop terminal should never have to read raw JSON
+  to follow what just happened.
+
+  JSON only behind the "prod" profile, which nothing activates by default:
+  a real deployment opts in with SPRING_PROFILES_ACTIVE=prod once it has a
+  log collector that wants structured lines, the same opt-in shape as the
+  jwt-secret warning and the rate limiter elsewhere in this hardening pass —
+  none of them change what a developer's own machine does unless asked.
+-->
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
+    <springProfile name="!prod">
+        <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+    </springProfile>
+
+    <springProfile name="prod">
+        <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder class="net.logstash.logback.encoder.LogstashEncoder"/>
+        </appender>
+    </springProfile>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+</configuration>

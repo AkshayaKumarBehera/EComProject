@@ -17,6 +17,14 @@ server:
   port: ${PORT:8080}
   error.include-message: never       # messages come from ProblemDetail, not the servlet
 
+# requestId comes from RequestCorrelationFilter via MDC — present on every
+# line logged while handling a request, blank outside one (a scheduled job,
+# application startup). Only the plain-text pattern; logback-spring.xml's
+# JSON encoder for the "prod" profile includes every MDC entry on its own.
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %5p [%X{requestId:-}] ${PID:- } --- [%15.15t] %-40.40logger{39} : %m%n%wEx"
+
 management:
   endpoints.web.exposure.include: health,info,metrics
   endpoint.health.probes.enabled: true

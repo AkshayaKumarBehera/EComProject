@@ -6,8 +6,10 @@ mapstruct = "1.6.3"
 archunit = "1.3.0"
 testcontainers = "1.20.3"
 springdoc = "2.6.0"
+logstashEncoder = "8.0"
 
 [libraries]
+logstash-encoder = { module = "net.logstash.logback:logstash-logback-encoder", version.ref = "logstashEncoder" }
 flyway-core = { module = "org.flywaydb:flyway-core", version.ref = "flyway" }
 flyway-postgres = { module = "org.flywaydb:flyway-database-postgresql", version.ref = "flyway" }
 postgresql = { module = "org.postgresql:postgresql", version = "42.7.4" }
