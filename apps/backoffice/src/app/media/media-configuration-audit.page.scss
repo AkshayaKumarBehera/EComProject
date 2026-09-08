@@ -1,0 +1,15 @@
+@use '../backoffice-ui' as ui;
+
+.head {
+  @include ui.page-head;
+
+  .back {
+    display: block;
+    margin-bottom: var(--s-2);
+    color: var(--c-ink-muted);
+    text-decoration: none;
+    font-size: var(--t-sm);
+  }
+}
+
+.card { @include ui.card; }

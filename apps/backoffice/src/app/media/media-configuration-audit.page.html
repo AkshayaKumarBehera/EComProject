@@ -1,0 +1,12 @@
+<div class="head">
+  <a routerLink="/media/configuration" class="back">← Media Settings</a>
+  <h1>Media Configuration Audit</h1>
+  <p>Every recorded change to media storage and URL configuration.</p>
+</div>
+
+<div class="card">
+  <app-data-grid [columns]="columns" [rows]="result()?.items ?? []" [rowKey]="rowKey"
+                  [totalCount]="result()?.totalCount ?? 0" [page]="page()" [size]="size"
+                  [loading]="loading()" emptyMessage="No changes recorded yet."
+                  (pageChange)="goTo($event)" />
+</div>

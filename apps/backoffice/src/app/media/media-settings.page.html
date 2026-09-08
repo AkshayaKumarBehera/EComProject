@@ -1,0 +1,188 @@
+@if (loading()) {
+  <app-loading-indicator />
+} @else if (effective(); as config) {
+  <div class="head">
+    <h1>Media Settings</h1>
+    <p>
+      Version {{ config.version }}
+      @if (config.lastUpdatedAt) {
+        · last changed {{ config.lastUpdatedAt | date:'medium' }}
+      }
+      @else {
+        · never changed since setup
+      }
+    </p>
+  </div>
+
+  @if (conflict()) {
+    <div class="banner danger">
+      <p>Someone else changed this configuration since you loaded it.</p>
+      <button type="button" class="ghost" (click)="reload()">Reload and reapply</button>
+    </div>
+  }
+
+  <div class="card">
+    <h2>Storage &amp; URLs</h2>
+
+    <div class="field-row">
+      <label>Storage provider
+        <input type="text" [(ngModel)]="storageProvider" [disabled]="isCleared('storageProvider')">
+      </label>
+      <span class="badge" [class.override]="isOverridden('storageProvider')">
+        {{ isOverridden('storageProvider') ? 'Override' : 'Default' }}
+      </span>
+      <button type="button" class="link" (click)="toggleReset('storageProvider')">
+        {{ isCleared('storageProvider') ? 'Keep' : 'Reset to default' }}
+      </button>
+    </div>
+
+    <div class="field-row">
+      <label>Base media URL
+        <input type="text" [(ngModel)]="baseUrl" [disabled]="isCleared('baseUrl')">
+      </label>
+      <span class="badge" [class.override]="isOverridden('baseUrl')">
+        {{ isOverridden('baseUrl') ? 'Override' : 'Default' }}
+      </span>
+      <button type="button" class="link" (click)="toggleReset('baseUrl')">
+        {{ isCleared('baseUrl') ? 'Keep' : 'Reset to default' }}
+      </button>
+    </div>
+
+    <div class="field-row">
+      <label>CDN URL
+        <input type="text" [(ngModel)]="cdnUrl" [disabled]="isCleared('cdnUrl')" placeholder="(none)">
+      </label>
+      <span class="badge" [class.override]="isOverridden('cdnUrl')">
+        {{ isOverridden('cdnUrl') ? 'Override' : 'Default' }}
+      </span>
+      <button type="button" class="link" (click)="toggleReset('cdnUrl')">
+        {{ isCleared('cdnUrl') ? 'Keep' : 'Reset to default' }}
+      </button>
+    </div>
+
+    <div class="field-row">
+      <label>Public media URL
+        <input type="text" [(ngModel)]="publicBaseUrl" [disabled]="isCleared('publicBaseUrl')">
+      </label>
+      <span class="badge" [class.override]="isOverridden('publicBaseUrl')">
+        {{ isOverridden('publicBaseUrl') ? 'Override' : 'Default' }}
+      </span>
+      <button type="button" class="link" (click)="toggleReset('publicBaseUrl')">
+        {{ isCleared('publicBaseUrl') ? 'Keep' : 'Reset to default' }}
+      </button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Paths</h2>
+    @for (field of ['originalPath', 'thumbnailPath', 'smallPath', 'mediumPath', 'largePath']; track field) {
+      <div class="field-row">
+        <label>{{ field }}
+          @switch (field) {
+            @case ('originalPath') { <input type="text" [(ngModel)]="originalPath" [disabled]="isCleared(field)"> }
+            @case ('thumbnailPath') { <input type="text" [(ngModel)]="thumbnailPath" [disabled]="isCleared(field)"> }
+            @case ('smallPath') { <input type="text" [(ngModel)]="smallPath" [disabled]="isCleared(field)"> }
+            @case ('mediumPath') { <input type="text" [(ngModel)]="mediumPath" [disabled]="isCleared(field)"> }
+            @case ('largePath') { <input type="text" [(ngModel)]="largePath" [disabled]="isCleared(field)"> }
+          }
+        </label>
+        <span class="badge" [class.override]="isOverridden(field)">{{ isOverridden(field) ? 'Override' : 'Default' }}</span>
+        <button type="button" class="link" (click)="toggleReset(field)">
+          {{ isCleared(field) ? 'Keep' : 'Reset to default' }}
+        </button>
+      </div>
+    }
+  </div>
+
+  <div class="card">
+    <h2>Upload limits</h2>
+
+    <div class="field-row">
+      <label>Maximum file size (MB)
+        <input type="number" min="1" [(ngModel)]="maxFileSizeMb" [disabled]="isCleared('maxFileSizeBytes')">
+      </label>
+      <span class="badge" [class.override]="isOverridden('maxFileSizeBytes')">
+        {{ isOverridden('maxFileSizeBytes') ? 'Override' : 'Default' }}
+      </span>
+      <button type="button" class="link" (click)="toggleReset('maxFileSizeBytes')">
+        {{ isCleared('maxFileSizeBytes') ? 'Keep' : 'Reset to default' }}
+      </button>
+    </div>
+
+    <div class="field-row">
+      <label>Allowed MIME types (comma-separated)
+        <input type="text" [(ngModel)]="allowedMimeTypesText" [disabled]="isCleared('allowedMimeTypes')">
+      </label>
+      <span class="badge" [class.override]="isOverridden('allowedMimeTypes')">
+        {{ isOverridden('allowedMimeTypes') ? 'Override' : 'Default' }}
+      </span>
+      <button type="button" class="link" (click)="toggleReset('allowedMimeTypes')">
+        {{ isCleared('allowedMimeTypes') ? 'Keep' : 'Reset to default' }}
+      </button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Image variant dimensions</h2>
+    <span class="badge" [class.override]="isOverridden('variantSettings')">
+      {{ isOverridden('variantSettings') ? 'Override' : 'Default' }}
+    </span>
+    <button type="button" class="link" (click)="toggleReset('variantSettings')">
+      {{ isCleared('variantSettings') ? 'Keep' : 'Reset all to default' }}
+    </button>
+
+    <div class="variant-grid">
+      @for (name of variants; track name) {
+        <div class="variant">
+          <span class="name">{{ name }}</span>
+          <label>W <input type="number" min="1" [(ngModel)]="variantForms[name].width"
+                          [ngModelOptions]="{standalone: true}" [disabled]="isCleared('variantSettings')"></label>
+          <label>H <input type="number" min="1" [(ngModel)]="variantForms[name].height"
+                          [ngModelOptions]="{standalone: true}" [disabled]="isCleared('variantSettings')"></label>
+        </div>
+      }
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Test before you save</h2>
+    <div class="actions">
+      <button type="button" class="ghost" (click)="validate()">Validate</button>
+      <button type="button" class="ghost" [disabled]="testing()" (click)="testConnection()">
+        {{ testing() ? 'Testing…' : 'Test storage connection' }}
+      </button>
+    </div>
+
+    @if (validation(); as result) {
+      <div class="result" [class.invalid]="!result.valid">
+        @if (result.errors.length > 0) {
+          <p class="label">Errors</p>
+          <ul>@for (e of result.errors; track e) { <li>{{ e }}</li> }</ul>
+        }
+        @if (result.warnings.length > 0) {
+          <p class="label">Warnings</p>
+          <ul>@for (w of result.warnings; track w) { <li>{{ w }}</li> }</ul>
+        }
+        @if (result.valid && result.errors.length === 0 && result.warnings.length === 0) {
+          <p class="ok">No issues found.</p>
+        }
+      </div>
+    }
+
+    @if (connectivity(); as c) {
+      <div class="result" [class.invalid]="!c.healthy">
+        <p>{{ c.message }}</p>
+      </div>
+    }
+  </div>
+
+  <div class="card save-bar">
+    <label class="reason">Reason for this change (required)
+      <input type="text" [(ngModel)]="reason" placeholder="e.g. Migrating to a new CDN provider">
+    </label>
+    <button type="button" class="btn" [disabled]="saving()" (click)="save()">
+      {{ saving() ? 'Saving…' : 'Save configuration' }}
+    </button>
+    <a routerLink="/media/configuration/audit" class="ghost">View audit trail</a>
+  </div>
+}

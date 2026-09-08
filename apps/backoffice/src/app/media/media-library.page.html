@@ -1,0 +1,43 @@
+<div class="head">
+  <h1>Media Library</h1>
+  <p>Every uploaded image, video and document, whatever it's attached to.</p>
+</div>
+
+<div class="card">
+  <form class="filters" (ngSubmit)="search()">
+    <input type="search" name="q" [(ngModel)]="query" placeholder="Search by file name, title or alt text">
+
+    <select name="mediaType" [(ngModel)]="mediaType">
+      <option value="">Any type</option>
+      @for (type of mediaTypes; track type) {
+        <option [value]="type">{{ type }}</option>
+      }
+    </select>
+
+    <select name="status" [(ngModel)]="status">
+      <option value="">Any status</option>
+      @for (s of statuses; track s) {
+        <option [value]="s">{{ s }}</option>
+      }
+    </select>
+
+    <button type="submit" class="ghost">Search</button>
+    <button type="button" class="ghost" (click)="clear()">Clear</button>
+  </form>
+
+  <label class="upload">
+    <select [(ngModel)]="uploadMediaType" [ngModelOptions]="{standalone: true}" [disabled]="uploading()">
+      @for (type of mediaTypes; track type) {
+        <option [value]="type">{{ type }}</option>
+      }
+    </select>
+    <input type="file" [disabled]="uploading()" (change)="onFileSelected($event)">
+    <span>{{ uploading() ? 'Uploading…' : 'Upload' }}</span>
+  </label>
+
+  <app-data-grid [columns]="columns" [rows]="result()?.items ?? []" [rowKey]="rowKey"
+                  [totalCount]="result()?.totalCount ?? 0" [page]="page()" [size]="size"
+                  [loading]="loading()" emptyMessage="No media yet." [clickableRows]="true"
+                  [selectable]="true" [bulkActions]="bulkActions"
+                  (pageChange)="goTo($event)" (rowClick)="open($event)" />
+</div>

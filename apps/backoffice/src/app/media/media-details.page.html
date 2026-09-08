@@ -1,0 +1,92 @@
+@if (loading()) {
+  <app-loading-indicator />
+} @else if (asset(); as a) {
+  <div class="head">
+    <a routerLink="/media" class="back">← Media Library</a>
+    <h1>{{ a.fileName ?? '(untitled)' }}</h1>
+    <p>{{ a.mimeType }} · {{ a.status }} · uploaded {{ a.createdAt | date:'medium' }}</p>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Preview</h2>
+      @if (a.mimeType.startsWith('image/')) {
+        <img class="preview" [src]="a.variantUrls['medium'] ?? a.variantUrls['original']" [alt]="a.altText ?? ''">
+      } @else {
+        <p class="empty">No preview for {{ a.mimeType }}.</p>
+      }
+      <a class="btn ghost" [href]="downloadUrl()">Download original</a>
+
+      <h3>Variants</h3>
+      <ul class="variants">
+        @for (name of variantNames; track name) {
+          <li>
+            <span class="name">{{ name }}</span>
+            @if (a.variantDimensions[name]; as dims) {
+              <span class="dims">{{ dims.width }}×{{ dims.height }}</span>
+            } @else if (name !== 'original') {
+              <span class="dims muted">not generated — serving original</span>
+            }
+          </li>
+        }
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>Metadata</h2>
+      <label>Alt text
+        <input type="text" [(ngModel)]="altText" [ngModelOptions]="{standalone: true}">
+      </label>
+      <label>Title
+        <input type="text" [(ngModel)]="title" [ngModelOptions]="{standalone: true}">
+      </label>
+      <button type="button" class="btn" [disabled]="saving()" (click)="saveMetadata()">
+        {{ saving() ? 'Saving…' : 'Save' }}
+      </button>
+
+      <h3>Replace file</h3>
+      <label class="upload">
+        <input type="file" [disabled]="replacing()" (change)="onReplaceSelected($event)">
+        <span>{{ replacing() ? 'Replacing…' : 'Choose a new file' }}</span>
+      </label>
+
+      <h3>Danger zone</h3>
+      <button type="button" class="btn danger" (click)="deleteAsset()">Delete this asset</button>
+    </div>
+
+    <div class="card wide">
+      <h2>Assignment</h2>
+      <form class="assign-form" (ngSubmit)="assign()">
+        <select name="targetType" [(ngModel)]="assignTargetType">
+          @for (t of targetTypes; track t) {
+            <option [value]="t">{{ t }}</option>
+          }
+        </select>
+        <input type="text" name="targetId" [(ngModel)]="assignTargetId" placeholder="Target ID"
+               (blur)="loadAssignmentsFor(assignTargetType, assignTargetId)">
+        <input type="text" name="usage" [(ngModel)]="assignUsage" placeholder="Usage (e.g. GALLERY)">
+        <button type="submit" class="btn">Assign</button>
+      </form>
+
+      @if (assignments().length > 0) {
+        <ul class="assignments">
+          @for (item of assignments(); track item.assignmentId; let i = $index; let last = $last) {
+            <li>
+              <span class="usage">{{ item.usage }}</span>
+              @if (item.primary) { <span class="pill">Primary</span> }
+              <span class="grow"></span>
+              <button type="button" class="icon" [disabled]="i === 0" (click)="move(item, -1)">↑</button>
+              <button type="button" class="icon" [disabled]="last" (click)="move(item, 1)">↓</button>
+              @if (!item.primary) {
+                <button type="button" class="ghost" (click)="setPrimary(item)">Set primary</button>
+              }
+              <button type="button" class="ghost danger" (click)="unassign(item)">Remove</button>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="empty">Enter a target ID above to see its current gallery.</p>
+      }
+    </div>
+  </div>
+}

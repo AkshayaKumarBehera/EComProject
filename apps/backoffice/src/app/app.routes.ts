@@ -32,6 +32,10 @@ import { CouponEditPageComponent } from './coupons/coupon-edit.page';
 import { AuditAdminPageComponent } from './audit/audit.page';
 import { DashboardAdminPageComponent } from './dashboard/dashboard.page';
 import { ReportsAdminPageComponent } from './reports/reports.page';
+import { MediaLibraryPageComponent } from './media/media-library.page';
+import { MediaDetailsPageComponent } from './media/media-details.page';
+import { MediaSettingsPageComponent } from './media/media-settings.page';
+import { MediaConfigurationAuditPageComponent } from './media/media-configuration-audit.page';
 
 /**
  * The whole app is the back office now — this used to be a route tree mounted
@@ -78,6 +82,22 @@ export const routes: Routes = [
         canActivate: [staffAuthGuard], data: { title: 'New category', roles: ['ADMIN', 'MERCHANDISER'] } },
       { path: 'categories/:code', component: CategoryEditPageComponent,
         canActivate: [staffAuthGuard], data: { title: 'Edit category', roles: ['ADMIN', 'MERCHANDISER'] } },
+      // /media/configuration** must come before /media/:id — otherwise the
+      // param route would swallow it.
+      { path: 'media/configuration', component: MediaSettingsPageComponent,
+        canActivate: [staffAuthGuard],
+        data: { title: 'Media Settings', roles: ['ADMIN', 'SUPER_ADMIN', 'MEDIA_MANAGER'] } },
+      { path: 'media/configuration/audit', component: MediaConfigurationAuditPageComponent,
+        canActivate: [staffAuthGuard],
+        data: { title: 'Media Configuration Audit', roles: ['ADMIN', 'SUPER_ADMIN', 'MEDIA_MANAGER'] } },
+      { path: 'media', component: MediaLibraryPageComponent,
+        canActivate: [staffAuthGuard],
+        data: { title: 'Media Library',
+                roles: ['ADMIN', 'SUPER_ADMIN', 'MEDIA_MANAGER', 'CATALOG_MANAGER', 'CONTENT_MANAGER', 'MERCHANDISER'] } },
+      { path: 'media/:id', component: MediaDetailsPageComponent,
+        canActivate: [staffAuthGuard],
+        data: { title: 'Media Details',
+                roles: ['ADMIN', 'SUPER_ADMIN', 'MEDIA_MANAGER', 'CATALOG_MANAGER', 'CONTENT_MANAGER', 'MERCHANDISER'] } },
       { path: 'stores', component: StoresAdminPageComponent,
         canActivate: [staffAuthGuard], data: { title: 'Stores', roles: ['ADMIN'] } },
       { path: 'stores/new', component: StoreEditPageComponent,
