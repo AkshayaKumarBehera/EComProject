@@ -77,13 +77,6 @@ commerce:
     # password everyone has. Remove both once the account is in use.
     bootstrap-email: ${COMMERCE_STAFF_EMAIL:}
     bootstrap-password: ${COMMERCE_STAFF_PASSWORD:}
-  media:
-    # A CDN origin in production; the default serves the seeded placeholders from
-    # this application's own static resources so a fresh clone renders images
-    # with no setup. Point local-directory at a folder to serve real files
-    # instead — that handler stays off until it is set.
-    base-url: ${COMMERCE_MEDIA_BASE_URL:/media}
-    local-directory: ${COMMERCE_MEDIA_DIR:}
   payment:
     # Every gateway below registers as its own bean when enabled; none of them
     # replace another. Which one a payment actually uses is decided per

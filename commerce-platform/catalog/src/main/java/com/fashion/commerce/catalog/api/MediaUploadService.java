@@ -13,8 +13,9 @@ public interface MediaUploadService {
     record UploadedMedia(UUID mediaId, String url) {}
 
     /**
-     * @throws com.fashion.commerce.shared.error.BusinessException (SERVICE_UNAVAILABLE) if no
-     *         storage directory is configured — see {@code commerce.media.local-directory}
+     * @throws com.fashion.commerce.shared.error.BusinessException (BAD_REQUEST) if the file's
+     *         type, size, dimensions or content signature fail validation — see
+     *         {@code media.api.MediaAssetService.upload}, which this delegates to
      */
     UploadedMedia upload(String originalFilename, String contentType, byte[] content);
 }
