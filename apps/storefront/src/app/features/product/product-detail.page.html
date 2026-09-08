@@ -38,9 +38,10 @@
                  it saves. -->
             <button type="button" class="zoom-trigger" (click)="openZoom()"
                     [attr.aria-label]="'View larger image of ' + (view.copy?.name ?? view.product.name)">
-              <img [src]="image.url" [alt]="view.copy?.name ?? view.product.name"
+              <app-responsive-media [variantUrls]="image.variantUrls"
+                   [alt]="view.copy?.name ?? view.product.name"
                    [width]="image.width ?? 720" [height]="image.height ?? 960"
-                   decoding="async" loading="eager" fetchpriority="high">
+                   loading="eager" fetchPriority="high" />
               <span class="zoom-hint" aria-hidden="true">⊕</span>
             </button>
           </figure>

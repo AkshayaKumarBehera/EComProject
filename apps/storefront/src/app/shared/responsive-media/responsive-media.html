@@ -1,0 +1,7 @@
+<picture>
+  <source media="(min-width: 1024px)" [srcset]="variantUrls()['large'] ?? variantUrls()['original']">
+  <source media="(min-width: 640px)" [srcset]="variantUrls()['medium'] ?? variantUrls()['original']">
+  <img [src]="variantUrls()['small'] ?? variantUrls()['original']" [alt]="alt()"
+       [attr.width]="width()" [attr.height]="height()" [attr.loading]="loading()"
+       [attr.fetchpriority]="fetchPriority()" decoding="async">
+</picture>

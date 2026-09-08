@@ -288,6 +288,7 @@ describe('product detail — gallery follows the variant', () => {
   const media = (name: string): MediaView => ({
     mediaId: name, storageKey: name, url: `/media/${name}.svg`, format: 'zoom',
     width: 720, height: 960, usage: 'GALLERY', fallback: false,
+    variantUrls: { original: `/media/${name}.svg` },
   });
 
   const variants: SellableVariant[] = [

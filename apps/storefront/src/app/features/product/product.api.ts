@@ -33,6 +33,8 @@ export interface MediaView {
   readonly height: number | null;
   readonly usage: string;
   readonly fallback: boolean;
+  /** Every generated size, keyed by name — what ResponsiveMediaComponent builds a srcset from. Never build a URL from this client-side; every value here is already resolved server-side. */
+  readonly variantUrls: Readonly<Record<string, string>>;
 }
 
 /** The words on the page. Summary and description may be absent. */

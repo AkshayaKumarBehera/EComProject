@@ -103,7 +103,8 @@ class DefaultMediaService implements MediaService {
         String url = fallback ? asset.variantUrls().get("original") : asset.variantUrls().get(format);
         Integer width = fallback ? asset.width() : actualDimensions != null ? actualDimensions.width() : asset.width();
         Integer height = fallback ? asset.height() : actualDimensions != null ? actualDimensions.height() : asset.height();
-        return new MediaView(asset.id(), null, url, format, width, height, assignment.usage(), fallback);
+        return new MediaView(asset.id(), null, url, format, width, height, assignment.usage(), fallback,
+            asset.variantUrls());
     }
 
     private Product requireProduct(String productCode) {

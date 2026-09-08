@@ -16,6 +16,7 @@ import { WishlistSummary } from '../wishlist/wishlist.models';
 import { AuthStore } from '../user/auth.store';
 import { CartStore } from '../cart/cart.store';
 import { ProductReviewsComponent } from '../review/product-reviews';
+import { ResponsiveMediaComponent } from '../../shared/responsive-media/responsive-media';
 
 /**
  * The product page.
@@ -31,7 +32,8 @@ import { ProductReviewsComponent } from '../review/product-reviews';
 @Component({
   selector: 'app-product-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, SiteHeaderComponent, SiteFooterComponent, ProductReviewsComponent, ProductRailComponent],
+  imports: [FormsModule, SiteHeaderComponent, SiteFooterComponent, ProductReviewsComponent,
+            ProductRailComponent, ResponsiveMediaComponent],
   templateUrl: './product-detail.page.html',
   styleUrl: './product-detail.page.scss',
 })
