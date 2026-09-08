@@ -34,11 +34,17 @@ export class BreadcrumbComponent {
   );
 
   private currentTitle(): string {
-    let node = this.route.root;
+    let node: ActivatedRoute | null = this.route.root;
     let title = '';
-    while (node.firstChild) {
+    // Optional chaining on snapshot/data, not just firstChild: right after a
+    // redirect (login lands on '/', which immediately forwards to
+    // '/dashboard'), this can run before every node in the chain has a
+    // resolved snapshot yet — the crash this shipped with on the very first
+    // real browser session, past every ng build and IT test that never
+    // exercised an actual navigation.
+    while (node?.firstChild) {
       node = node.firstChild;
-      const routeTitle = node.snapshot.data['title'] as string | undefined;
+      const routeTitle = node.snapshot?.data?.['title'] as string | undefined;
       if (routeTitle) title = routeTitle;
     }
     return title;

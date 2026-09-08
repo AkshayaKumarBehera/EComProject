@@ -37,4 +37,27 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getStatus()).isEqualTo(HttpStatus.NOT_FOUND.value());
         assertThat(response.getDetail()).contains("ORD-1");
     }
+
+    @Test
+    void an_oversized_upload_gets_413_not_a_generic_500() {
+        // The real shape observed from a live upload: the servlet container's
+        // own IllegalStateException, wrapping the size-limit exception as its
+        // cause, rather than Spring's MaxUploadSizeExceededException.
+        IllegalStateException containerLevel = new IllegalStateException(
+            "org.apache.tomcat.util.http.fileupload.impl.SizeLimitExceededException: "
+            + "the request was rejected because its size (30733184) exceeds the configured maximum (10485760)");
+
+        ProblemDetail response = handler.onIllegalState(containerLevel);
+
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.PAYLOAD_TOO_LARGE.value());
+        assertThat(response.getProperties()).containsEntry("code", "payload_too_large");
+    }
+
+    @Test
+    void an_unrelated_illegal_state_still_falls_back_to_the_generic_handler() {
+        ProblemDetail response = handler.onIllegalState(new IllegalStateException("bean not initialised"));
+
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR.value());
+        assertThat(response.getProperties()).containsEntry("code", "internal_error");
+    }
 }

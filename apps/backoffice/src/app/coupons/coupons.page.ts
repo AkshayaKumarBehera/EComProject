@@ -35,7 +35,7 @@ export class CouponsAdminPageComponent {
   }
 
   protected open(coupon: CouponView): void {
-    void this.router.navigate([coupon.code]);
+    void this.router.navigate(['/coupons', coupon.code]);
   }
 
   private async load(): Promise<void> {

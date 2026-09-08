@@ -27,12 +27,26 @@ export class StaffLoginPageComponent {
     try {
       await this.auth.signIn(this.email.trim(), this.password);
       void this.router.navigateByUrl('/');
-    } catch {
-      // The backend deliberately gives one message for unknown, suspended and
-      // wrong-password alike, so the console repeats it rather than guessing.
-      this.error.set('Sign-in failed');
+    } catch (failure: unknown) {
+      this.error.set(this.describe(failure));
     } finally {
       this.busy.set(false);
     }
+  }
+
+  /**
+   * A wrong password, an unreachable backend and a rate limit are different
+   * problems with different fixes, and showing the same "Sign-in failed" for
+   * all three turns every non-credential failure into a wild goose chase —
+   * exactly what happened chasing this down the first time. The backend's
+   * own "Sign-in failed" (for unknown/suspended/wrong-password alike, on
+   * purpose — see StaffAuthenticationService) still comes through unchanged;
+   * this only adds detail for everything that isn't that.
+   */
+  private describe(failure: unknown): string {
+    const problem = failure as { status?: number; error?: { detail?: string } };
+    if (problem?.status === 0) return 'Cannot reach the server. Check that it is running.';
+    if (problem?.status === 429) return problem.error?.detail ?? 'Too many attempts. Please wait and try again.';
+    return problem?.error?.detail ?? 'Sign-in failed';
   }
 }

@@ -35,7 +35,7 @@ export class PromotionsAdminPageComponent {
   }
 
   protected open(promotion: PromotionSummary): void {
-    void this.router.navigate([promotion.code]);
+    void this.router.navigate(['/promotions', promotion.code]);
   }
 
   private async load(): Promise<void> {

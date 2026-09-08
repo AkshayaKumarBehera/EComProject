@@ -37,7 +37,7 @@ export class StoresAdminPageComponent {
   }
 
   protected open(store: StoreView): void {
-    void this.router.navigate([store.code]);
+    void this.router.navigate(['/stores', store.code]);
   }
 
   private async load(): Promise<void> {

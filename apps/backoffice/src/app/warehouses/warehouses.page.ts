@@ -36,7 +36,7 @@ export class WarehousesAdminPageComponent {
   }
 
   protected open(warehouse: WarehouseView): void {
-    void this.router.navigate([warehouse.code]);
+    void this.router.navigate(['/warehouses', warehouse.code]);
   }
 
   private async load(): Promise<void> {

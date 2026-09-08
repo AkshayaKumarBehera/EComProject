@@ -35,7 +35,7 @@ export class CategoriesAdminPageComponent {
   }
 
   protected open(category: AdminCategoryView): void {
-    void this.router.navigate([category.code]);
+    void this.router.navigate(['/categories', category.code]);
   }
 
   private async load(): Promise<void> {

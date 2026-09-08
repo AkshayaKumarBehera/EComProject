@@ -49,7 +49,7 @@ export class CustomersAdminPageComponent {
   }
 
   protected open(customer: CustomerSummary): void {
-    void this.router.navigate([customer.id]);
+    void this.router.navigate(['/customers', customer.id]);
   }
 
   private async load(): Promise<void> {

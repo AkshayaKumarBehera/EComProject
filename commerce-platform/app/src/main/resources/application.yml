@@ -27,6 +27,18 @@ spring:
     hibernate.ddl-auto: validate     # Flyway owns the schema; Hibernate only verifies
     open-in-view: false              # avoids lazy-loading in the view layer
     properties.hibernate.jdbc.time_zone: UTC
+  servlet:
+    multipart:
+      # Never set explicitly before, so /admin/v1/catalog/media/upload ran on
+      # Tomcat's own internal default (10MB) with no one having chosen it —
+      # discovered when a real product photo upload was rejected outright.
+      # Product photography (especially an unprocessed camera original) can
+      # comfortably exceed that; 50MB clears real files with room to spare
+      # without leaving the limit effectively unbounded on an endpoint that,
+      # while ADMIN/MERCHANDISER-gated, still writes whatever it's given to
+      # storage.
+      max-file-size: 50MB
+      max-request-size: 50MB
   flyway:
     enabled: true
     locations: classpath:db/migration

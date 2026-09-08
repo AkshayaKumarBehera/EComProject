@@ -48,7 +48,7 @@ export class ProductsAdminPageComponent {
   }
 
   protected open(product: AdminProductSummary): void {
-    void this.router.navigate([product.code]);
+    void this.router.navigate(['/products', product.code]);
   }
 
   private async load(): Promise<void> {

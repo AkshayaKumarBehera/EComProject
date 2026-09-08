@@ -45,7 +45,7 @@ export class OrdersAdminPageComponent {
   }
 
   protected open(order: AdminOrderSummary): void {
-    void this.router.navigate([order.orderNumber]);
+    void this.router.navigate(['/orders', order.orderNumber]);
   }
 
   private async load(): Promise<void> {

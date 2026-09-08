@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -55,6 +56,39 @@ public class GlobalExceptionHandler {
             .toList();
         pd.setProperty("errors", errors);
         return pd;
+    }
+
+    /**
+     * A multipart upload over the configured limit is rejected by the servlet
+     * container while parsing the body — observed reaching here as a plain
+     * {@code IllegalStateException} rather than Spring's own {@code
+     * MaxUploadSizeExceededException}, because a filter earlier in the chain
+     * touching the request's parameters/parts on a multipart POST forces that
+     * parse to happen before Spring's multipart resolver gets to wrap it.
+     * Matched by message content — the same heuristic Spring's own {@code
+     * StandardMultipartHttpServletRequest} uses internally — since there is
+     * no dedicated exception type available at this layer to catch instead.
+     */
+    @ExceptionHandler(IllegalStateException.class)
+    public ProblemDetail onIllegalState(IllegalStateException ex) {
+        if (indicatesSizeLimit(ex)) {
+            log.warn("Upload rejected as too large: {}", ex.getMessage());
+            ProblemDetail pd = ProblemDetail.forStatusAndDetail(
+                HttpStatus.PAYLOAD_TOO_LARGE, "The uploaded file is too large.");
+            pd.setTitle("PAYLOAD_TOO_LARGE");
+            pd.setProperty("code", "payload_too_large");
+            return pd;
+        }
+        return onUnexpected(ex);
+    }
+
+    private boolean indicatesSizeLimit(Throwable ex) {
+        for (Throwable t = ex; t != null; t = t.getCause()) {
+            if (t.getMessage() != null && t.getMessage().toLowerCase(Locale.ROOT).contains("size")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
