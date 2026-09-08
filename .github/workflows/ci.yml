@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Integration tests boot real Postgres via Testcontainers rather than
+      # H2 or a mock — see AbstractIntegrationTest's own comment on why.
+      # GitHub's ubuntu-latest runners ship Docker already, so this needs no
+      # extra setup here.
+      - name: Test
+        working-directory: commerce-platform
+        run: ./gradlew test
+
+      - name: Publish test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-results
+          path: commerce-platform/app/build/reports/tests/test
+          retention-days: 7
+
+  storefront:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/storefront
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: apps/storefront/package-lock.json
+
+      - run: npm ci
+      - run: npm run build
+      - run: npx ng test --watch=false
+
+  backoffice:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/backoffice
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: apps/backoffice/package-lock.json
+
+      - run: npm ci
+      - run: npm run build
+      # No unit-test step: this app has no spec files yet, and its test
+      # runner exits non-zero on an empty suite rather than passing
+      # trivially — added the day the first one lands, not before.

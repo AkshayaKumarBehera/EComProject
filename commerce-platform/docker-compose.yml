@@ -1,0 +1,41 @@
+# Local development only — brings up Postgres and the app together so
+# `docker compose up` is the entire "get it running" instruction. Nothing
+# here is meant to be how this runs in production; a real deployment sets
+# its own DB_* and COMMERCE_* environment variables from a secret manager,
+# not from a file checked into the repository.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: commerce
+      POSTGRES_USER: commerce
+      POSTGRES_PASSWORD: commerce
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U commerce"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/commerce
+      DB_USER: commerce
+      DB_PASSWORD: commerce
+      # Real value, not application.yml's checked-in default — compose is
+      # still meant for more than a solo laptop (a shared local stack, a
+      # quick demo), and that default is the one UserProperties now warns
+      # loudly about at startup.
+      COMMERCE_JWT_SECRET: local-compose-only-secret-change-before-sharing
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres-data:

@@ -1,0 +1,9 @@
+**/build/
+.gradle/
+*.log
+
+# Committed, but pins one developer's own local JDK install path — real
+# outside this one machine, and fatal to a Gradle invocation anywhere else,
+# container included. Excluding it here lets the container fall back to the
+# JDK 21 toolchain resolution build.gradle.kts already declares.
+gradle.properties
