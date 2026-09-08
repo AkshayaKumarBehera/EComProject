@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.Set;
 import java.util.UUID;
@@ -24,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class MediaConfigurationIT extends AbstractIntegrationTest {
 
     @Autowired MediaConfigurationService configuration;
+    @Autowired JdbcTemplate jdbc;
 
     private static final Set<String> EVERY_OVERRIDABLE_FIELD = Set.of(
         "storageProvider", "baseUrl", "cdnUrl", "publicBaseUrl", "originalPath", "thumbnailPath",
@@ -34,14 +36,19 @@ class MediaConfigurationIT extends AbstractIntegrationTest {
      * own note on why it is not truncated between tests) — resetting it
      * through the real API, rather than relying on database truncation,
      * keeps this test class self-sufficient regardless of what ran before it.
+     *
+     * <p>The reset version comes from a raw JDBC read, not
+     * {@code configuration.effective()}: a different IT class using its own
+     * distinct Spring context (one with {@code @AutoConfigureMockMvc}, say)
+     * caches this same physical row independently, and that cache has no way
+     * to learn about a write made through a different context. Only a
+     * literal query sees the row's actual current version.
      */
     @BeforeEach
     void resetToDefaults() {
-        MediaConfigurationView current = configuration.effective();
-        if (!current.overriddenFields().isEmpty()) {
-            configuration.update(new UpdateCommand(current.version(), null, null, null, null, null, null,
-                null, null, null, null, null, null, EVERY_OVERRIDABLE_FIELD, "test reset", UUID.randomUUID()));
-        }
+        long currentVersion = jdbc.queryForObject("SELECT row_version FROM media_configuration LIMIT 1", Long.class);
+        configuration.update(new UpdateCommand(currentVersion, null, null, null, null, null, null,
+            null, null, null, null, null, null, EVERY_OVERRIDABLE_FIELD, "test reset", UUID.randomUUID()));
     }
 
     @Test

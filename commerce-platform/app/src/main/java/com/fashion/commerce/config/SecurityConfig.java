@@ -151,6 +151,20 @@ class SecurityConfig {
                 .requestMatchers("/admin/v1/reports/**")
                     .hasAnyRole("ADMIN", "MERCHANDISER", "FINANCE_MANAGER", "REPORT_VIEWER")
 
+                // Storage/URL configuration is a different trust boundary than
+                // uploading a photo — matches MEDIA_CONFIGURATION_MANAGE's
+                // seeded holders exactly (ADMIN/SUPER_ADMIN/MEDIA_MANAGER).
+                // Matched before the broader media rule below.
+                .requestMatchers("/admin/v1/media/configuration/**")
+                    .hasAnyRole("ADMIN", "SUPER_ADMIN", "MEDIA_MANAGER")
+                // Everyday asset management — matches MEDIA_ASSET_MANAGE's
+                // seeded holders: catalog/content/merchandising can all
+                // upload and assign, only the two roles above can touch
+                // where those files live or what URL scheme serves them.
+                .requestMatchers("/admin/v1/media/**")
+                    .hasAnyRole("ADMIN", "SUPER_ADMIN", "MEDIA_MANAGER", "CATALOG_MANAGER",
+                                "CONTENT_MANAGER", "MERCHANDISER")
+
                 // Returns are split deliberately. Customer service decides
                 // whether one is accepted and books the collection; certifying
                 // that a garment came back resellable, and releasing the money,
