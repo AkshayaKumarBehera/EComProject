@@ -69,9 +69,10 @@ public class ProductIndexRepository {
               LEFT JOIN product_translation tf ON tf.product_id = p.id AND tf.locale = ?
               LEFT JOIN brand b ON b.id = p.brand_id
               LEFT JOIN LATERAL (
-                    SELECT md.storage_key FROM product_media pm
-                      JOIN media md ON md.id = pm.media_id
-                     WHERE pm.product_id = p.id AND pm.variant_id IS NULL
+                    SELECT md.storage_key FROM media_assignment pm
+                      JOIN media_asset md ON md.id = pm.media_id
+                     WHERE pm.target_type = 'PRODUCT' AND pm.target_id = p.id
+                       AND pm.variant_id IS NULL
                      ORDER BY pm.position LIMIT 1) m ON true
              WHERE p.status = 'ACTIVE'
             """,

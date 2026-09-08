@@ -28,6 +28,7 @@ class CatalogEventsIT extends AbstractIntegrationTest {
     @Autowired AttributeService attributes;
     @Autowired CategoryService categories;
     @Autowired MediaService media;
+    @Autowired MediaUploadService mediaUpload;
     @Autowired ProductReferenceService references;
     @Autowired OutboxEventRepository outbox;
     @Autowired TransactionTemplate tx;
@@ -216,8 +217,8 @@ class CatalogEventsIT extends AbstractIntegrationTest {
         fixtures.variant(target, "PALAZZO-001-M");
 
         tx.executeWithoutResult(s -> {
-            UUID asset = media.register("catalog/kurta.svg", "image/svg+xml", 600, 800);
-            media.attachToProduct("KURTA-001", null, asset, "GALLERY", 0);
+            var uploaded = mediaUpload.upload("kurta.svg", "image/svg+xml", "<svg></svg>".getBytes());
+            media.attachToProduct("KURTA-001", null, uploaded.mediaId(), "GALLERY", 0);
             references.link("KURTA-001", "PALAZZO-001", "COMPLETE_THE_LOOK", 0);
         });
 

@@ -9,6 +9,11 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 /**
  * Real PostgreSQL, real Flyway. Testing price resolution or reservation
  * concurrency against H2 or a mock would prove nothing — both behaviours
@@ -23,6 +28,26 @@ public abstract class AbstractIntegrationTest {
             .withDatabaseName("commerce").withUsername("commerce").withPassword("commerce");
 
     static { POSTGRES.start(); }   // shared across all ITs; ryuk reaps it
+
+    /**
+     * Computed exactly once — a {@code DynamicPropertyRegistry} supplier can
+     * be invoked more than once as the environment resolves it, and a lambda
+     * that called {@code Files.createTempDirectory} directly would silently
+     * hand out a different, empty directory on a later call than whichever
+     * one actually received an upload's bytes. Also the single source of
+     * truth for any subclass (see {@code MerchandisingApiIT}) that needs to
+     * inspect the real files landing here — a subclass must never declare
+     * its own competing {@code @DynamicPropertySource} for this same key.
+     */
+    protected static final Path MEDIA_STORAGE_DIR = createTempMediaDir();
+
+    private static Path createTempMediaDir() {
+        try {
+            return Files.createTempDirectory("commerce-media-it");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {
@@ -58,6 +83,12 @@ public abstract class AbstractIntegrationTest {
         // is short enough for that and long enough that a tight, in-process
         // loop of MockMvc calls reliably finishes inside a single window.
         registry.add("commerce.rate-limit.window", () -> "2s");
+
+        // A real, harmless temp directory rather than the working-directory-relative
+        // default (./media-storage) — the media module's own upload path is exercised
+        // for real here (see CatalogEventsIT), and tests must not write into the
+        // checked-out repository.
+        registry.add("media.storage.local.root-directory", MEDIA_STORAGE_DIR::toString);
     }
 
     @Autowired private JdbcTemplate jdbc;

@@ -2,9 +2,15 @@ package com.fashion.commerce.it;
 
 import com.fashion.commerce.catalog.api.*;
 import com.fashion.commerce.shared.error.BusinessException;
+import com.fashion.commerce.shared.outbox.OutboxDispatcher;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.*;
@@ -13,6 +19,8 @@ import static org.assertj.core.api.Assertions.*;
 class MediaAndReferencesIT extends AbstractIntegrationTest {
 
     @Autowired MediaService media;
+    @Autowired MediaUploadService mediaUpload;
+    @Autowired OutboxDispatcher outbox;
     @Autowired ProductReferenceService references;
 
     UUID product, navy, red;
@@ -25,59 +33,59 @@ class MediaAndReferencesIT extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("a requested rendition is served when it exists")
+    @DisplayName("a requested variant is served, smaller than the original, when it has been generated")
     void rendition_is_served() {
-        UUID asset = media.register("master/kurta.jpg", "image/jpeg", 2000, 3000);
-        media.addRendition(asset, "thumbnail", "thumbs/kurta.webp", 200, 300);
-        media.attachToProduct("KURTA-001", null, asset, "GALLERY", 0);
+        var uploaded = upload("kurta.jpg", 400, 600);
+        media.attachToProduct("KURTA-001", null, uploaded.mediaId(), "GALLERY", 0);
+        outbox.drain(); // forces the async variant-generation handler to run now, not eventually
 
         MediaView view = media.galleryFor("KURTA-001", null, "thumbnail").getFirst();
 
-        assertThat(view.storageKey()).isEqualTo("thumbs/kurta.webp");
-        assertThat(view.width()).isEqualTo(200);
+        assertThat(view.url()).isNotEqualTo(uploaded.url());
+        assertThat(view.width()).isLessThan(400);
         assertThat(view.fallback()).isFalse();
     }
 
     @Test
     @DisplayName("a missing rendition falls back to the master and says so")
     void missing_rendition_falls_back() {
-        UUID asset = media.register("master/kurta.jpg", "image/jpeg", 2000, 3000);
-        media.attachToProduct("KURTA-001", null, asset, "GALLERY", 0);
+        var uploaded = upload("kurta.jpg", 400, 600);
+        media.attachToProduct("KURTA-001", null, uploaded.mediaId(), "GALLERY", 0);
 
-        // rendition generation is asynchronous — a just-uploaded image has none yet
+        // No outbox.drain() — a just-uploaded image has no variant yet.
         MediaView view = media.galleryFor("KURTA-001", null, "thumbnail").getFirst();
 
-        assertThat(view.storageKey())
+        assertThat(view.url())
             .as("serving the master briefly beats serving a broken image")
-            .isEqualTo("master/kurta.jpg");
+            .isEqualTo(uploaded.url());
         assertThat(view.fallback()).isTrue();
     }
 
     @Test
     @DisplayName("variant photography wins over the style gallery")
     void variant_gallery_wins() {
-        UUID styleShot = media.register("master/style.jpg", "image/jpeg", 2000, 3000);
-        UUID navyShot  = media.register("master/navy.jpg",  "image/jpeg", 2000, 3000);
-        media.attachToProduct("KURTA-001", null, styleShot, "GALLERY", 0);
-        media.attachToProduct("KURTA-001", navy, navyShot,  "GALLERY", 0);
+        var styleShot = upload("style.jpg", 400, 600);
+        var navyShot  = upload("navy.jpg", 400, 600);
+        media.attachToProduct("KURTA-001", null, styleShot.mediaId(), "GALLERY", 0);
+        media.attachToProduct("KURTA-001", navy, navyShot.mediaId(), "GALLERY", 0);
 
-        assertThat(media.galleryFor("KURTA-001", navy, "zoom"))
+        assertThat(media.galleryFor("KURTA-001", navy, "original"))
             .singleElement()
-            .extracting(MediaView::storageKey)
+            .extracting(MediaView::url)
             .as("showing the style shot next to the navy swatch is the classic PDP bug")
-            .isEqualTo("master/navy.jpg");
+            .isEqualTo(navyShot.url());
     }
 
     @Test
     @DisplayName("a variant without its own photography falls back to the style gallery")
     void variant_without_photography_uses_style() {
-        UUID styleShot = media.register("master/style.jpg", "image/jpeg", 2000, 3000);
-        media.attachToProduct("KURTA-001", null, styleShot, "GALLERY", 0);
+        var styleShot = upload("style.jpg", 400, 600);
+        media.attachToProduct("KURTA-001", null, styleShot.mediaId(), "GALLERY", 0);
 
-        assertThat(media.galleryFor("KURTA-001", red, "zoom"))
+        assertThat(media.galleryFor("KURTA-001", red, "original"))
             .singleElement()
-            .extracting(MediaView::storageKey)
-            .isEqualTo("master/style.jpg");
+            .extracting(MediaView::url)
+            .isEqualTo(styleShot.url());
     }
 
     @Test
@@ -132,5 +140,17 @@ class MediaAndReferencesIT extends AbstractIntegrationTest {
             references.link("KURTA-001", "DUPATTA-001", "FREQUENTLY_BOUGHT", 0))
             .isInstanceOf(BusinessException.class)
             .hasMessageContaining("Unknown reference type");
+    }
+
+    /** A real, decodable JPEG — variant generation needs actual image bytes, not a placeholder. */
+    private MediaUploadService.UploadedMedia upload(String filename, int width, int height) {
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        try {
+            var out = new ByteArrayOutputStream();
+            ImageIO.write(image, "jpg", out);
+            return mediaUpload.upload(filename, "image/jpeg", out.toByteArray());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 }

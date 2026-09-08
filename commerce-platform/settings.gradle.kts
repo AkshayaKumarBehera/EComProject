@@ -4,6 +4,7 @@ rootProject.name = "commerce-platform"
 // Dependency direction is enforced by ArchUnit, not by convention.
 include(
     "shared",
+    "media",
     "catalog",
     "pricing",
     "promotion",

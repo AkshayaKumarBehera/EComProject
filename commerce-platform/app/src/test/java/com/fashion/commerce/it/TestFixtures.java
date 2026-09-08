@@ -20,7 +20,7 @@ final class TestFixtures {
         "webhook_event", "merchant_account",
         "wishlist_entry", "wishlist",
         "search_document", "search_reindex_queue",
-        "review_vote", "review_media", "product_review",
+        "review_vote", "product_review",
         "credit_note", "credit_note_series_counter", "return_entry", "return_request",
         "notification_log", "process_event_inbox", "fulfilment_process",
         "consignment_entry", "consignment", "order_entry", "customer_order",
@@ -35,7 +35,14 @@ final class TestFixtures {
         "store_opening_exception", "store_opening_hours",
         "stock_reservation", "stock_level", "price_row", "tax_rate",
         "product_attribute_value", "category_attribute", "attribute_option",
-        "attribute_definition", "product_media", "media_rendition", "media",
+        "attribute_definition", "media_assignment", "media_variant", "media_asset",
+        // media_configuration/media_variant_setting are deliberately absent:
+        // that row is seeded once by V22 and meant to persist and mutate like
+        // real application state, not per-test scratch data — and the
+        // MediaConfigurationCache singleton bean has no per-test reset hook,
+        // so truncating out from under it would leave the cache holding a
+        // stale view of a now-empty table. MediaConfigurationIT resets it
+        // through the real update() API instead.
         "product_reference", "product_store", "product_category", "category_parent",
         "category", "product_variant", "product", "price_group", "customer_segment",
         "store", "warehouse", "tax_class"

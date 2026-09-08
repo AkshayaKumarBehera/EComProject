@@ -259,9 +259,10 @@ public class CatalogListingRepository {
               LEFT JOIN brand b ON b.id = s.brand_id
               LEFT JOIN LATERAL (
                     SELECT m.storage_key
-                      FROM product_media pmed
-                      JOIN media m ON m.id = pmed.media_id
-                     WHERE pmed.product_id = s.id AND pmed.variant_id IS NULL
+                      FROM media_assignment pmed
+                      JOIN media_asset m ON m.id = pmed.media_id
+                     WHERE pmed.target_type = 'PRODUCT' AND pmed.target_id = s.id
+                       AND pmed.variant_id IS NULL
                      ORDER BY pmed.position LIMIT 1
               ) pm_media ON true
              ORDER BY %s

@@ -96,11 +96,11 @@ class OccProductSearchIT extends AbstractIntegrationTest {
         // A primary image, because OOTB clients render `images[0]` on every tile
         // and an empty list would leave that mapping unexercised.
         UUID media = jdbc.queryForObject(
-            "INSERT INTO media (storage_key, mime_type, width, height) "
-          + "VALUES (?, 'image/svg+xml', 600, 800) RETURNING id", UUID.class,
+            "INSERT INTO media_asset (storage_key, mime_type, width, height, media_type, status, storage_provider) "
+          + "VALUES (?, 'image/svg+xml', 600, 800, 'PRODUCT_IMAGE', 'READY', 'local') RETURNING id", UUID.class,
             "catalog/" + code.toLowerCase() + ".svg");
-        jdbc.update("INSERT INTO product_media (product_id, variant_id, media_id, usage, position) "
-                  + "VALUES (?, NULL, ?, 'GALLERY', 0)", productId, media);
+        jdbc.update("INSERT INTO media_assignment (target_type, target_id, variant_id, media_id, usage, position) "
+                  + "VALUES ('PRODUCT', ?, NULL, ?, 'GALLERY', 0)", productId, media);
 
         categories.assignProduct(code, "kurtas");
         tx.executeWithoutResult(s ->

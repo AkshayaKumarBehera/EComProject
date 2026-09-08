@@ -122,3 +122,54 @@ commerce:
     reset-token-validity: 30m
     access-token-validity: 15m
     refresh-token-validity: 30d
+
+# Application-configuration defaults for the media module (media.api.MediaConfigurationService
+# layers administrator-managed overrides from the media_configuration table on top of these —
+# see MEDIA_CONFIGURATION_IMPLEMENTATION.md for the full precedence rule). Distinct from the
+# older commerce.media.* keys above, which belong to catalog's pre-refactor upload path and are
+# retired once catalog's media adapter is rewritten to call this module instead.
+media:
+  storage:
+    provider: ${MEDIA_STORAGE_PROVIDER:local}
+    local:
+      root-directory: ${MEDIA_LOCAL_ROOT:./media-storage}
+    s3:
+      bucket: ${MEDIA_S3_BUCKET:}
+      region: ${MEDIA_S3_REGION:}
+      # Only ever set for local S3-compatible testing (e.g. LocalStack) — a
+      # real AWS deployment must leave this unset so the SDK talks to AWS
+      # itself, not an override host.
+      endpoint-override: ${MEDIA_S3_ENDPOINT_OVERRIDE:}
+  url:
+    base: ${MEDIA_URL_BASE:http://localhost:8080/media}
+    cdn: ${MEDIA_URL_CDN:}
+    public-base: ${MEDIA_URL_PUBLIC_BASE:${MEDIA_URL_BASE:http://localhost:8080/media}}
+  paths:
+    original: original
+    thumbnail: thumbnail
+    small: small
+    medium: medium
+    large: large
+  upload:
+    max-file-size: 50MB
+    allowed-types:
+      - image/jpeg
+      - image/png
+      - image/webp
+      - image/svg+xml
+      - video/mp4
+      - application/pdf
+  image:
+    variants:
+      thumbnail:
+        width: 150
+        height: 150
+      small:
+        width: 320
+        height: 320
+      medium:
+        width: 768
+        height: 768
+      large:
+        width: 1440
+        height: 1440

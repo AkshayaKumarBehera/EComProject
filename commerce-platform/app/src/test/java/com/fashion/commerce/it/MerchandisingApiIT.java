@@ -3,21 +3,17 @@ package com.fashion.commerce.it;
 import com.fashion.commerce.user.api.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -47,14 +43,6 @@ class MerchandisingApiIT extends AbstractIntegrationTest {
     @Autowired JdbcTemplate jdbc;
 
     static final String PASSWORD = "correct-horse-battery";
-
-    @TempDir static Path mediaDir;
-
-    /** Real uploads need somewhere real to land — see DefaultMediaUploadService's own refusal when this is unset. */
-    @DynamicPropertySource
-    static void media(DynamicPropertyRegistry registry) {
-        registry.add("commerce.media.local-directory", () -> mediaDir.toString());
-    }
 
     UUID storeId, product, variant, warehouse;
 
@@ -424,7 +412,7 @@ class MerchandisingApiIT extends AbstractIntegrationTest {
         UUID mediaId = UUID.fromString(json.readTree(response).get("mediaId").asText());
 
         // The file is really on disk, not just registered as a row.
-        try (var files = Files.walk(mediaDir)) {
+        try (var files = Files.walk(MEDIA_STORAGE_DIR)) {
             assertThat(files.anyMatch(p -> p.toString().endsWith(".png"))).isTrue();
         }
         assertThat(audit("MEDIA_UPLOADED")).singleElement().satisfies(row ->

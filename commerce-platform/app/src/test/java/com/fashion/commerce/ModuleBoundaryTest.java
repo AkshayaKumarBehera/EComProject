@@ -35,7 +35,7 @@ class ModuleBoundaryTest {
      */
     @ArchTest
     static final ArchRule modules_expose_only_their_api_package = modulesRespectTheirApi(
-        "catalog", "pricing", "promotion", "inventory", "billing", "sales",
+        "catalog", "media", "pricing", "promotion", "inventory", "billing", "sales",
         "user", "notification", "payment", "wishlist", "review", "search");
 
     private static ArchRule modulesRespectTheirApi(String... modules) {

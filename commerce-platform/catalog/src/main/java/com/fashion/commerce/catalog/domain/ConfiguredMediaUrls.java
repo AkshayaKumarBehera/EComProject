@@ -1,21 +1,27 @@
 package com.fashion.commerce.catalog.domain;
 
 import com.fashion.commerce.catalog.api.MediaUrls;
+import com.fashion.commerce.media.api.MediaAssetRef;
+import com.fashion.commerce.media.api.MediaUrlResolver;
 import org.springframework.stereotype.Component;
 
+/**
+ * Thin adapter over {@code media.api.MediaUrlResolver} — this class used to
+ * build URLs itself from a single static {@code commerce.media.base-url}
+ * property; URL resolution (including administrator-configurable overrides,
+ * CDN support, and per-variant paths) now lives entirely in the media
+ * module. Kept so nothing outside catalog needs to know that moved.
+ */
 @Component
 class ConfiguredMediaUrls implements MediaUrls {
 
-    private final MediaProperties properties;
+    private final MediaUrlResolver resolver;
 
-    ConfiguredMediaUrls(MediaProperties properties) { this.properties = properties; }
+    ConfiguredMediaUrls(MediaUrlResolver resolver) { this.resolver = resolver; }
 
     @Override
     public String urlFor(String storageKey) {
         if (storageKey == null || storageKey.isBlank()) return null;
-        // Keys are stored without a leading slash, but tolerating one costs a
-        // line and saves a class of "why is this a 404" investigations.
-        String key = storageKey.startsWith("/") ? storageKey.substring(1) : storageKey;
-        return properties.baseUrl() + "/" + key;
+        return resolver.resolveOriginalUrl(new MediaAssetRef(storageKey, null));
     }
 }
