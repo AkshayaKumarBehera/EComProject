@@ -20,7 +20,8 @@ commerce-platform/media/          new Gradle module — the bounded context
              MediaValidationService, MediaVariantService,
              MediaVariantGenerationHandler (+ MediaVariantPersistence),
              DefaultMediaConfigurationService, MediaConfigurationCache,
-             DefaultMediaUrlResolver, LocalMediaResourceConfiguration
+             MediaConfigurationWarmer, DefaultMediaUrlResolver,
+             LocalMediaServingController
   persistence/  Spring Data repositories
 
 apps/backoffice/src/app/media/    Media Library, Details, Settings, Audit
@@ -95,6 +96,29 @@ AWS SDK's own default credential chain (environment, IAM role, instance
 profile) supplies them, so there is nothing secret in `MediaProperties` or
 any API response.
 
+**Storage location is also an administrator override, not just an
+environment default.** `media_configuration` (migration V23) carries four
+additional nullable columns — `local_root_directory`, `s3_bucket`,
+`s3_region`, `s3_endpoint_override` — so an administrator can repoint
+storage to any local directory or S3 bucket/region from the Backoffice
+**Media Settings** screen, at runtime, no redeploy. This is the mechanism
+behind "point to local, S3, or a CDN URL, and change it whenever needed."
+`local_root_directory` is a **deliberate, disclosed exception** to the rule
+"never let an administrator configure an arbitrary filesystem path": the
+trade was made explicitly so storage can actually be repointed without
+touching environment variables, and is mitigated by
+`MediaValidationService.validateLocalDirectory` — absolute path required, no
+`..` traversal segments, and a deny-list of system roots (`/`, `/etc`,
+`/bin`, `/usr`, `/System`, `/Windows`, `C:\`, etc.), all checked via
+`Path.normalize()` rather than a naive string match.
+`validateS3Bucket`/`validateS3Region` apply the real AWS naming rules
+(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$` for a bucket, `^[a-z]{2}-[a-z]+-\d$`
+for a region) so a typo is rejected at save time, not discovered on the
+first upload. Credentials remain completely absent from this override the
+same as from `MediaProperties` — the Settings screen has no field for them,
+and `S3StorageProvider` still resolves credentials only through the AWS
+SDK's own default chain.
+
 ## 3. Configuration precedence
 
 ```
@@ -125,6 +149,12 @@ optimistic locking (see §7).
 2. Each field shows an **Override**/**Default** badge; "Reset to default"
    adds the field to `clearedFields` rather than guessing at the default
    value client-side.
+2a. **Storage location** is its own card: a **Storage provider** dropdown
+   (`local` / `s3`) switches which fields show — a single **Local storage
+   directory** text field for `local`, or **S3 bucket** / **S3 region** /
+   **S3 endpoint override** (LocalStack/testing only, with an inline hint)
+   for `s3` — plus a standing hint that credentials are never entered on
+   this screen.
 3. **Validate** (`POST .../configuration/validate`) and **Test storage
    connection** (`POST .../configuration/test-connection`) run before
    saving, with no side effects.
@@ -164,11 +194,20 @@ by viewport breakpoint rather than a pixel-width `srcset` — the backend
 exposes variant *names*, not pixel widths). The single `url` field for
 whatever format the caller asked for is unchanged.
 
-Storage-key **layout** for a generated variant deliberately mirrors the
-resolved URL (`{configuredPathSegment}/{originalStorageKey}` — e.g.
-`thumbnail/product_image/<uuid>/shirt.jpg`), so the physical file location
-and the URL a browser requests always agree. Renaming a path segment later
-only affects *new* generation going forward, per §12.
+Storage-key **layout**, for the original and every generated variant alike,
+deliberately mirrors the resolved URL — `{configuredPathSegment}/{baseStorageKey}`,
+e.g. `original/product_image/<uuid>/shirt.jpg` for the original itself and
+`thumbnail/product_image/<uuid>/shirt.jpg` for its thumbnail — so the
+physical file location and the URL a browser requests always agree.
+`MediaAsset.storageKey` is only the opaque base identity, never itself a
+real storage path; `DefaultMediaAssetService.originalStorageKey` and
+`MediaVariantGenerationHandler.variantKey` both prepend the configured path
+segment before touching a `StorageProvider`, and both must stay in that
+convention — a mismatch here was exactly the bug a live curl test of the
+*original* URL caught (variant URLs had always been curl-tested; the
+original's own URL 404'd because, before this fix, only variants got a path
+prefix and the original was written at the bare key). Renaming a path
+segment later only affects *new* generation going forward, per §12.
 
 ## 6. Storage provider behavior
 
@@ -179,13 +218,37 @@ or `S3StorageProvider` directly. Reads/deletes use the *asset's own*
 currently-active one — an asset uploaded under `local` stays retrievable
 even after an administrator switches the platform to `s3`.
 
-- **LocalStorageProvider** writes under `media.storage.local.root-directory`.
-  `LocalMediaResourceConfiguration` serves `/media/**` from that directory
-  first, falling back to `classpath:/static/media/` — the seeded placeholder
-  photography's home — on the same handler (see the commit history for why
-  a *separate* handler would have silently 404'd every existing seeded image).
+- **LocalStorageProvider** writes under whatever `rootDirectory()` resolves
+  to — the cached `MediaConfigurationCache` override if an administrator has
+  set one, else `media.storage.local.root-directory`. **LocalMediaServingController**
+  (a real `@RestController` at `/media/**`, not a `WebMvcConfigurer` static
+  resource handler) serves from that same, always-current directory first,
+  falling back to `classpath:/static/media/` — the seeded placeholder
+  photography's home. A `WebMvcConfigurer`-registered static handler binds
+  its filesystem location once at boot and cannot be repointed afterward,
+  which would silently defeat the whole point of a runtime-editable local
+  directory; a real controller re-reads `rootDirectory()` on every request
+  instead, so a Settings save is visible to the very next request with no
+  restart.
+
+  Getting the request path right here is easy to get subtly wrong: Spring's
+  `HandlerMapping.PATH_WITHIN_HANDLER_MAPPING_ATTRIBUTE` is relative to the
+  *servlet* mapping, not to this controller's own `/media/**` pattern — with
+  the dispatcher servlet mapped at `/`, it hands back the entire path,
+  `/media` prefix included. Passing that unstripped into `Path.resolve()`
+  makes it look absolute, which silently discards the storage root and
+  404s every single request without ever throwing — exactly the bug this
+  session found via a live curl test and fixed by extracting just the
+  wildcard-matched suffix with `AntPathMatcher.extractPathWithinPattern`.
+  **Disclosed limitation:** no HTTP byte-range (206 Partial Content) support
+  — fine for images, a real gap for scrubbing through a large video.
 - **S3StorageProvider** uses the AWS SDK v2 `S3Client`, built lazily so a
-  `local`-only deployment never even attempts to construct one.
+  `local`-only deployment never even attempts to construct one, and
+  **rebuilt automatically whenever the effective region or endpoint
+  override changes** — tracked via a `region|endpointOverride` string
+  compared against what the cached client was last built from — so
+  switching an administrator's S3 region takes effect on the next request,
+  not just at the next restart.
 
 Variant generation is **asynchronous via the existing outbox**
 (`shared.outbox`), not a new `@Async`/message-broker mechanism: upload
@@ -207,7 +270,7 @@ no-op default (`NoOpMalwareScanner`, always reports clean). No AV engine
 runs in this stack today; wiring one in is a one-class swap, not an upload-path
 change.
 
-## 7. Database schema (migration V22)
+## 7. Database schema (migrations V22–V23)
 
 In-place rename + extend, not a parallel schema:
 
@@ -231,6 +294,13 @@ New permissions/role: `MEDIA_CONFIGURATION_MANAGE`, `MEDIA_ASSET_MANAGE`,
 role `MEDIA_MANAGER`; `SUPER_ADMIN`/`CATALOG_MANAGER`/`CONTENT_MANAGER` (seeded
 in V20, never wired to `StaffRoles.ALL` until now) become real, assignable
 roles.
+
+**V23** adds four nullable columns to `media_configuration` —
+`local_root_directory VARCHAR(500)`, `s3_bucket VARCHAR(63)`,
+`s3_region VARCHAR(50)`, `s3_endpoint_override VARCHAR(500)` — the storage-
+location overrides described in §2. No backfill: null means "use the
+`MediaProperties` default," which is exactly the pre-V23 behavior for every
+existing row.
 
 ## 8. API endpoints
 
@@ -306,10 +376,29 @@ a full ADMIN can see this history.
 matching `shared.ratelimit.RateLimitFilter`'s existing in-process style).
 `DefaultMediaConfigurationService.update()` refreshes it synchronously
 before returning, so the change is visible to the very next `effective()`
-call anywhere in the process. There is no `@PostConstruct` warm-up — see the
-inline javadoc on why (self-invocation between a bean's own methods
-bypasses Spring's `@Transactional` proxy; the cache instead populates
-lazily on the first externally-invoked, properly-transactional call).
+call anywhere in the process.
+
+`DefaultMediaConfigurationService` itself has no `@PostConstruct` warm-up —
+self-invoking its own `@Transactional effective()`/`refresh()` from inside
+that same bean's construction would bypass Spring's proxy entirely and run
+outside any transaction, failing the moment it touches the lazy
+`variantSettings` collection. Instead, a separate bean,
+**`MediaConfigurationWarmer`**, calls `MediaConfigurationService.effective()`
+once on `ApplicationReadyEvent` — a genuine external, proxied call, so the
+transaction (and the lazy collection) behaves exactly as it does for every
+other caller. This warmer exists because `LocalStorageProvider` and
+`S3StorageProvider` read `MediaConfigurationCache` directly, never this
+service (to avoid a circular dependency back through
+`StorageProviderRegistry`), and fall back to `MediaProperties`'s bare
+defaults when the cache is still null. Without the warmer, a freshly
+restarted server would silently ignore an administrator's persisted storage
+override — reading and writing out of the *default* `./media-storage`
+directory or default S3 settings — until some unrelated request happened to
+call `effective()` first and populate the cache. This was a real,
+live-verified bug this session: a restarted dev server kept serving 404s
+for files that existed on disk, because it was looking in the properties
+default directory while the files lived under the administrator's
+configured override.
 
 In-flight uploads are unaffected by a configuration change mid-flight: each
 request reads the cache once, and an upload already in progress keeps using
@@ -331,9 +420,29 @@ assignment to all three target types, set-primary exclusivity, reorder,
 byte-exact download), `MediaConfigurationIT` (precedence, concurrent-update
 conflict, sequential updates, cache refresh, connectivity), and
 `MediaAdminControllerIT` (HTTP-level permission boundary, 409 handling,
-audit trail). `MediaAndReferencesIT` and `CatalogEventsIT` prove the
+audit trail, local/S3 storage-location switching and validation, and —
+critically — `every_advertised_url_is_actually_servable`: uploads a real
+file, drains the outbox, then performs a genuine `MockMvc` `GET` against
+every URL `MediaAssetView.variantUrls()` returns, original included, and
+asserts the bytes round-trip). That last test is deliberately end-to-end
+through `LocalMediaServingController` rather than a string comparison of
+URLs — a string comparison is exactly what let the original-file 404 bug
+described in §5/§6 ship in the first place; only fetching the URL for real
+proves it resolves. `MediaAndReferencesIT` and `CatalogEventsIT` prove the
 compatibility guarantee — the pre-existing gallery/fallback/event-announcement
 behavior is unchanged from the caller's perspective.
+
+**A cross-class test-isolation gap**, also found this session: `media_configuration`
+is real, mutable application state shared by every IT class in the same
+JVM (see `TestFixtures`'s own comment on why it is deliberately excluded
+from per-test truncation), so `MediaAdminControllerIT`'s own reset of it
+must run both `@BeforeEach` *and* `@AfterEach` — resetting only beforehand
+left whatever that class's last test happened to set (e.g. `s3`) in place
+for whichever IT class ran next in the same shared context, silently, at
+the mercy of JUnit's class ordering. Running only a subset of media tests
+via `--tests` (rather than the full suite) reproduced this reliably as
+`SdkClientException: Unable to load credentials` — a downstream class
+inheriting `s3` as the active provider and genuinely trying to reach AWS.
 
 **Frontend**: focused Vitest suites for `media-library.page` (rendering,
 search, upload-failure reporting, delete confirmation),
