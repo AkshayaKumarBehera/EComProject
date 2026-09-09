@@ -48,7 +48,15 @@ export class BackofficeShellComponent {
   // that leads to a page the backend will just refuse.
   protected readonly nav: readonly NavItem[] = [
     { path: 'dashboard', label: 'Dashboard', roles: [] },
-    { path: 'orders', label: 'Orders', roles: ['ADMIN', 'CUSTOMER_SERVICE'] },
+    {
+      label: 'Sales',
+      roles: ['ADMIN', 'CUSTOMER_SERVICE', 'MERCHANDISER', 'INVENTORY'],
+      children: [
+        { path: 'orders', label: 'Orders', roles: ['ADMIN', 'CUSTOMER_SERVICE'] },
+        { path: 'carts', label: 'Carts', roles: ['ADMIN', 'MERCHANDISER', 'CUSTOMER_SERVICE'] },
+        { path: 'returns', label: 'Returns', roles: ['ADMIN', 'CUSTOMER_SERVICE', 'INVENTORY'] },
+      ],
+    },
     {
       label: 'Customers',
       roles: ['ADMIN', 'CUSTOMER_SERVICE'],
@@ -58,11 +66,16 @@ export class BackofficeShellComponent {
         { path: 'operators', label: 'Employee', roles: ['ADMIN'] },
       ],
     },
-    { path: 'carts', label: 'Abandoned carts', roles: ['ADMIN', 'MERCHANDISER', 'CUSTOMER_SERVICE'] },
-    { path: 'promotions', label: 'Promotions', roles: ['ADMIN', 'MERCHANDISER', 'MARKETING_MANAGER'] },
-    { path: 'coupons', label: 'Coupons', roles: ['ADMIN', 'MERCHANDISER', 'MARKETING_MANAGER'] },
-    { path: 'returns', label: 'Returns', roles: ['ADMIN', 'CUSTOMER_SERVICE', 'INVENTORY'] },
-    { path: 'reviews', label: 'Reviews', roles: ['ADMIN', 'MERCHANDISER', 'CUSTOMER_SERVICE'] },
+    {
+      label: 'Marketing',
+      roles: ['ADMIN', 'MERCHANDISER', 'MARKETING_MANAGER', 'CUSTOMER_SERVICE'],
+      children: [
+        { path: 'promotions', label: 'Promotions', roles: ['ADMIN', 'MERCHANDISER', 'MARKETING_MANAGER'] },
+        { path: 'coupons', label: 'Coupons', roles: ['ADMIN', 'MERCHANDISER', 'MARKETING_MANAGER'] },
+        { path: 'reviews', label: 'Reviews', roles: ['ADMIN', 'MERCHANDISER', 'CUSTOMER_SERVICE'] },
+        { label: 'Voucher', roles: [], comingSoon: true },
+      ],
+    },
     {
       label: 'Catalog',
       roles: ['ADMIN', 'MERCHANDISER'],

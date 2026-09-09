@@ -152,4 +152,30 @@ describe('backoffice shell navigation tree', () => {
     expect(component.visibleChildren(baseCommerce).map(c => c.label))
       .toEqual(['Base Store', 'Warehouses', 'Stock', 'Tax', 'Prices']);
   });
+
+  it('groups Orders, Carts and Returns under Sales', async () => {
+    auth.has.mockReturnValue(true);
+    const fixture = await build();
+    const component = fixture.componentInstance as unknown as {
+      visibleNav(): { label: string }[];
+      visibleChildren(item: unknown): { label: string }[];
+    };
+
+    const sales = component.visibleNav().find(i => i.label === 'Sales')!;
+    expect(component.visibleChildren(sales).map(c => c.label)).toEqual(['Orders', 'Carts', 'Returns']);
+  });
+
+  it('groups Promotions, Coupons, Reviews and the coming-soon Voucher under Marketing', async () => {
+    auth.has.mockReturnValue(true);
+    const fixture = await build();
+    const component = fixture.componentInstance as unknown as {
+      visibleNav(): { label: string }[];
+      visibleChildren(item: unknown): { label: string; comingSoon?: boolean }[];
+    };
+
+    const marketing = component.visibleNav().find(i => i.label === 'Marketing')!;
+    const children = component.visibleChildren(marketing);
+    expect(children.map(c => c.label)).toEqual(['Promotions', 'Coupons', 'Reviews', 'Voucher']);
+    expect(children.find(c => c.label === 'Voucher')?.comingSoon).toBe(true);
+  });
 });
