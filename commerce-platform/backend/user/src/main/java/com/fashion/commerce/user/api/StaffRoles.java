@@ -61,9 +61,17 @@ public final class StaffRoles {
     public static final String CATALOG_MANAGER = "CATALOG_MANAGER";
     public static final String CONTENT_MANAGER = "CONTENT_MANAGER";
 
+    /**
+     * Manages stores, websites, and store locations — the only role besides
+     * ADMIN/SUPER_ADMIN with the STORE_ and WEBSITE_ permissions. Named in the
+     * V24 store-management migration, the same "role scoped to one config
+     * surface" shape {@link #MEDIA_MANAGER} already established.
+     */
+    public static final String STORE_MANAGER = "STORE_MANAGER";
+
     public static final Set<String> ALL = Set.of(ADMIN, MERCHANDISER, INVENTORY, CUSTOMER_SERVICE,
         MARKETING_MANAGER, FINANCE_MANAGER, REPORT_VIEWER, MEDIA_MANAGER,
-        SUPER_ADMIN, CATALOG_MANAGER, CONTENT_MANAGER);
+        SUPER_ADMIN, CATALOG_MANAGER, CONTENT_MANAGER, STORE_MANAGER);
 
     private StaffRoles() {}
 }

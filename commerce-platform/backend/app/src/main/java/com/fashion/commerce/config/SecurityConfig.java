@@ -131,14 +131,25 @@ class SecurityConfig {
 
                 // Currency, locale and checkout policy are load-bearing for every
                 // price and cart in the system — a bigger blast radius than a
-                // merchandiser's usual writes, so changing a store is ADMIN-only.
-                // Reading the store list is not: Publications and Promotions both
-                // need it to populate a store picker, and a merchandiser who can
-                // already publish to a store or run a campaign on it can
-                // certainly be told the store exists. Matched before the write rule.
+                // merchandiser's usual writes, so changing a store is ADMIN/
+                // STORE_MANAGER-only (V24's own narrower role for this surface,
+                // the same shape MEDIA_MANAGER already established for media
+                // configuration). Reading the store list is not: Publications
+                // and Promotions both need it to populate a store picker, and a
+                // merchandiser who can already publish to a store or run a
+                // campaign on it can certainly be told the store exists.
+                // Matched before the write rule. This also covers the nested
+                // /admin/v1/stores/{id}/websites and .../locations routes,
+                // which share this same prefix.
                 .requestMatchers(HttpMethod.GET, "/admin/v1/stores/**")
-                    .hasAnyRole("ADMIN", "MERCHANDISER", "MARKETING_MANAGER")
-                .requestMatchers("/admin/v1/stores/**").hasRole("ADMIN")
+                    .hasAnyRole("ADMIN", "MERCHANDISER", "MARKETING_MANAGER", "STORE_MANAGER")
+                .requestMatchers("/admin/v1/stores/**").hasAnyRole("ADMIN", "STORE_MANAGER")
+
+                // The flat /admin/v1/websites/{id} routes (get/update/status) —
+                // not covered by the /stores/** prefix above — get the same policy.
+                .requestMatchers(HttpMethod.GET, "/admin/v1/websites/**")
+                    .hasAnyRole("ADMIN", "MERCHANDISER", "MARKETING_MANAGER", "STORE_MANAGER")
+                .requestMatchers("/admin/v1/websites/**").hasAnyRole("ADMIN", "STORE_MANAGER")
 
                 // Every other operator's own actions — ADMIN-only, and no
                 // narrower permission was ever seeded for it. Seeing what a

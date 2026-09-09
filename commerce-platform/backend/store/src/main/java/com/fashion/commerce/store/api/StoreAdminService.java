@@ -14,7 +14,8 @@ import java.util.UUID;
 public interface StoreAdminService {
 
     record StoreView(UUID id, String code, String name, String defaultLocale, String defaultCurrency,
-                     String country, String timezone, int returnWindowDays, boolean active) {}
+                     String country, String timezone, int returnWindowDays, boolean active,
+                     long rowVersion) {}
 
     List<StoreView> listAll();
 
@@ -24,8 +25,16 @@ public interface StoreAdminService {
     StoreView create(String code, String name, String defaultLocale, String defaultCurrency,
                      String country, String timezone, int returnWindowDays);
 
-    /** Locale and currency are set once at creation — see the type's own note. */
-    void update(String code, String name, String country, String timezone, int returnWindowDays);
+    /**
+     * Locale and currency are set once at creation — see the type's own note.
+     *
+     * @throws com.fashion.commerce.shared.error.BusinessException 409 (code
+     *         {@code store.conflict}) if {@code expectedVersion} does not
+     *         match the row's current version — the same reload-and-reapply
+     *         shape {@code MediaConfigurationService.update} already uses.
+     */
+    void update(String code, String name, String country, String timezone, int returnWindowDays,
+               long expectedVersion);
 
     void activate(String code);
 

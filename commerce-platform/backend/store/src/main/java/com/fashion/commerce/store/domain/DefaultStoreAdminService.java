@@ -48,8 +48,13 @@ class DefaultStoreAdminService implements StoreAdminService {
 
     @Override
     @Transactional
-    public void update(String code, String name, String country, String timezone, int returnWindowDays) {
+    public void update(String code, String name, String country, String timezone, int returnWindowDays,
+                       long expectedVersion) {
         Store store = require(code);
+        if (store.getRowVersion() != expectedVersion) {
+            throw BusinessException.conflict("store.conflict",
+                "This store was changed by someone else — reload and reapply your changes");
+        }
         store.rename(name);
         store.setCountry(country);
         store.setTimezone(timezone);
@@ -75,6 +80,7 @@ class DefaultStoreAdminService implements StoreAdminService {
 
     private StoreView toView(Store s) {
         return new StoreView(s.getId(), s.getCode(), s.getName(), s.getDefaultLocale(),
-            s.getDefaultCurrency(), s.getCountry(), s.getTimezone(), s.getReturnWindowDays(), s.isActive());
+            s.getDefaultCurrency(), s.getCountry(), s.getTimezone(), s.getReturnWindowDays(), s.isActive(),
+            s.getRowVersion());
     }
 }

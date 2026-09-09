@@ -50,12 +50,12 @@ class StoreAdminController {
     }
 
     record UpdateStoreRequest(@NotBlank String name, @NotBlank String country,
-                              @NotBlank String timezone, int returnWindowDays) {}
+                              @NotBlank String timezone, int returnWindowDays, long expectedVersion) {}
 
     @PutMapping("/{code}")
     void update(@PathVariable String code, @Valid @RequestBody UpdateStoreRequest request) {
         operations.updateStore(code, request.name(), request.country(), request.timezone(),
-            request.returnWindowDays());
+            request.returnWindowDays(), request.expectedVersion());
     }
 
     @PostMapping("/{code}/activate")
