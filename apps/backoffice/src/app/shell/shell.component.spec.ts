@@ -1,0 +1,113 @@
+import { TestBed } from '@angular/core/testing';
+import { Component, provideZonelessChangeDetection } from '@angular/core';
+import { provideRouter, Router } from '@angular/router';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { BackofficeShellComponent } from './shell.component';
+import { StaffAuthStore } from '../auth/staff-auth.store';
+import { EnvironmentApi } from '../shared/top-bar/environment.api';
+
+/** A stand-in route target — only its URL matters to the tests below, never its content. */
+@Component({ selector: 'app-blank', template: '' })
+class BlankPageComponent {}
+
+/** The explorer-tree sidebar: role-based visibility, and the Media group specifically. */
+describe('backoffice shell navigation tree', () => {
+
+  let auth: { has: ReturnType<typeof vi.fn>; profile: ReturnType<typeof vi.fn>; signOut: ReturnType<typeof vi.fn> };
+
+  beforeEach(() => {
+    auth = {
+      has: vi.fn(() => false),
+      profile: vi.fn(() => ({ displayName: 'Test Operator', email: 'test@example.com', roles: [] })),
+      signOut: vi.fn(() => Promise.resolve()),
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideRouter([{ path: '**', component: BlankPageComponent }]),
+        { provide: StaffAuthStore, useValue: auth },
+        { provide: EnvironmentApi, useValue: { current: () => Promise.resolve({ name: 'test' }) } },
+      ],
+    });
+  });
+
+  const build = async () => {
+    const fixture = TestBed.createComponent(BackofficeShellComponent);
+    await fixture.whenStable();
+    return fixture;
+  };
+
+  it('always shows Dashboard, an empty-roles item, regardless of role', async () => {
+    const fixture = await build();
+    const component = fixture.componentInstance as unknown as { visibleNav(): { label: string }[] };
+
+    expect(component.visibleNav().map(i => i.label)).toContain('Dashboard');
+  });
+
+  it('hides the Media group entirely when no role grants either of its children', async () => {
+    auth.has.mockReturnValue(false);
+    const fixture = await build();
+    const component = fixture.componentInstance as unknown as { visibleNav(): { label: string }[] };
+
+    expect(component.visibleNav().map(i => i.label)).not.toContain('Media');
+  });
+
+  it('shows the Media group with only the child a MEDIA_MANAGER-less merchandiser can reach', async () => {
+    auth.has.mockImplementation((...roles: string[]) => roles.includes('MERCHANDISER'));
+    const fixture = await build();
+    const component = fixture.componentInstance as unknown as {
+      visibleNav(): { label: string; children?: unknown[] }[];
+      visibleChildren(item: unknown): { label: string }[];
+    };
+
+    const media = component.visibleNav().find(i => i.label === 'Media')!;
+    expect(media).toBeTruthy();
+    expect(component.visibleChildren(media).map(c => c.label)).toEqual(['Media Library']);
+  });
+
+  it('shows both Media children for a full ADMIN', async () => {
+    auth.has.mockReturnValue(true);
+    const fixture = await build();
+    const component = fixture.componentInstance as unknown as {
+      visibleNav(): { label: string }[];
+      visibleChildren(item: unknown): { label: string }[];
+    };
+
+    const media = component.visibleNav().find(i => i.label === 'Media')!;
+    expect(component.visibleChildren(media).map(c => c.label)).toEqual(['Media Library', 'Media Settings']);
+  });
+
+  it('starts collapsed for a group unrelated to the current route', async () => {
+    auth.has.mockReturnValue(true);
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/dashboard');
+    const fixture = await build();
+    const component = fixture.componentInstance as unknown as { isExpanded(label: string): boolean };
+
+    expect(component.isExpanded('Media')).toBe(false);
+  });
+
+  it('starts expanded when landing directly on a page inside the Media group', async () => {
+    auth.has.mockReturnValue(true);
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/media/configuration');
+    const fixture = await build();
+    const component = fixture.componentInstance as unknown as { isExpanded(label: string): boolean };
+
+    expect(component.isExpanded('Media')).toBe(true);
+  });
+
+  it('toggle flips a group open and closed', async () => {
+    auth.has.mockReturnValue(true);
+    const fixture = await build();
+    const component = fixture.componentInstance as unknown as {
+      toggle(label: string): void; isExpanded(label: string): boolean;
+    };
+
+    expect(component.isExpanded('Media')).toBe(false);
+    component.toggle('Media');
+    expect(component.isExpanded('Media')).toBe(true);
+    component.toggle('Media');
+    expect(component.isExpanded('Media')).toBe(false);
+  });
+});

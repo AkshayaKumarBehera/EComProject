@@ -3,10 +3,32 @@
     <p class="brand">Kalā <span>back office</span></p>
 
     <nav>
-      <ul>
-        @for (item of visibleNav(); track item.path) {
+      <ul class="tree">
+        @for (item of visibleNav(); track item.label) {
           <li>
-            <a [routerLink]="item.path" routerLinkActive="on">{{ item.label }}</a>
+            @if (item.children) {
+              <button type="button" class="node group" [class.open]="isExpanded(item.label)"
+                      (click)="toggle(item.label)" [attr.aria-expanded]="isExpanded(item.label)">
+                <span class="chevron">▸</span>
+                <span class="label">{{ item.label }}</span>
+              </button>
+              @if (isExpanded(item.label)) {
+                <ul class="tree children">
+                  @for (child of visibleChildren(item); track child.path) {
+                    <li>
+                      <a class="node leaf" [routerLink]="child.path" routerLinkActive="on"
+                         [routerLinkActiveOptions]="{ exact: true }">
+                        <span class="label">{{ child.label }}</span>
+                      </a>
+                    </li>
+                  }
+                </ul>
+              }
+            } @else {
+              <a class="node leaf" [routerLink]="item.path" routerLinkActive="on">
+                <span class="label">{{ item.label }}</span>
+              </a>
+            }
           </li>
         }
       </ul>

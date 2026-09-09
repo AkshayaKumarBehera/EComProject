@@ -11,11 +11,31 @@
               text-transform: uppercase; letter-spacing: var(--track-wide);
               color: rgb(255 255 255 / 0.55); }
 
-nav ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); }
-nav a { display: block; padding: var(--s-2) var(--s-3); border-radius: var(--radius);
-        color: rgb(255 255 255 / 0.75); text-decoration: none; font-size: var(--t-sm); }
-nav a:hover { background: rgb(255 255 255 / 0.08); color: #fff; }
-nav a.on { background: var(--c-accent); color: #fff; }
+nav { overflow-y: auto; }
+nav ul.tree { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); }
+nav ul.tree.children { margin-top: var(--s-1); }
+
+nav .node {
+  display: flex; align-items: center; gap: var(--s-2); width: 100%;
+  padding: var(--s-2) var(--s-3); border-radius: var(--radius);
+  color: rgb(255 255 255 / 0.75); text-decoration: none; font-size: var(--t-sm);
+  background: none; border: none; font: inherit; text-align: left; cursor: pointer;
+}
+nav .node:hover { background: rgb(255 255 255 / 0.08); color: #fff; }
+nav a.node.on { background: var(--c-accent); color: #fff; }
+
+// A group node never itself gets the "current page" treatment — only its
+// leaves lead anywhere — so it only ever shows hover/expanded state, never
+// the accent-filled active look a leaf link gets.
+nav .node.group .chevron {
+  display: inline-block; font-size: 0.65em; color: rgb(255 255 255 / 0.5);
+  transition: transform 0.15s ease; flex-shrink: 0;
+}
+nav .node.group.open .chevron { transform: rotate(90deg); }
+
+nav ul.tree.children { padding-left: var(--s-4); border-left: 1px solid rgb(255 255 255 / 0.12);
+                       margin-left: calc(var(--s-3) + 0.65em / 2); }
+nav ul.tree.children .node.leaf { font-size: var(--t-sm); padding-top: var(--s-1); padding-bottom: var(--s-1); }
 
 .main { display: flex; flex-direction: column; min-width: 0; }
 

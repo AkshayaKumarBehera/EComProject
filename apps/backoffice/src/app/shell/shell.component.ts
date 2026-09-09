@@ -1,13 +1,24 @@
-import { Component, ChangeDetectionStrategy, inject } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Component, ChangeDetectionStrategy, inject, signal } from '@angular/core';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { filter } from 'rxjs';
 import { StaffAuthStore } from '../auth/staff-auth.store';
 import { StaffRole } from '../auth/staff.models';
 import { TopBarComponent } from '../shared/top-bar/top-bar';
 
+/**
+ * A leaf has its own route; a group has {@link children} instead and exists
+ * only to gather related leaves under one expandable node — mirroring the
+ * explorer tree in SAP Hybris's own Backoffice (a "Media" node containing
+ * "Media Library"/"Media Settings", rather than both sitting flat in the
+ * sidebar). A node's own `roles` gates a leaf directly; a group's visibility
+ * is derived from which children survive that same filter, never checked on
+ * the group itself — see {@link visibleNav}.
+ */
 interface NavItem {
-  readonly path: string;
+  readonly path?: string;
   readonly label: string;
   readonly roles: readonly StaffRole[];
+  readonly children?: readonly NavItem[];
 }
 
 /**
@@ -25,6 +36,7 @@ interface NavItem {
 export class BackofficeShellComponent {
 
   protected readonly auth = inject(StaffAuthStore);
+  private readonly router = inject(Router);
 
   // Mirrors SecurityConfig's role rules exactly, so nobody sees a nav item
   // that leads to a page the backend will just refuse.
@@ -41,9 +53,15 @@ export class BackofficeShellComponent {
     { path: 'categories', label: 'Categories', roles: ['ADMIN', 'MERCHANDISER'] },
     { path: 'publications', label: 'Publications', roles: ['ADMIN', 'MERCHANDISER'] },
     { path: 'catalog', label: 'Catalog tools', roles: ['ADMIN', 'MERCHANDISER'] },
-    { path: 'media', label: 'Media Library',
-      roles: ['ADMIN', 'SUPER_ADMIN', 'MEDIA_MANAGER', 'CATALOG_MANAGER', 'CONTENT_MANAGER', 'MERCHANDISER'] },
-    { path: 'media/configuration', label: 'Media Settings', roles: ['ADMIN', 'SUPER_ADMIN', 'MEDIA_MANAGER'] },
+    {
+      label: 'Media',
+      roles: ['ADMIN', 'SUPER_ADMIN', 'MEDIA_MANAGER', 'CATALOG_MANAGER', 'CONTENT_MANAGER', 'MERCHANDISER'],
+      children: [
+        { path: 'media', label: 'Media Library',
+          roles: ['ADMIN', 'SUPER_ADMIN', 'MEDIA_MANAGER', 'CATALOG_MANAGER', 'CONTENT_MANAGER', 'MERCHANDISER'] },
+        { path: 'media/configuration', label: 'Media Settings', roles: ['ADMIN', 'SUPER_ADMIN', 'MEDIA_MANAGER'] },
+      ],
+    },
     { path: 'stores', label: 'Stores', roles: ['ADMIN'] },
     { path: 'prices', label: 'Prices', roles: ['ADMIN', 'MERCHANDISER'] },
     { path: 'tax', label: 'Tax', roles: ['ADMIN', 'MERCHANDISER'] },
@@ -55,9 +73,57 @@ export class BackofficeShellComponent {
     { path: 'reports', label: 'Reports', roles: ['ADMIN', 'MERCHANDISER', 'FINANCE_MANAGER', 'REPORT_VIEWER'] },
   ];
 
+  // Which group labels are expanded — starts with whichever group contains
+  // the page you land on, exactly like a Hybris explorer tree opens to show
+  // your current location rather than starting fully collapsed.
+  protected readonly expanded = signal<ReadonlySet<string>>(this.groupsContaining(this.router.url));
+
+  constructor() {
+    this.router.events.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
+      .subscribe(e => this.expandGroupsContaining(e.urlAfterRedirects));
+  }
+
+  protected toggle(label: string): void {
+    const next = new Set(this.expanded());
+    if (next.has(label)) next.delete(label); else next.add(label);
+    this.expanded.set(next);
+  }
+
+  protected isExpanded(label: string): boolean {
+    return this.expanded().has(label);
+  }
+
+  // An empty roles list means "any signed-in operator" — Dashboard's own
+  // case — not "nobody"; `has()` with no arguments is vacuously false. A
+  // group is never checked against its own roles: it's visible exactly when
+  // at least one child survives this same filter, so removing a role from a
+  // leaf can never leave a hollow, childless group showing in the tree.
   protected visibleNav(): readonly NavItem[] {
-    // An empty roles list means "any signed-in operator" — Dashboard's own
-    // case — not "nobody"; `has()` with no arguments is vacuously false.
-    return this.nav.filter(item => item.roles.length === 0 || this.auth.has(...item.roles));
+    return this.filterVisible(this.nav);
+  }
+
+  protected visibleChildren(item: NavItem): readonly NavItem[] {
+    return this.filterVisible(item.children ?? []);
+  }
+
+  private filterVisible(items: readonly NavItem[]): readonly NavItem[] {
+    return items.filter(item => item.children
+      ? this.filterVisible(item.children).length > 0
+      : item.roles.length === 0 || this.auth.has(...item.roles));
+  }
+
+  private groupsContaining(url: string): ReadonlySet<string> {
+    const labels = this.nav
+      .filter(item => item.children?.some(child => child.path && url.startsWith('/' + child.path)))
+      .map(item => item.label);
+    return new Set(labels);
+  }
+
+  private expandGroupsContaining(url: string): void {
+    const toOpen = this.groupsContaining(url);
+    if (toOpen.size === 0) return;
+    const next = new Set(this.expanded());
+    toOpen.forEach(label => next.add(label));
+    this.expanded.set(next);
   }
 }
