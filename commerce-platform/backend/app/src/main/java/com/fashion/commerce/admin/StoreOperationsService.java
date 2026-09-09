@@ -4,14 +4,26 @@ import com.fashion.commerce.catalog.api.ProductQueryService;
 import com.fashion.commerce.catalog.api.WebsiteProductPublishingService;
 import com.fashion.commerce.store.api.StoreAdminService;
 import com.fashion.commerce.store.api.StoreAdminService.StoreView;
+import com.fashion.commerce.store.api.StoreChannelService;
+import com.fashion.commerce.store.api.StoreChannelService.ChannelCommand;
+import com.fashion.commerce.store.api.StoreChannelService.ChannelView;
+import com.fashion.commerce.store.api.StoreChannelStatus;
 import com.fashion.commerce.store.api.StoreLocationService;
 import com.fashion.commerce.store.api.StoreLocationService.LocationCommand;
 import com.fashion.commerce.store.api.StoreLocationService.LocationView;
+import com.fashion.commerce.store.api.StoreWarehouseService;
+import com.fashion.commerce.store.api.StoreWarehouseService.AssignmentView;
+import com.fashion.commerce.store.api.StoreWarehouseService.WarehouseRef;
 import com.fashion.commerce.store.api.WebsiteAdminService;
 import com.fashion.commerce.store.api.WebsiteAdminService.CreateCommand;
 import com.fashion.commerce.store.api.WebsiteAdminService.UpdateCommand;
 import com.fashion.commerce.store.api.WebsiteAdminService.WebsitePage;
 import com.fashion.commerce.store.api.WebsiteAdminService.WebsiteView;
+import com.fashion.commerce.store.api.WebsiteCommerceMethodsService;
+import com.fashion.commerce.store.api.WebsiteCommerceMethodsService.DeliveryMethodView;
+import com.fashion.commerce.store.api.WebsiteCommerceMethodsService.DeliveryModeRef;
+import com.fashion.commerce.store.api.WebsiteCommerceMethodsService.MerchantAccountRef;
+import com.fashion.commerce.store.api.WebsiteCommerceMethodsService.PaymentMethodView;
 import com.fashion.commerce.store.api.WebsiteDomainService;
 import com.fashion.commerce.store.api.WebsiteDomainService.DomainView;
 import com.fashion.commerce.store.api.WebsiteLocalizationService;
@@ -44,13 +56,18 @@ public class StoreOperationsService {
     private final WebsiteLocalizationService localization;
     private final WebsiteProductPublishingService websiteCatalog;
     private final ProductQueryService products;
+    private final StoreChannelService channels;
+    private final StoreWarehouseService warehouses;
+    private final WebsiteCommerceMethodsService commerceMethods;
     private final StaffAudit audit;
 
     StoreOperationsService(StoreAdminService stores, WebsiteAdminService websites,
                            StoreLocationService locations, WebsiteDomainService domains,
                            WebsiteLocalizationService localization,
                            WebsiteProductPublishingService websiteCatalog,
-                           ProductQueryService products, StaffAudit audit) {
+                           ProductQueryService products, StoreChannelService channels,
+                           StoreWarehouseService warehouses, WebsiteCommerceMethodsService commerceMethods,
+                           StaffAudit audit) {
         this.stores = stores;
         this.websites = websites;
         this.locations = locations;
@@ -58,6 +75,9 @@ public class StoreOperationsService {
         this.localization = localization;
         this.websiteCatalog = websiteCatalog;
         this.products = products;
+        this.channels = channels;
+        this.warehouses = warehouses;
+        this.commerceMethods = commerceMethods;
         this.audit = audit;
     }
 
@@ -288,5 +308,153 @@ public class StoreOperationsService {
         websiteCatalog.unpublish(productCode, websiteId);
         audit.record("WEBSITE_PRODUCT_UNPUBLISHED", "WEBSITE", websiteId.toString(),
             Map.of("productCode", productCode));
+    }
+
+    // ---------------------------------------------------------------- channels
+
+    public List<ChannelView> listChannels(UUID storeId) {
+        return channels.listByStore(storeId);
+    }
+
+    @Transactional
+    public ChannelView createChannel(UUID storeId, ChannelCommand command) {
+        ChannelView created = channels.create(storeId, command);
+        audit.record("STORE_CHANNEL_CREATED", "STORE_CHANNEL", created.code(),
+            Map.of("storeId", storeId.toString()));
+        return created;
+    }
+
+    @Transactional
+    public ChannelView updateChannel(UUID channelId, ChannelCommand command) {
+        ChannelView updated = channels.update(channelId, command);
+        audit.record("STORE_CHANNEL_UPDATED", "STORE_CHANNEL", updated.code(), Map.of());
+        return updated;
+    }
+
+    @Transactional
+    public void deleteChannel(UUID channelId) {
+        channels.delete(channelId);
+        audit.record("STORE_CHANNEL_DELETED", "STORE_CHANNEL", channelId.toString(), Map.of());
+    }
+
+    @Transactional
+    public ChannelView changeChannelStatus(UUID channelId, StoreChannelStatus status) {
+        ChannelView updated = channels.changeStatus(channelId, status);
+        audit.record("STORE_CHANNEL_STATUS_CHANGED", "STORE_CHANNEL", updated.code(),
+            Map.of("status", status.name()));
+        return updated;
+    }
+
+    @Transactional
+    public ChannelView setPrimaryChannel(UUID channelId) {
+        ChannelView updated = channels.setPrimary(channelId);
+        audit.record("STORE_CHANNEL_PRIMARY_SET", "STORE_CHANNEL", updated.code(), Map.of());
+        return updated;
+    }
+
+    // -------------------------------------------------------------- warehouses
+
+    public List<WarehouseRef> availableWarehouses() {
+        return warehouses.availableWarehouses();
+    }
+
+    public List<AssignmentView> listWarehouseAssignments(UUID storeId) {
+        return warehouses.listByStore(storeId);
+    }
+
+    @Transactional
+    public AssignmentView assignWarehouse(UUID storeId, UUID warehouseId) {
+        AssignmentView created = warehouses.assign(storeId, warehouseId);
+        audit.record("STORE_WAREHOUSE_ASSIGNED", "STORE", storeId.toString(),
+            Map.of("warehouseId", warehouseId.toString()));
+        return created;
+    }
+
+    @Transactional
+    public void unassignWarehouse(UUID storeId, UUID warehouseId) {
+        warehouses.unassign(storeId, warehouseId);
+        audit.record("STORE_WAREHOUSE_UNASSIGNED", "STORE", storeId.toString(),
+            Map.of("warehouseId", warehouseId.toString()));
+    }
+
+    @Transactional
+    public AssignmentView setWarehousePriority(UUID storeId, UUID warehouseId, int priority) {
+        return warehouses.setPriority(storeId, warehouseId, priority);
+    }
+
+    // ---------------------------------------------------------- payment methods
+
+    public List<MerchantAccountRef> availableMerchantAccounts() {
+        return commerceMethods.availableMerchantAccounts();
+    }
+
+    public List<PaymentMethodView> listPaymentMethods(UUID websiteId) {
+        return commerceMethods.paymentMethods(websiteId);
+    }
+
+    @Transactional
+    public PaymentMethodView addPaymentMethod(UUID websiteId, UUID merchantAccountId) {
+        PaymentMethodView created = commerceMethods.addPaymentMethod(websiteId, merchantAccountId);
+        audit.record("WEBSITE_PAYMENT_METHOD_ADDED", "WEBSITE", websiteId.toString(),
+            Map.of("merchantAccountId", merchantAccountId.toString()));
+        return created;
+    }
+
+    @Transactional
+    public void removePaymentMethod(UUID paymentMethodId) {
+        commerceMethods.removePaymentMethod(paymentMethodId);
+        audit.record("WEBSITE_PAYMENT_METHOD_REMOVED", "WEBSITE_PAYMENT_METHOD",
+            paymentMethodId.toString(), Map.of());
+    }
+
+    @Transactional
+    public PaymentMethodView setDefaultPaymentMethod(UUID paymentMethodId) {
+        PaymentMethodView updated = commerceMethods.setDefaultPaymentMethod(paymentMethodId);
+        audit.record("WEBSITE_PAYMENT_METHOD_DEFAULT_SET", "WEBSITE_PAYMENT_METHOD",
+            paymentMethodId.toString(), Map.of());
+        return updated;
+    }
+
+    @Transactional
+    public PaymentMethodView setPaymentMethodEnabled(UUID paymentMethodId, boolean enabled) {
+        return commerceMethods.setPaymentMethodEnabled(paymentMethodId, enabled);
+    }
+
+    // --------------------------------------------------------- delivery methods
+
+    public List<DeliveryModeRef> availableDeliveryModes() {
+        return commerceMethods.availableDeliveryModes();
+    }
+
+    public List<DeliveryMethodView> listDeliveryMethods(UUID websiteId) {
+        return commerceMethods.deliveryMethods(websiteId);
+    }
+
+    @Transactional
+    public DeliveryMethodView addDeliveryMethod(UUID websiteId, UUID deliveryModeId) {
+        DeliveryMethodView created = commerceMethods.addDeliveryMethod(websiteId, deliveryModeId);
+        audit.record("WEBSITE_DELIVERY_METHOD_ADDED", "WEBSITE", websiteId.toString(),
+            Map.of("deliveryModeId", deliveryModeId.toString()));
+        return created;
+    }
+
+    @Transactional
+    public void removeDeliveryMethod(UUID deliveryMethodId) {
+        commerceMethods.removeDeliveryMethod(deliveryMethodId);
+        audit.record("WEBSITE_DELIVERY_METHOD_REMOVED", "WEBSITE_DELIVERY_METHOD",
+            deliveryMethodId.toString(), Map.of());
+    }
+
+    @Transactional
+    public DeliveryMethodView setDefaultDeliveryMethod(UUID deliveryMethodId) {
+        DeliveryMethodView updated = commerceMethods.setDefaultDeliveryMethod(deliveryMethodId);
+        audit.record("WEBSITE_DELIVERY_METHOD_DEFAULT_SET", "WEBSITE_DELIVERY_METHOD",
+            deliveryMethodId.toString(), Map.of());
+        return updated;
+    }
+
+    @Transactional
+    public DeliveryMethodView setDeliveryMethodEnabled(UUID deliveryMethodId, boolean enabled) {
+        return commerceMethods.setDeliveryMethodEnabled(deliveryMethodId, enabled);
     }
 }

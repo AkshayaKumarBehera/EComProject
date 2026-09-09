@@ -1,13 +1,14 @@
-# Store Management — Implementation Notes (Phases 1–2)
+# Store Management — Implementation Notes (Phases 1–3)
 
-This document covers Phases 1 and 2 of the Store Management feature ("Prompt 11"). Phase 1
-(§1–8) built a new `store` Gradle module owning all Store/Website/StoreLocation backend logic,
-a tabbed Store Details screen in the Backoffice, and a real Store Locator page in the
-storefront. Phase 2 (§9) built out Website Details into its own tabbed screen with real
-multi-domain management, per-website catalog visibility, and full language/currency
-assignment. The original request specified 21 screens and ~80 endpoints across a dozen domain
-concepts — a scope comparable to the entire media-management feature built earlier this
-session; §10 below is the explicit roadmap for what Phases 3–7 still cover.
+This document covers Phases 1–3 of the Store Management feature ("Prompt 11"). Phase 1 (§1–8)
+built a new `store` Gradle module owning all Store/Website/StoreLocation backend logic, a
+tabbed Store Details screen in the Backoffice, and a real Store Locator page in the storefront.
+Phase 2 (§9) built out Website Details into its own tabbed screen with real multi-domain
+management, per-website catalog visibility, and full language/currency assignment. Phase 3
+(§10) added Channels and Warehouse assignment to Store Details, and Payment/Delivery method
+assignment to Website Details. The original request specified 21 screens and ~80 endpoints
+across a dozen domain concepts — a scope comparable to the entire media-management feature
+built earlier this session; §11 below is the explicit roadmap for what Phases 4–7 still cover.
 
 ## 1. Architecture
 
@@ -319,13 +320,54 @@ first, primary, pre-verified `website_domain` row), and every new route
 (`/admin/v1/websites/{id}/domains`, `.../languages`, `.../currencies`, `.../products`) returns
 401 unauthenticated rather than 404, proving it's registered and protected.
 
-## 10. Roadmap (not built yet)
+## 10. Phase 3 — Channels, Warehouse assignment, Payment/Delivery method assignment
+
+Store Details gains two more live tabs (**Channels**, **Warehouses**); Website Details gains
+two more (**Payment Methods**, **Delivery Methods**).
+
+**Channels** (`store_channel`, table already existed from V24 — this phase adds the Java
+mapping and screen). `StoreChannelService`/`DefaultStoreChannelService` mirror
+`StoreLocationService`'s own shape exactly, including "a store's first channel becomes primary
+automatically." A new `StoreChannelStatus` enum (`DRAFT`/`ACTIVE`/`INACTIVE`/`ARCHIVED`) was
+added rather than reusing `WebsiteStatus` — that type's own javadoc calls it "a Website's
+lifecycle," and reusing it for a different entity would have made that doc wrong.
+
+**Warehouse assignment — no new table.** The original plan for this migration created a new
+`store_warehouse` table shaped for the job; the very first test run caught that
+`store_warehouse` **already exists**, seeded in V1, already read by the `inventory` module's
+own `WarehouseQueryRepository` for order-sourcing and BOPIS pickup lookups (`ORDER BY
+sw.priority DESC`). It simply had no admin write API. The migration was rewritten to add only
+the new permissions, and `StoreWarehouseService` was built as pure JDBC directly over the
+existing `(store_id, warehouse_id, priority)` composite-key table — no surrogate id, no
+`active` flag exists on the join row itself (a warehouse is disabled by unassigning it, or by
+`warehouse.active` at the source), matching the table exactly rather than adding columns the
+existing sourcing logic doesn't have or need. This is the same "read the foreign table
+directly rather than add a module dependency" choice `WebsiteDirectory` already makes for
+`catalog`'s benefit — `store` still has no compile-time dependency on `inventory`.
+
+**Payment/delivery method assignment** (`website_payment_method`/`website_delivery_method`,
+tables already existed from V24). `WebsiteCommerceMethodsService` covers both in one service —
+`WebsiteLocalizationService`'s own reasoning for languages/currencies applies here too. Every
+JPA entity's boolean "is this the default" column is mapped as `primary`/`isPrimary()`, not
+`isDefault()` — a boolean field named `isDefault` introspects to the Java Beans property name
+`default` (a reserved word), which is exactly the kind of ambiguity `WebsiteDomain`'s own
+`is_primary`/`primary` naming already sidesteps; the same convention is used here for
+consistency, on top of a `is_default` database column that predates this decision (V24).
+`merchant_account` has no name column (only `gateway` + `merchant_id`) and `delivery_mode`'s
+name lives in a per-locale translation table — both are read directly via JDBC for the
+"available" picker lists rather than pulled through a new cross-module service call.
+
+**Testing**: `StoreManagementControllerIT` gained 4 more scenarios (channel lifecycle,
+duplicate-channel-code rejection, warehouse assign/reprioritize/unassign, payment+delivery
+method lifecycle with default-protection) — 13 scenarios total in that file. Full backend
+suite green. Live-verified: every new route (`/admin/v1/stores/{id}/channels`, `.../warehouses`,
+`/admin/v1/websites/{id}/payment-methods`, `.../delivery-methods`) returns 401 unauthenticated
+rather than 404.
+
+## 11. Roadmap (not built yet)
 
 Carried forward from the original 7-phase plan, in the same order:
 
-- **Phase 3**: Channels (`StoreChannel`, table already exists — see §2), Warehouses assignment,
-  Payment/Delivery method assignment (`website_payment_method`/`website_delivery_method`
-  tables already exist — see §2).
 - **Phase 4**: Promotions assignment.
 - **Phase 5**: Store/Website Configuration (typed section objects, not a key-value blob), Tax,
   Inventory, Content, Search, SEO (beyond the two scalar SEO fields Website already has).
@@ -335,7 +377,7 @@ Carried forward from the original 7-phase plan, in the same order:
 - **Phase 7**: Visual refinement against the original Hybris screenshots, accessibility,
   responsive-layout pass, production hardening.
 
-## 11. Known limitations
+## 12. Known limitations
 
 - Store's own status stays a boolean (`active`), not the 4-state lifecycle Website has — see §4.
 - The public Store Locator has no map, filtering beyond `country`, or pagination — a

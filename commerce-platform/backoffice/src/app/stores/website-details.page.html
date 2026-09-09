@@ -175,6 +175,127 @@
         }
       </div>
     }
+    @case ('payment') {
+      <div class="card wide">
+        <div class="section-head"><h2>Payment Methods</h2></div>
+
+        @if (paymentMethodsLoading()) {
+          <app-loading-indicator />
+        } @else {
+          <form class="inline-form" (ngSubmit)="addPaymentMethod()">
+            <div class="row">
+              <label>Add a merchant account
+                <select name="merchantAccountToAdd" [(ngModel)]="merchantAccountToAdd" required>
+                  <option value="" disabled>Choose a merchant account</option>
+                  @for (a of unaddedMerchantAccounts(); track a.id) {
+                    <option [value]="a.id">{{ a.gateway }} · {{ a.merchantId }}</option>
+                  }
+                </select>
+              </label>
+              <div class="actions align-end">
+                <button type="submit" class="btn" [disabled]="busy() || !merchantAccountToAdd">Add</button>
+              </div>
+            </div>
+          </form>
+
+          @if (paymentMethods().length === 0) {
+            <p class="empty">No payment methods enabled yet.</p>
+          } @else {
+            <table class="mini-table">
+              <thead><tr><th>Gateway</th><th>Merchant ID</th><th>Enabled</th><th></th><th></th></tr></thead>
+              <tbody>
+                @for (m of paymentMethods(); track m.id) {
+                  <tr>
+                    <td>{{ m.gateway }} @if (m.isDefault) { <span class="pill">DEFAULT</span> }</td>
+                    <td>{{ m.merchantId }}</td>
+                    <td>
+                      <button type="button" class="link" [disabled]="busy() || (m.isDefault && m.enabled)"
+                              (click)="togglePaymentMethodEnabled(m)">
+                        {{ m.enabled ? 'Enabled' : 'Disabled' }}
+                      </button>
+                    </td>
+                    <td>
+                      @if (!m.isDefault) {
+                        <button type="button" class="link" [disabled]="busy()" (click)="setDefaultPaymentMethod(m)">
+                          Make default
+                        </button>
+                      }
+                    </td>
+                    <td>
+                      @if (!m.isDefault) {
+                        <button type="button" class="link" [disabled]="busy()" (click)="removePaymentMethod(m)">
+                          Remove
+                        </button>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        }
+      </div>
+    }
+    @case ('delivery') {
+      <div class="card wide">
+        <div class="section-head"><h2>Delivery Methods</h2></div>
+
+        @if (deliveryMethodsLoading()) {
+          <app-loading-indicator />
+        } @else {
+          <form class="inline-form" (ngSubmit)="addDeliveryMethod()">
+            <div class="row">
+              <label>Add a delivery mode
+                <select name="deliveryModeToAdd" [(ngModel)]="deliveryModeToAdd" required>
+                  <option value="" disabled>Choose a delivery mode</option>
+                  @for (d of unaddedDeliveryModes(); track d.id) {
+                    <option [value]="d.id">{{ d.name }}</option>
+                  }
+                </select>
+              </label>
+              <div class="actions align-end">
+                <button type="submit" class="btn" [disabled]="busy() || !deliveryModeToAdd">Add</button>
+              </div>
+            </div>
+          </form>
+
+          @if (deliveryMethods().length === 0) {
+            <p class="empty">No delivery methods enabled yet.</p>
+          } @else {
+            <table class="mini-table">
+              <thead><tr><th>Delivery mode</th><th>Enabled</th><th></th><th></th></tr></thead>
+              <tbody>
+                @for (m of deliveryMethods(); track m.id) {
+                  <tr>
+                    <td>{{ m.deliveryModeName }} @if (m.isDefault) { <span class="pill">DEFAULT</span> }</td>
+                    <td>
+                      <button type="button" class="link" [disabled]="busy() || (m.isDefault && m.enabled)"
+                              (click)="toggleDeliveryMethodEnabled(m)">
+                        {{ m.enabled ? 'Enabled' : 'Disabled' }}
+                      </button>
+                    </td>
+                    <td>
+                      @if (!m.isDefault) {
+                        <button type="button" class="link" [disabled]="busy()" (click)="setDefaultDeliveryMethod(m)">
+                          Make default
+                        </button>
+                      }
+                    </td>
+                    <td>
+                      @if (!m.isDefault) {
+                        <button type="button" class="link" [disabled]="busy()" (click)="removeDeliveryMethod(m)">
+                          Remove
+                        </button>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        }
+      </div>
+    }
     @case ('catalog') {
       <div class="card wide">
         <div class="section-head"><h2>Catalog</h2></div>

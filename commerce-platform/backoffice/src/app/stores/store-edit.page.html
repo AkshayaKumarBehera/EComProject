@@ -134,6 +134,116 @@
         }
       </div>
     }
+    @case ('channels') {
+      <div class="card">
+        <div class="section-head">
+          <h2>Channels</h2>
+          <button type="button" class="ghost" (click)="toggleChannelForm()">
+            {{ channelFormOpen() ? 'Cancel' : '+ Add channel' }}
+          </button>
+        </div>
+
+        @if (channelFormOpen()) {
+          <form class="inline-form" (ngSubmit)="createChannel()">
+            <div class="row">
+              <label>Code <input type="text" name="cCode" [(ngModel)]="channelForm.code" required></label>
+              <label>Name <input type="text" name="cName" [(ngModel)]="channelForm.name" required></label>
+            </div>
+            <label>Channel type
+              <input type="text" name="cType" [(ngModel)]="channelForm.channelType" required
+                     placeholder="MARKETPLACE, KIOSK, CALL_CENTER…">
+            </label>
+            <div class="actions">
+              <button type="submit" class="btn" [disabled]="busy()">Create channel</button>
+            </div>
+          </form>
+        }
+
+        @if (channelsLoading()) {
+          <app-loading-indicator />
+        } @else if (channels().length === 0) {
+          <p class="empty">No channels yet.</p>
+        } @else {
+          <table class="mini-table">
+            <thead><tr><th>Code</th><th>Name</th><th>Status</th><th></th><th></th></tr></thead>
+            <tbody>
+              @for (ch of channels(); track ch.id) {
+                <tr>
+                  <td>{{ ch.code }}</td>
+                  <td>{{ ch.name }} @if (ch.primary) { <span class="pill">PRIMARY</span> }</td>
+                  <td><span class="pill" [class.inactive]="ch.status !== 'ACTIVE'">{{ ch.status }}</span></td>
+                  <td>
+                    <button type="button" class="link" [disabled]="busy()" (click)="toggleChannelStatus(ch)">
+                      {{ ch.status === 'ACTIVE' ? 'Deactivate' : 'Activate' }}
+                    </button>
+                    @if (!ch.primary) {
+                      <button type="button" class="link" [disabled]="busy()" (click)="setPrimaryChannel(ch)">
+                        Set primary
+                      </button>
+                    }
+                  </td>
+                  <td>
+                    <button type="button" class="link" [disabled]="busy()" (click)="deleteChannel(ch)">Remove</button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      </div>
+    }
+    @case ('warehouses') {
+      <div class="card">
+        <div class="section-head"><h2>Warehouses</h2></div>
+        <p class="hint">Which warehouses this store sources orders from, in priority order — higher runs first.</p>
+
+        @if (warehousesLoading()) {
+          <app-loading-indicator />
+        } @else {
+          <form class="inline-form" (ngSubmit)="assignWarehouse()">
+            <div class="row">
+              <label>Warehouse
+                <select name="warehouseToAssign" [(ngModel)]="warehouseToAssign" required>
+                  <option value="" disabled>Choose a warehouse</option>
+                  @for (w of unassignedWarehouses(); track w.id) {
+                    <option [value]="w.id">{{ w.name }} ({{ w.code }})</option>
+                  }
+                </select>
+              </label>
+              <div class="actions">
+                <button type="submit" class="btn" [disabled]="busy() || !warehouseToAssign">Assign</button>
+              </div>
+            </div>
+          </form>
+
+          @if (warehouseAssignments().length === 0) {
+            <p class="empty">No warehouses assigned yet.</p>
+          } @else {
+            <table class="mini-table">
+              <thead><tr><th>Code</th><th>Name</th><th>Priority</th><th></th></tr></thead>
+              <tbody>
+                @for (a of warehouseAssignments(); track a.warehouseId) {
+                  <tr>
+                    <td>{{ a.warehouseCode }}</td>
+                    <td>{{ a.warehouseName }}</td>
+                    <td>
+                      <input type="number" [ngModel]="a.priority" [ngModelOptions]="{ standalone: true }"
+                             (change)="setWarehousePriority(a, $any($event.target).valueAsNumber)"
+                             [disabled]="busy()" class="priority-input">
+                    </td>
+                    <td>
+                      <button type="button" class="link" [disabled]="busy()" (click)="unassignWarehouse(a)">
+                        Unassign
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        }
+      </div>
+    }
     @default {
       <div class="card">
         <form (ngSubmit)="save()">

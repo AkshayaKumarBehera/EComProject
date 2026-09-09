@@ -127,3 +127,13 @@ label { @include ui.field; }
     width: 220px;
   }
 }
+
+select {
+  font: inherit;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  min-width: 220px;
+}

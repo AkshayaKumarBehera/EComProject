@@ -69,6 +69,46 @@ export interface WebsiteCurrencyAssignment {
   readonly isDefault: boolean;
 }
 
+/** Mirrors `WebsiteCommerceMethodsService.MerchantAccountRef`. */
+export interface MerchantAccountRef {
+  readonly id: string;
+  readonly gateway: string;
+  readonly merchantId: string;
+  readonly active: boolean;
+}
+
+/** Mirrors `WebsiteCommerceMethodsService.DeliveryModeRef`. */
+export interface DeliveryModeRef {
+  readonly id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly active: boolean;
+}
+
+/** Mirrors `WebsiteCommerceMethodsService.PaymentMethodView`. */
+export interface PaymentMethodView {
+  readonly id: string;
+  readonly websiteId: string;
+  readonly merchantAccountId: string;
+  readonly gateway: string;
+  readonly merchantId: string;
+  readonly displayOrder: number;
+  readonly isDefault: boolean;
+  readonly enabled: boolean;
+}
+
+/** Mirrors `WebsiteCommerceMethodsService.DeliveryMethodView`. */
+export interface DeliveryMethodView {
+  readonly id: string;
+  readonly websiteId: string;
+  readonly deliveryModeId: string;
+  readonly deliveryModeCode: string;
+  readonly deliveryModeName: string;
+  readonly displayOrder: number;
+  readonly isDefault: boolean;
+  readonly enabled: boolean;
+}
+
 export interface WebsiteFields {
   readonly code: string;
   readonly name: string;
@@ -206,5 +246,69 @@ export class WebsitesAdminApi {
 
   unpublishFromCatalog(websiteId: string, code: string): Promise<void> {
     return firstValueFrom(this.http.post<void>(`/admin/v1/websites/${websiteId}/products/${code}/unpublish`, {}));
+  }
+
+  // --------------------------------------------------------- payment methods
+
+  availablePaymentMethods(websiteId: string): Promise<readonly MerchantAccountRef[]> {
+    return firstValueFrom(this.http.get<readonly MerchantAccountRef[]>(
+      `/admin/v1/websites/${websiteId}/payment-methods/available`));
+  }
+
+  paymentMethods(websiteId: string): Promise<readonly PaymentMethodView[]> {
+    return firstValueFrom(this.http.get<readonly PaymentMethodView[]>(
+      `/admin/v1/websites/${websiteId}/payment-methods`));
+  }
+
+  addPaymentMethod(websiteId: string, merchantAccountId: string): Promise<PaymentMethodView> {
+    return firstValueFrom(this.http.post<PaymentMethodView>(
+      `/admin/v1/websites/${websiteId}/payment-methods`, { merchantAccountId }));
+  }
+
+  removePaymentMethod(websiteId: string, paymentMethodId: string): Promise<void> {
+    return firstValueFrom(this.http.delete<void>(
+      `/admin/v1/websites/${websiteId}/payment-methods/${paymentMethodId}`));
+  }
+
+  setDefaultPaymentMethod(websiteId: string, paymentMethodId: string): Promise<PaymentMethodView> {
+    return firstValueFrom(this.http.patch<PaymentMethodView>(
+      `/admin/v1/websites/${websiteId}/payment-methods/${paymentMethodId}/default`, {}));
+  }
+
+  setPaymentMethodEnabled(websiteId: string, paymentMethodId: string, enabled: boolean): Promise<PaymentMethodView> {
+    return firstValueFrom(this.http.patch<PaymentMethodView>(
+      `/admin/v1/websites/${websiteId}/payment-methods/${paymentMethodId}/enabled`, { enabled }));
+  }
+
+  // -------------------------------------------------------- delivery methods
+
+  availableDeliveryMethods(websiteId: string): Promise<readonly DeliveryModeRef[]> {
+    return firstValueFrom(this.http.get<readonly DeliveryModeRef[]>(
+      `/admin/v1/websites/${websiteId}/delivery-methods/available`));
+  }
+
+  deliveryMethods(websiteId: string): Promise<readonly DeliveryMethodView[]> {
+    return firstValueFrom(this.http.get<readonly DeliveryMethodView[]>(
+      `/admin/v1/websites/${websiteId}/delivery-methods`));
+  }
+
+  addDeliveryMethod(websiteId: string, deliveryModeId: string): Promise<DeliveryMethodView> {
+    return firstValueFrom(this.http.post<DeliveryMethodView>(
+      `/admin/v1/websites/${websiteId}/delivery-methods`, { deliveryModeId }));
+  }
+
+  removeDeliveryMethod(websiteId: string, deliveryMethodId: string): Promise<void> {
+    return firstValueFrom(this.http.delete<void>(
+      `/admin/v1/websites/${websiteId}/delivery-methods/${deliveryMethodId}`));
+  }
+
+  setDefaultDeliveryMethod(websiteId: string, deliveryMethodId: string): Promise<DeliveryMethodView> {
+    return firstValueFrom(this.http.patch<DeliveryMethodView>(
+      `/admin/v1/websites/${websiteId}/delivery-methods/${deliveryMethodId}/default`, {}));
+  }
+
+  setDeliveryMethodEnabled(websiteId: string, deliveryMethodId: string, enabled: boolean): Promise<DeliveryMethodView> {
+    return firstValueFrom(this.http.patch<DeliveryMethodView>(
+      `/admin/v1/websites/${websiteId}/delivery-methods/${deliveryMethodId}/enabled`, { enabled }));
   }
 }

@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -35,6 +36,7 @@ class StoreManagementControllerIT extends AbstractIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired StaffAuthenticationService staff;
     @Autowired TransactionTemplate tx;
+    @Autowired JdbcTemplate jdbc;
 
     static final String PASSWORD = "correct-horse-battery";
 
@@ -252,6 +254,118 @@ class StoreManagementControllerIT extends AbstractIntegrationTest {
         mvc.perform(get("/admin/v1/websites/" + websiteId + "/products").header("Authorization", "Bearer " + manager))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.items[?(@.code == 'WEB-CATALOG-001')].visible").value(false));
+    }
+
+    // -------------------------------------------------------------- Phase 3
+
+    @Test
+    @DisplayName("a store's first channel becomes primary automatically, and channels round-trip over HTTP")
+    void channel_lifecycle() throws Exception {
+        String manager = token("store-manager-channel@example.com", StaffRoles.STORE_MANAGER);
+
+        String createResponse = mvc.perform(as(post("/admin/v1/stores/" + storeId + "/channels"), manager,
+                Map.of("code", "MARKETPLACE-1", "name", "Flipkart", "channelType", "MARKETPLACE",
+                       "customerFacing", true)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.primary").value(true))
+            .andReturn().getResponse().getContentAsString();
+        UUID channelId = UUID.fromString(json.readTree(createResponse).get("id").asText());
+
+        mvc.perform(get("/admin/v1/stores/" + storeId + "/channels").header("Authorization", "Bearer " + manager))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].id").value(channelId.toString()));
+
+        mvc.perform(as(patch("/admin/v1/stores/" + storeId + "/channels/" + channelId + "/status"), manager,
+                Map.of("status", "INACTIVE")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("INACTIVE"));
+    }
+
+    @Test
+    @DisplayName("a duplicate channel code within the same store is refused")
+    void duplicate_channel_code_is_refused() throws Exception {
+        String manager = token("store-manager-channel-dup@example.com", StaffRoles.STORE_MANAGER);
+        Map<String, Object> request = Map.of("code", "DUP-1", "name", "Kiosk", "channelType", "KIOSK",
+            "customerFacing", true);
+
+        mvc.perform(as(post("/admin/v1/stores/" + storeId + "/channels"), manager, request))
+            .andExpect(status().isOk());
+        mvc.perform(as(post("/admin/v1/stores/" + storeId + "/channels"), manager, request))
+            .andExpect(status().isConflict());
+    }
+
+    @Test
+    @DisplayName("a warehouse can be assigned to a store, reprioritized, and unassigned")
+    void warehouse_assignment_lifecycle() throws Exception {
+        String manager = token("store-manager-warehouse@example.com", StaffRoles.STORE_MANAGER);
+        UUID warehouseId = fixtures.warehouse("WH-STORE-MGMT");
+
+        mvc.perform(as(post("/admin/v1/stores/" + storeId + "/warehouses"), manager,
+                Map.of("warehouseId", warehouseId.toString())))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.warehouseCode").value("WH-STORE-MGMT"));
+
+        mvc.perform(as(post("/admin/v1/stores/" + storeId + "/warehouses"), manager,
+                Map.of("warehouseId", warehouseId.toString())))
+            .andExpect(status().isConflict());
+
+        mvc.perform(as(patch("/admin/v1/stores/" + storeId + "/warehouses/" + warehouseId + "/priority"), manager,
+                Map.of("priority", 10)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.priority").value(10));
+
+        mvc.perform(delete("/admin/v1/stores/" + storeId + "/warehouses/" + warehouseId)
+                .header("Authorization", "Bearer " + manager))
+            .andExpect(status().isOk());
+
+        mvc.perform(get("/admin/v1/stores/" + storeId + "/warehouses").header("Authorization", "Bearer " + manager))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    @DisplayName("a website's first payment and delivery method become default automatically")
+    void payment_and_delivery_method_lifecycle() throws Exception {
+        String manager = token("store-manager-commerce@example.com", StaffRoles.STORE_MANAGER);
+        UUID websiteId = createWebsite(manager, "in-web-commerce-site", "kala-commerce.example.com");
+
+        UUID legalEntityId = jdbc.queryForObject(
+            "INSERT INTO legal_entity (code, legal_name) VALUES ('KALA-COMMERCE','Kala Commerce') RETURNING id",
+            UUID.class);
+        UUID merchantAccountId = jdbc.queryForObject("""
+            INSERT INTO merchant_account (legal_entity_id, gateway, merchant_id) VALUES (?, 'RAZORPAY', 'MID-1')
+            RETURNING id
+            """, UUID.class, legalEntityId);
+        UUID deliveryModeId = jdbc.queryForObject(
+            "INSERT INTO delivery_mode (code) VALUES ('standard-commerce') RETURNING id", UUID.class);
+
+        String paymentResponse = mvc.perform(as(post("/admin/v1/websites/" + websiteId + "/payment-methods"),
+                manager, Map.of("merchantAccountId", merchantAccountId.toString())))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.isDefault").value(true))
+            .andReturn().getResponse().getContentAsString();
+        UUID paymentMethodId = UUID.fromString(json.readTree(paymentResponse).get("id").asText());
+
+        mvc.perform(as(patch("/admin/v1/websites/" + websiteId + "/payment-methods/" + paymentMethodId + "/enabled"),
+                manager, Map.of("enabled", false)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.enabled").value(false));
+
+        String deliveryResponse = mvc.perform(as(post("/admin/v1/websites/" + websiteId + "/delivery-methods"),
+                manager, Map.of("deliveryModeId", deliveryModeId.toString())))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.isDefault").value(true))
+            .andReturn().getResponse().getContentAsString();
+        UUID deliveryMethodId = UUID.fromString(json.readTree(deliveryResponse).get("id").asText());
+
+        mvc.perform(delete("/admin/v1/websites/" + websiteId + "/delivery-methods/" + deliveryMethodId)
+                .header("Authorization", "Bearer " + manager))
+            .andExpect(status().isOk());
+
+        mvc.perform(get("/admin/v1/websites/" + websiteId + "/delivery-methods")
+                .header("Authorization", "Bearer " + manager))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(0));
     }
 
     private UUID createWebsite(String manager, String code, String domain) throws Exception {

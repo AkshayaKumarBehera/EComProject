@@ -91,6 +91,26 @@ label { @include ui.field; }
   cursor: pointer;
   text-decoration: underline;
   padding: 0;
+  margin-right: var(--s-3);
 
   &:disabled { opacity: 0.5; cursor: default; }
+}
+
+.priority-input {
+  width: 5rem;
+  font: inherit;
+  padding: var(--s-1) var(--s-2);
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius);
+  background: var(--c-surface);
+  color: var(--c-ink);
+}
+
+select {
+  font: inherit;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius);
+  background: var(--c-surface);
+  color: var(--c-ink);
 }

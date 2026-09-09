@@ -4,6 +4,8 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { StoresAdminApi, StoreView } from './stores.api';
 import { WebsitesAdminApi, WebsiteView, WebsiteFields, WebsiteStatus } from './websites.api';
 import { StoreLocationsAdminApi, LocationView, LocationFields } from './store-locations.api';
+import { StoreChannelsAdminApi, ChannelView, ChannelFields, ChannelStatus } from './store-channels.api';
+import { StoreWarehousesAdminApi, WarehouseRef, StoreWarehouseAssignment } from './store-warehouses.api';
 import { ConfirmationService } from '../core/confirmation.service';
 import { NotificationService } from '../core/notification.service';
 import { LoadingIndicatorComponent } from '../shared/loading-indicator/loading-indicator';
@@ -14,11 +16,11 @@ const TABS: readonly TabItem[] = [
   { id: 'general', label: 'General' },
   { id: 'websites', label: 'Websites' },
   { id: 'locations', label: 'Locations' },
-  { id: 'channels', label: 'Channels', comingSoon: true },
+  { id: 'channels', label: 'Channels' },
   { id: 'catalog', label: 'Catalog', comingSoon: true },
   { id: 'languages', label: 'Languages', comingSoon: true },
   { id: 'currencies', label: 'Currencies', comingSoon: true },
-  { id: 'warehouses', label: 'Warehouses', comingSoon: true },
+  { id: 'warehouses', label: 'Warehouses' },
   { id: 'payment', label: 'Payment Methods', comingSoon: true },
   { id: 'delivery', label: 'Delivery Methods', comingSoon: true },
   { id: 'promotions', label: 'Promotions', comingSoon: true },
@@ -40,6 +42,11 @@ const EMPTY_LOCATION_FORM: LocationFields = {
   latitude: null, longitude: null, timezone: null, locationType: 'STORE',
 };
 
+const EMPTY_CHANNEL_FORM: ChannelFields = {
+  code: '', name: '', channelType: '', domain: null, baseUrl: null, locale: null, currency: null,
+  customerFacing: true,
+};
+
 /** Create when the route has no `code`; a tabbed Store Details page when it does. */
 @Component({
   selector: 'app-store-edit-page',
@@ -53,6 +60,8 @@ export class StoreEditPageComponent {
   private readonly api = inject(StoresAdminApi);
   private readonly websitesApi = inject(WebsitesAdminApi);
   private readonly locationsApi = inject(StoreLocationsAdminApi);
+  private readonly channelsApi = inject(StoreChannelsAdminApi);
+  private readonly warehousesApi = inject(StoreWarehousesAdminApi);
   private readonly router = inject(Router);
   private readonly confirmation = inject(ConfirmationService);
   private readonly notifications = inject(NotificationService);
@@ -88,6 +97,16 @@ export class StoreEditPageComponent {
   protected readonly locationFormOpen = signal(false);
   protected locationForm: LocationFields = { ...EMPTY_LOCATION_FORM };
 
+  protected readonly channels = signal<readonly ChannelView[]>([]);
+  protected readonly channelsLoading = signal(false);
+  protected readonly channelFormOpen = signal(false);
+  protected channelForm: ChannelFields = { ...EMPTY_CHANNEL_FORM };
+
+  protected readonly availableWarehouses = signal<readonly WarehouseRef[]>([]);
+  protected readonly warehouseAssignments = signal<readonly StoreWarehouseAssignment[]>([]);
+  protected readonly warehousesLoading = signal(false);
+  protected warehouseToAssign = '';
+
   constructor() {
     if (this.code) void this.load(this.code);
   }
@@ -96,6 +115,8 @@ export class StoreEditPageComponent {
     this.activeTab.set(id);
     if (id === 'websites' && this.websites().length === 0) void this.loadWebsites();
     if (id === 'locations' && this.locations().length === 0) void this.loadLocations();
+    if (id === 'channels' && this.channels().length === 0) void this.loadChannels();
+    if (id === 'warehouses' && this.warehouseAssignments().length === 0) void this.loadWarehouses();
   }
 
   protected async save(): Promise<void> {
@@ -239,6 +260,146 @@ export class StoreEditPageComponent {
     this.locationsLoading.set(true);
     this.locations.set(await this.locationsApi.list(this.storeId));
     this.locationsLoading.set(false);
+  }
+
+  // ---------------------------------------------------------------- channels
+
+  protected toggleChannelForm(): void {
+    this.channelFormOpen.update(open => !open);
+    if (this.channelFormOpen()) this.channelForm = { ...EMPTY_CHANNEL_FORM };
+  }
+
+  protected async createChannel(): Promise<void> {
+    if (this.busy() || !this.channelForm.code.trim() || !this.channelForm.channelType.trim()) return;
+    this.busy.set(true);
+    try {
+      await this.channelsApi.create(this.storeId, this.channelForm);
+      this.notifications.success('Channel created.');
+      this.channelFormOpen.set(false);
+      await this.loadChannels();
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async toggleChannelStatus(channel: ChannelView): Promise<void> {
+    const next: ChannelStatus = channel.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+    this.busy.set(true);
+    try {
+      await this.channelsApi.changeStatus(this.storeId, channel.id, next);
+      this.notifications.success(next === 'ACTIVE' ? 'Channel activated.' : 'Channel deactivated.');
+      await this.loadChannels();
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async setPrimaryChannel(channel: ChannelView): Promise<void> {
+    this.busy.set(true);
+    try {
+      await this.channelsApi.setPrimary(this.storeId, channel.id);
+      this.notifications.success('Primary channel set.');
+      await this.loadChannels();
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async deleteChannel(channel: ChannelView): Promise<void> {
+    const confirmed = await this.confirmation.confirm({
+      title: 'Remove this channel?',
+      message: `${channel.name} will no longer be listed as a sales surface for this store.`,
+      confirmLabel: 'Remove',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
+    this.busy.set(true);
+    try {
+      await this.channelsApi.delete(this.storeId, channel.id);
+      this.notifications.success('Channel removed.');
+      await this.loadChannels();
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private async loadChannels(): Promise<void> {
+    this.channelsLoading.set(true);
+    this.channels.set(await this.channelsApi.list(this.storeId));
+    this.channelsLoading.set(false);
+  }
+
+  // -------------------------------------------------------------- warehouses
+
+  protected async assignWarehouse(): Promise<void> {
+    if (this.busy() || !this.warehouseToAssign) return;
+    this.busy.set(true);
+    try {
+      await this.warehousesApi.assign(this.storeId, this.warehouseToAssign);
+      this.notifications.success('Warehouse assigned.');
+      this.warehouseToAssign = '';
+      await this.loadWarehouses();
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async setWarehousePriority(assignment: StoreWarehouseAssignment, priority: number): Promise<void> {
+    this.busy.set(true);
+    try {
+      await this.warehousesApi.setPriority(this.storeId, assignment.warehouseId, priority);
+      await this.loadWarehouses();
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async unassignWarehouse(assignment: StoreWarehouseAssignment): Promise<void> {
+    const confirmed = await this.confirmation.confirm({
+      title: 'Unassign this warehouse?',
+      message: `${assignment.warehouseName} will no longer be sourced from for this store's orders.`,
+      confirmLabel: 'Unassign',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
+    this.busy.set(true);
+    try {
+      await this.warehousesApi.unassign(this.storeId, assignment.warehouseId);
+      this.notifications.success('Warehouse unassigned.');
+      await this.loadWarehouses();
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected unassignedWarehouses(): readonly WarehouseRef[] {
+    const assignedIds = new Set(this.warehouseAssignments().map(a => a.warehouseId));
+    return this.availableWarehouses().filter(w => !assignedIds.has(w.id));
+  }
+
+  private async loadWarehouses(): Promise<void> {
+    this.warehousesLoading.set(true);
+    const [available, assignments] = await Promise.all([
+      this.warehousesApi.available(this.storeId),
+      this.warehousesApi.list(this.storeId),
+    ]);
+    this.availableWarehouses.set(available);
+    this.warehouseAssignments.set(assignments);
+    this.warehousesLoading.set(false);
   }
 
   // -------------------------------------------------------------------- misc

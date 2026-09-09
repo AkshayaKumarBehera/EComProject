@@ -4,6 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   WebsitesAdminApi, WebsiteView, WebsiteFields, WebsiteStatus,
   WebsiteDomainView, WebsiteLanguageAssignment, WebsiteCurrencyAssignment,
+  MerchantAccountRef, DeliveryModeRef, PaymentMethodView, DeliveryMethodView,
 } from './websites.api';
 import { AdminPublicationRow } from '../catalog/catalog.api';
 import { AdminPage } from '../admin-page.model';
@@ -21,8 +22,8 @@ const TABS: readonly TabItem[] = [
   { id: 'catalog', label: 'Catalog' },
   { id: 'languages', label: 'Languages' },
   { id: 'currencies', label: 'Currencies' },
-  { id: 'payment', label: 'Payment Methods', comingSoon: true },
-  { id: 'delivery', label: 'Delivery Methods', comingSoon: true },
+  { id: 'payment', label: 'Payment Methods' },
+  { id: 'delivery', label: 'Delivery Methods' },
   { id: 'promotions', label: 'Promotions', comingSoon: true },
   { id: 'seo', label: 'SEO', comingSoon: true },
   { id: 'configuration', label: 'Configuration', comingSoon: true },
@@ -74,6 +75,16 @@ export class WebsiteDetailsPageComponent {
   protected readonly currenciesLoading = signal(false);
   protected newCurrency = '';
 
+  protected readonly availablePaymentMethods = signal<readonly MerchantAccountRef[]>([]);
+  protected readonly paymentMethods = signal<readonly PaymentMethodView[]>([]);
+  protected readonly paymentMethodsLoading = signal(false);
+  protected merchantAccountToAdd = '';
+
+  protected readonly availableDeliveryMethods = signal<readonly DeliveryModeRef[]>([]);
+  protected readonly deliveryMethods = signal<readonly DeliveryMethodView[]>([]);
+  protected readonly deliveryMethodsLoading = signal(false);
+  protected deliveryModeToAdd = '';
+
   protected readonly catalogPage = signal(0);
   protected readonly catalogSize = 20;
   protected catalogQuery = '';
@@ -105,6 +116,8 @@ export class WebsiteDetailsPageComponent {
     if (id === 'languages' && this.languages().length === 0) void this.loadLanguages();
     if (id === 'currencies' && this.currencies().length === 0) void this.loadCurrencies();
     if (id === 'catalog' && this.catalogResult() === null) void this.loadCatalog();
+    if (id === 'payment' && this.paymentMethods().length === 0) void this.loadPaymentMethods();
+    if (id === 'delivery' && this.deliveryMethods().length === 0) void this.loadDeliveryMethods();
   }
 
   // ---------------------------------------------------------------- general
@@ -336,6 +349,148 @@ export class WebsiteDetailsPageComponent {
     this.currenciesLoading.set(true);
     this.currencies.set(await this.api.listCurrencies(this.websiteId));
     this.currenciesLoading.set(false);
+  }
+
+  // --------------------------------------------------------- payment methods
+
+  protected async addPaymentMethod(): Promise<void> {
+    if (this.busy() || !this.merchantAccountToAdd) return;
+    this.busy.set(true);
+    try {
+      await this.api.addPaymentMethod(this.websiteId, this.merchantAccountToAdd);
+      this.merchantAccountToAdd = '';
+      this.notifications.success('Payment method added.');
+      await this.loadPaymentMethods();
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async setDefaultPaymentMethod(method: PaymentMethodView): Promise<void> {
+    this.busy.set(true);
+    try {
+      await this.api.setDefaultPaymentMethod(this.websiteId, method.id);
+      this.notifications.success('Default payment method set.');
+      await this.loadPaymentMethods();
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async togglePaymentMethodEnabled(method: PaymentMethodView): Promise<void> {
+    this.busy.set(true);
+    try {
+      await this.api.setPaymentMethodEnabled(this.websiteId, method.id, !method.enabled);
+      await this.loadPaymentMethods();
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async removePaymentMethod(method: PaymentMethodView): Promise<void> {
+    this.busy.set(true);
+    try {
+      await this.api.removePaymentMethod(this.websiteId, method.id);
+      this.notifications.success('Payment method removed.');
+      await this.loadPaymentMethods();
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected unaddedMerchantAccounts(): readonly MerchantAccountRef[] {
+    const addedIds = new Set(this.paymentMethods().map(m => m.merchantAccountId));
+    return this.availablePaymentMethods().filter(a => !addedIds.has(a.id));
+  }
+
+  private async loadPaymentMethods(): Promise<void> {
+    this.paymentMethodsLoading.set(true);
+    const [available, methods] = await Promise.all([
+      this.api.availablePaymentMethods(this.websiteId),
+      this.api.paymentMethods(this.websiteId),
+    ]);
+    this.availablePaymentMethods.set(available);
+    this.paymentMethods.set(methods);
+    this.paymentMethodsLoading.set(false);
+  }
+
+  // -------------------------------------------------------- delivery methods
+
+  protected async addDeliveryMethod(): Promise<void> {
+    if (this.busy() || !this.deliveryModeToAdd) return;
+    this.busy.set(true);
+    try {
+      await this.api.addDeliveryMethod(this.websiteId, this.deliveryModeToAdd);
+      this.deliveryModeToAdd = '';
+      this.notifications.success('Delivery method added.');
+      await this.loadDeliveryMethods();
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async setDefaultDeliveryMethod(method: DeliveryMethodView): Promise<void> {
+    this.busy.set(true);
+    try {
+      await this.api.setDefaultDeliveryMethod(this.websiteId, method.id);
+      this.notifications.success('Default delivery method set.');
+      await this.loadDeliveryMethods();
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async toggleDeliveryMethodEnabled(method: DeliveryMethodView): Promise<void> {
+    this.busy.set(true);
+    try {
+      await this.api.setDeliveryMethodEnabled(this.websiteId, method.id, !method.enabled);
+      await this.loadDeliveryMethods();
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async removeDeliveryMethod(method: DeliveryMethodView): Promise<void> {
+    this.busy.set(true);
+    try {
+      await this.api.removeDeliveryMethod(this.websiteId, method.id);
+      this.notifications.success('Delivery method removed.');
+      await this.loadDeliveryMethods();
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected unaddedDeliveryModes(): readonly DeliveryModeRef[] {
+    const addedIds = new Set(this.deliveryMethods().map(m => m.deliveryModeId));
+    return this.availableDeliveryMethods().filter(d => !addedIds.has(d.id));
+  }
+
+  private async loadDeliveryMethods(): Promise<void> {
+    this.deliveryMethodsLoading.set(true);
+    const [available, methods] = await Promise.all([
+      this.api.availableDeliveryMethods(this.websiteId),
+      this.api.deliveryMethods(this.websiteId),
+    ]);
+    this.availableDeliveryMethods.set(available);
+    this.deliveryMethods.set(methods);
+    this.deliveryMethodsLoading.set(false);
   }
 
   // ---------------------------------------------------------------- catalog
