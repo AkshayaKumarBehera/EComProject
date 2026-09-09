@@ -183,6 +183,27 @@ class MediaAdminControllerIT extends AbstractIntegrationTest {
         mvc.perform(get(thumbnailPath)).andExpect(status().isOk());
     }
 
+    /**
+     * Regression: seeded demo catalog photography under
+     * {@code classpath:/static/media/catalog/} was authored flat, before
+     * this session's {@code originalPath} segment existed — its
+     * {@code media_asset} rows' {@code storage_key} has no prefix, but
+     * {@code MediaUrlResolver.resolveOriginalUrl} always adds one. Without
+     * the classpath-fallback's second attempt (prefix stripped),
+     * {@code /media/original/catalog/...} 404s for every one of these
+     * pre-existing rows — exactly what broke the storefront's product
+     * listing images. The same flat path, unprefixed, must keep working too:
+     * the storefront's home page (home.data.ts) references some of these
+     * same files directly by that literal path, bypassing the resolver
+     * entirely.
+     */
+    @Test
+    @DisplayName("legacy flat-path seed photography resolves both with and without the originalPath prefix")
+    void legacy_classpath_photography_resolves_with_and_without_prefix() throws Exception {
+        mvc.perform(get("/media/catalog/saree-zari-063-red-grid.jpg")).andExpect(status().isOk());
+        mvc.perform(get("/media/original/catalog/saree-zari-063-red-grid.jpg")).andExpect(status().isOk());
+    }
+
     @Test
     @DisplayName("a merchandiser cannot touch media storage/URL configuration, only a media manager can")
     void configuration_is_media_manager_only() throws Exception {

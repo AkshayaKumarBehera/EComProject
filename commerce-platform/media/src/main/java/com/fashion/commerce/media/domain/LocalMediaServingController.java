@@ -1,5 +1,6 @@
 package com.fashion.commerce.media.domain;
 
+import com.fashion.commerce.media.api.MediaConfigurationView;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
@@ -37,6 +38,19 @@ import java.time.Duration;
  * 404 the moment this handler's mapping takes priority over Spring Boot's
  * own default catch-all resource handler.
  *
+ * <p>The seeded catalog photography under {@code classpath:/static/media/catalog/}
+ * predates this session's {@code originalPath}/variant-name convention
+ * entirely — it was authored flat (e.g. {@code catalog/foo-grid.jpg}) back
+ * when a much simpler URL scheme built URLs directly from a bare storage
+ * key, and {@code home.data.ts} on the storefront still references some of
+ * those same files by that exact flat path, bypassing {@code MediaUrlResolver}
+ * altogether for the homepage's category tiles. Moving the files to live
+ * under an {@code original/} classpath segment would fix the catalog-page
+ * lookup (which does go through the resolver, and does add that segment)
+ * only by breaking the homepage's hardcoded one. Trying the classpath
+ * lookup a second time with a leading {@code {originalPath}/} segment
+ * stripped resolves both without touching either consumer.
+ *
  * <p>Known, disclosed simplification: this streams the whole file on every
  * request rather than supporting HTTP byte-range requests (206 Partial
  * Content) the way Spring's own {@code ResourceHttpRequestHandler} does —
@@ -50,10 +64,15 @@ class LocalMediaServingController {
 
     private final LocalStorageProvider localStorage;
     private final ResourceLoader resourceLoader;
+    private final MediaProperties properties;
+    private final MediaConfigurationCache cache;
 
-    LocalMediaServingController(LocalStorageProvider localStorage, ResourceLoader resourceLoader) {
+    LocalMediaServingController(LocalStorageProvider localStorage, ResourceLoader resourceLoader,
+                                MediaProperties properties, MediaConfigurationCache cache) {
         this.localStorage = localStorage;
         this.resourceLoader = resourceLoader;
+        this.properties = properties;
+        this.cache = cache;
     }
 
     @GetMapping("/media/**")
@@ -67,7 +86,20 @@ class LocalMediaServingController {
         Resource classpath = resourceLoader.getResource("classpath:/static/media/" + requestedPath);
         if (classpath.exists() && classpath.isReadable()) return respond(classpath, requestedPath);
 
+        String originalPrefix = originalPathSegment() + "/";
+        if (requestedPath.startsWith(originalPrefix)) {
+            Resource legacyClasspath = resourceLoader.getResource(
+                "classpath:/static/media/" + requestedPath.substring(originalPrefix.length()));
+            if (legacyClasspath.exists() && legacyClasspath.isReadable()) return respond(legacyClasspath, requestedPath);
+        }
+
         return ResponseEntity.notFound().build();
+    }
+
+    private String originalPathSegment() {
+        MediaConfigurationView effective = cache.get();
+        String override = effective != null ? effective.originalPath() : null;
+        return (override != null && !override.isBlank()) ? override : properties.paths().original();
     }
 
     /**
