@@ -2,7 +2,7 @@
 
 This document covers the media management refactor: promoting media from a
 catalog-local, local-disk-only afterthought into its own bounded context
-(`commerce-platform/media`) with pluggable storage providers, generated image
+(`commerce-platform/backend/media`) with pluggable storage providers, generated image
 variants, a searchable library, polymorphic assignment (product/category/
 brand), and administrator-configurable storage/URL settings with versioning,
 optimistic locking, and audit logging.
@@ -10,7 +10,7 @@ optimistic locking, and audit logging.
 ## 1. Architecture
 
 ```
-commerce-platform/media/          new Gradle module — the bounded context
+commerce-platform/backend/media/  new Gradle module — the bounded context
   api/       MediaAssetService, MediaConfigurationService, MediaUrlResolver,
              StorageProvider, MalwareScanner — the only types other modules
              may depend on (enforced by ModuleBoundaryTest)
@@ -24,8 +24,8 @@ commerce-platform/media/          new Gradle module — the bounded context
              LocalMediaServingController
   persistence/  Spring Data repositories
 
-apps/backoffice/src/app/media/    Media Library, Details, Settings, Audit
-apps/storefront/src/app/shared/responsive-media/   ResponsiveMediaComponent
+commerce-platform/backoffice/src/app/media/    Media Library, Details, Settings, Audit
+commerce-platform/storefront/src/app/shared/responsive-media/   ResponsiveMediaComponent
 ```
 
 **Compatibility guarantee.** `catalog.api.MediaService` / `MediaUploadService`
@@ -35,7 +35,7 @@ adapters over `media.api`, so `search`, the storefront's OCC/product
 controllers, and the pre-existing admin upload widget on the product-edit
 page all kept working without modification.
 
-**Why controllers live in `app`, not in `commerce-platform/media`.** Every
+**Why controllers live in `app`, not in `commerce-platform/backend/media`.** Every
 existing admin surface in this codebase (`CatalogAdminController`,
 `PromotionAdminController`, …) lives under `app/.../admin/web/`, backed by a
 same-package `*OperationsService` facade that wraps the domain module's
