@@ -16,6 +16,14 @@
 
     &:hover { color: var(--c-accent); }
   }
+
+  .preview {
+    font-size: var(--t-sm);
+    color: var(--c-accent);
+    text-decoration: none;
+
+    &:hover { text-decoration: underline; }
+  }
 }
 
 .pill {

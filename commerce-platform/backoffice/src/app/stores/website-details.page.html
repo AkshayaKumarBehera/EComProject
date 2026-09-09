@@ -4,6 +4,9 @@
     <p>
       <span class="pill" [class.inactive]="w.status !== 'ACTIVE'">{{ w.status }}</span>
       {{ w.domain }} · {{ w.storeCode }}
+      <a class="preview" [href]="w.secureUrl || w.baseUrl" target="_blank" rel="noopener">
+        Preview storefront ↗
+      </a>
     </p>
   }
   <a class="back" routerLink="/stores/{{ website?.storeCode }}">← {{ website?.storeCode }}</a>
@@ -294,6 +297,17 @@
             </table>
           }
         }
+      </div>
+    }
+    @case ('audit') {
+      <div class="card wide">
+        <div class="section-head"><h2>Audit</h2></div>
+        <p class="hint">This website's own recorded changes — domains, languages, currencies,
+          catalog visibility, and payment/delivery methods. ADMIN-only.</p>
+
+        <app-data-grid [columns]="auditColumns" [rows]="auditEntries()" [rowKey]="auditRowKey"
+                        [totalCount]="auditEntries().length" [page]="0" [size]="50"
+                        [loading]="auditLoading()" emptyMessage="No recorded changes yet." />
       </div>
     }
     @case ('catalog') {

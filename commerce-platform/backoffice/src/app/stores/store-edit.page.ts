@@ -7,11 +7,14 @@ import { StoreLocationsAdminApi, LocationView, LocationFields } from './store-lo
 import { StoreChannelsAdminApi, ChannelView, ChannelFields, ChannelStatus } from './store-channels.api';
 import { StoreWarehousesAdminApi, WarehouseRef, StoreWarehouseAssignment } from './store-warehouses.api';
 import { StorePromotionsAdminApi, PromotionSummary } from './store-promotions.api';
+import { AuditAdminApi, AuditEntryView } from '../audit/audit.api';
 import { ConfirmationService } from '../core/confirmation.service';
 import { NotificationService } from '../core/notification.service';
 import { LoadingIndicatorComponent } from '../shared/loading-indicator/loading-indicator';
 import { ErrorStateComponent } from '../shared/error-state/error-state';
 import { TabsComponent, TabItem } from '../shared/tabs/tabs';
+import { DataGridComponent } from '../shared/data-grid/data-grid';
+import { DataGridColumn } from '../shared/data-grid/data-grid.model';
 
 const TABS: readonly TabItem[] = [
   { id: 'general', label: 'General' },
@@ -27,7 +30,7 @@ const TABS: readonly TabItem[] = [
   { id: 'promotions', label: 'Promotions' },
   { id: 'tax', label: 'Tax' },
   { id: 'configuration', label: 'Configuration' },
-  { id: 'audit', label: 'Audit', comingSoon: true },
+  { id: 'audit', label: 'Audit' },
 ];
 
 const EMPTY_WEBSITE_FORM: WebsiteFields = {
@@ -53,13 +56,15 @@ const EMPTY_CHANNEL_FORM: ChannelFields = {
 @Component({
   selector: 'app-store-edit-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, LoadingIndicatorComponent, ErrorStateComponent, TabsComponent],
+  imports: [FormsModule, RouterLink, LoadingIndicatorComponent, ErrorStateComponent, TabsComponent,
+            DataGridComponent],
   templateUrl: './store-edit.page.html',
   styleUrl: './store-edit.page.scss',
 })
 export class StoreEditPageComponent {
 
   private readonly api = inject(StoresAdminApi);
+  private readonly auditApi = inject(AuditAdminApi);
   private readonly websitesApi = inject(WebsitesAdminApi);
   private readonly locationsApi = inject(StoreLocationsAdminApi);
   private readonly channelsApi = inject(StoreChannelsAdminApi);
@@ -123,6 +128,15 @@ export class StoreEditPageComponent {
   protected readonly promotionsLoading = signal(false);
   protected promotionToAssign = '';
 
+  protected readonly auditEntries = signal<readonly AuditEntryView[]>([]);
+  protected readonly auditLoading = signal(false);
+  protected readonly auditColumns: readonly DataGridColumn<AuditEntryView>[] = [
+    { key: 'createdAt', label: 'When', render: e => new Date(e.createdAt).toLocaleString('en-IN') },
+    { key: 'staffEmail', label: 'Who' },
+    { key: 'action', label: 'Action' },
+  ];
+  protected readonly auditRowKey = (entry: AuditEntryView): string => entry.id;
+
   constructor() {
     if (this.code) void this.load(this.code);
   }
@@ -134,6 +148,7 @@ export class StoreEditPageComponent {
     if (id === 'channels' && this.channels().length === 0) void this.loadChannels();
     if (id === 'warehouses' && this.warehouseAssignments().length === 0) void this.loadWarehouses();
     if (id === 'promotions' && this.assignedPromotions().length === 0) void this.loadPromotions();
+    if (id === 'audit' && this.auditEntries().length === 0) void this.loadAudit();
   }
 
   protected async save(): Promise<void> {
@@ -470,6 +485,32 @@ export class StoreEditPageComponent {
     this.availablePromotions.set(available);
     this.assignedPromotions.set(assigned);
     this.promotionsLoading.set(false);
+  }
+
+  // ------------------------------------------------------------------- audit
+
+  /**
+   * Two of this store's own audit events (STORE_WAREHOUSE_ASSIGNED/UNASSIGNED)
+   * record the store's UUID as entityId; every other STORE-type event records
+   * its code — a pre-existing inconsistency across when each was written.
+   * Querying both and merging client-side is simpler and lower-risk than
+   * rewriting either convention this deep into the feature.
+   */
+  private async loadAudit(): Promise<void> {
+    this.auditLoading.set(true);
+    try {
+      const [byCode, byId] = await Promise.all([
+        this.auditApi.search({ entityType: 'STORE', entityId: this.code ?? undefined }, 0, 50),
+        this.auditApi.search({ entityType: 'STORE', entityId: this.storeId }, 0, 50),
+      ]);
+      const merged = new Map<string, AuditEntryView>();
+      for (const entry of [...byCode.items, ...byId.items]) merged.set(entry.id, entry);
+      this.auditEntries.set([...merged.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    } finally {
+      this.auditLoading.set(false);
+    }
   }
 
   // -------------------------------------------------------------------- misc

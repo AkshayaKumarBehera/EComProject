@@ -1,7 +1,12 @@
 <div class="head">
   <h1>Stores</h1>
   <p>Sales channels and storefront brands — never a physical location; see Stock for warehouses.</p>
-  <a class="btn" routerLink="new">New store</a>
+  <div class="actions">
+    <button type="button" class="ghost" (click)="exportCsv()" [disabled]="stores().length === 0">
+      Export CSV
+    </button>
+    <a class="btn" routerLink="new">New store</a>
+  </div>
 </div>
 
 <div class="card">
@@ -11,6 +16,7 @@
     <app-data-grid [columns]="columns" [rows]="stores()" [rowKey]="rowKey"
                     [totalCount]="stores().length" [page]="0"
                     [size]="stores().length || 1" [clickableRows]="true"
+                    [selectable]="true" [bulkActions]="bulkActions"
                     emptyMessage="No stores yet." (rowClick)="open($event)" />
   }
 </div>

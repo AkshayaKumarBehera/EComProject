@@ -383,6 +383,17 @@
         </form>
       </div>
     }
+    @case ('audit') {
+      <div class="card wide">
+        <div class="section-head"><h2>Audit</h2></div>
+        <p class="hint">This store's own recorded changes — created/updated/activated,
+          tax and configuration edits, and warehouse assignment. ADMIN-only.</p>
+
+        <app-data-grid [columns]="auditColumns" [rows]="auditEntries()" [rowKey]="auditRowKey"
+                        [totalCount]="auditEntries().length" [page]="0" [size]="50"
+                        [loading]="auditLoading()" emptyMessage="No recorded changes yet." />
+      </div>
+    }
     @default {
       <div class="card">
         <form (ngSubmit)="save()">

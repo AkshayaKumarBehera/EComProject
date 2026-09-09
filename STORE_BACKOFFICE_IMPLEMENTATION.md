@@ -1,6 +1,6 @@
-# Store Management — Implementation Notes (Phases 1–5)
+# Store Management — Implementation Notes (Phases 1–6)
 
-This document covers Phases 1–5 of the Store Management feature ("Prompt 11"). Phase 1 (§1–8)
+This document covers Phases 1–6 of the Store Management feature ("Prompt 11"). Phase 1 (§1–8)
 built a new `store` Gradle module owning all Store/Website/StoreLocation backend logic, a
 tabbed Store Details screen in the Backoffice, and a real Store Locator page in the storefront.
 Phase 2 (§9) built out Website Details into its own tabbed screen with real multi-domain
@@ -9,10 +9,12 @@ management, per-website catalog visibility, and full language/currency assignmen
 assignment to Website Details. Phase 4 (§11) added a Promotions tab to Store Details. Phase 5
 (§12) added Tax and Configuration tabs to Store Details, mapping real pre-existing schema —
 and explicitly did not build Inventory/Content/Search/richer-SEO configuration, none of which
-has a real integration point in this codebase yet (see §12 for why, concern by concern). The
-original request specified 21 screens and ~80 endpoints across a dozen domain concepts — a
-scope comparable to the entire media-management feature built earlier this session; §13 below
-is the explicit roadmap for what Phases 6–7 still cover.
+has a real integration point in this codebase yet (see §12 for why, concern by concern). Phase
+6 (§13) added Store and Website Audit tabs, bulk actions and CSV export on the Store List, and
+a storefront preview link — no new backend at all. The original request specified 21 screens
+and ~80 endpoints across a dozen domain concepts — a scope comparable to the entire
+media-management feature built earlier this session; §14 below is the explicit roadmap for
+what Phase 7 still covers.
 
 ## 1. Architecture
 
@@ -440,17 +442,54 @@ backend: Hibernate's schema validation against the real dev database passed at s
 would have failed loudly on any of the newly-mapped columns being missing or mistyped), and the
 existing IT suite exercises the same entity mapping against a real, freshly-migrated Postgres.
 
-## 13. Roadmap (not built yet)
+## 13. Phase 6 — Audit screens, bulk actions, export, storefront preview
 
-Carried forward from the original 7-phase plan:
+No new backend at all — every piece of this phase is a Backoffice-only addition over
+infrastructure that already existed.
 
-- **Phase 6**: Store Audit / Website Audit screens (reusing the existing audit-trail viewer,
-  the same way Media Configuration Audit already does — no new audit infrastructure needed,
-  just a filtered view), bulk actions, export, a storefront preview action.
+**Store and Website Audit tabs.** `AuditAdminApi`/`/admin/v1/audit` (ADMIN-only, generic,
+filterable by `entityType`/`entityId`) already existed and already backs the standalone Audit
+page and Media Configuration Audit — this phase just points two more filtered views at it,
+exactly the "no new audit infrastructure needed, just a filtered view" the roadmap called for.
+
+**A real inconsistency this surfaced, and how it was handled without rewriting history.**
+Every `audit.record(...)` call across Phases 1–5 used either the store/website's **code** or
+its **UUID id** as `entityId`, inconsistently — six Store-level events use `code`, two
+(`STORE_WAREHOUSE_ASSIGNED`/`UNASSIGNED`) use the UUID; three early Website events
+(`WEBSITE_CREATED`/`UPDATED`/`STATUS_CHANGED`, from Phase 1) use `code`, everything since Phase
+2 uses the UUID. Rewriting five phases' worth of already-tested, already-committed audit calls
+to pick one convention was judged riskier than the alternative: each Audit tab queries
+`entityId=code` and `entityId=<uuid>` in parallel and merges the two result sets client-side
+(deduped by audit row id, sorted by `createdAt` descending). Not paginated server-side — audit
+volume for one store or website is realistically small, so both tabs show the most recent 50
+rows and stop there rather than building cross-source pagination for a volume that doesn't need
+it.
+
+**Bulk actions and export** landed on the Store List (`stores.page.ts`) — the one list screen in
+this feature already built on `DataGridComponent`, which already supports both (see the
+Publications screen's own bulk-publish precedent). Bulk Activate/Deactivate and a CSV export
+button were added there; the reusable `shared/csv.ts` helper (already used by Reports) needed no
+changes. The Websites tab inside Store Details stays a plain inline list, as Phase 1 built it —
+converting it to `DataGridComponent` to gain bulk actions there too was judged a bigger change
+than this phase's scope, since no separate Website List screen exists to justify it (see Phase
+1's own "Deviation from the original plan" note).
+
+**Storefront preview** is a plain link on Website Details' header, pointing at the website's own
+`secureUrl` (falling back to `baseUrl`) — the simplest, already-correct answer once a Website
+carries its own URL, needing no new state or endpoint.
+
+**Testing**: no new backend surface, so no new backend tests. Backoffice build and its existing
+26 tests stay green — no page here had a spec before this phase and none was added, consistent
+with the gap already noted in §8 for every admin CRUD page in `stores/`. Live-verified: both
+frontend dev servers restarted and serve correctly against the unchanged, already-running
+backend.
+
+## 14. Roadmap (not built yet)
+
 - **Phase 7**: Visual refinement against the original Hybris screenshots, accessibility,
   responsive-layout pass, production hardening.
 
-## 14. Known limitations
+## 15. Known limitations
 
 - Store's own status stays a boolean (`active`), not the 4-state lifecycle Website has — see §4.
 - The public Store Locator has no map, filtering beyond `country`, or pagination — a

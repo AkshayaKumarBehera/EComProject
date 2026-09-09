@@ -8,6 +8,7 @@ import {
 } from './websites.api';
 import { AdminPublicationRow } from '../catalog/catalog.api';
 import { AdminPage } from '../admin-page.model';
+import { AuditAdminApi, AuditEntryView } from '../audit/audit.api';
 import { ConfirmationService } from '../core/confirmation.service';
 import { NotificationService } from '../core/notification.service';
 import { LoadingIndicatorComponent } from '../shared/loading-indicator/loading-indicator';
@@ -27,7 +28,7 @@ const TABS: readonly TabItem[] = [
   { id: 'promotions', label: 'Promotions', comingSoon: true },
   { id: 'seo', label: 'SEO', comingSoon: true },
   { id: 'configuration', label: 'Configuration', comingSoon: true },
-  { id: 'audit', label: 'Audit', comingSoon: true },
+  { id: 'audit', label: 'Audit' },
 ];
 
 /**
@@ -48,6 +49,7 @@ const TABS: readonly TabItem[] = [
 export class WebsiteDetailsPageComponent {
 
   private readonly api = inject(WebsitesAdminApi);
+  private readonly auditApi = inject(AuditAdminApi);
   private readonly confirmation = inject(ConfirmationService);
   private readonly notifications = inject(NotificationService);
 
@@ -106,6 +108,15 @@ export class WebsiteDetailsPageComponent {
       disabled: rows => rows.every(r => !r.visible) },
   ];
 
+  protected readonly auditEntries = signal<readonly AuditEntryView[]>([]);
+  protected readonly auditLoading = signal(false);
+  protected readonly auditColumns: readonly DataGridColumn<AuditEntryView>[] = [
+    { key: 'createdAt', label: 'When', render: e => new Date(e.createdAt).toLocaleString('en-IN') },
+    { key: 'staffEmail', label: 'Who' },
+    { key: 'action', label: 'Action' },
+  ];
+  protected readonly auditRowKey = (entry: AuditEntryView): string => entry.id;
+
   constructor() {
     void this.load();
   }
@@ -118,6 +129,7 @@ export class WebsiteDetailsPageComponent {
     if (id === 'catalog' && this.catalogResult() === null) void this.loadCatalog();
     if (id === 'payment' && this.paymentMethods().length === 0) void this.loadPaymentMethods();
     if (id === 'delivery' && this.deliveryMethods().length === 0) void this.loadDeliveryMethods();
+    if (id === 'audit' && this.auditEntries().length === 0) void this.loadAudit();
   }
 
   // ---------------------------------------------------------------- general
@@ -510,6 +522,33 @@ export class WebsiteDetailsPageComponent {
     this.catalogResult.set(await this.api.catalog(this.websiteId, this.catalogPage(), this.catalogSize,
       this.catalogQuery.trim() || undefined));
     this.catalogLoading.set(false);
+  }
+
+  // ------------------------------------------------------------------- audit
+
+  /**
+   * Three of this website's earliest audit events (created/updated/status
+   * changed, from Phase 1) record the website's code as entityId; every
+   * event since (Phase 2 onward) records its UUID — a pre-existing
+   * inconsistency across when each was written. Querying both and merging
+   * client-side is simpler and lower-risk than rewriting either convention
+   * this deep into the feature.
+   */
+  private async loadAudit(): Promise<void> {
+    this.auditLoading.set(true);
+    try {
+      const [byCode, byId] = await Promise.all([
+        this.auditApi.search({ entityType: 'WEBSITE', entityId: this.website?.code }, 0, 50),
+        this.auditApi.search({ entityType: 'WEBSITE', entityId: this.websiteId }, 0, 50),
+      ]);
+      const merged = new Map<string, AuditEntryView>();
+      for (const entry of [...byCode.items, ...byId.items]) merged.set(entry.id, entry);
+      this.auditEntries.set([...merged.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    } finally {
+      this.auditLoading.set(false);
+    }
   }
 
   private async setCatalogPublished(rows: readonly AdminPublicationRow[], publish: boolean): Promise<void> {

@@ -3,9 +3,21 @@
 .head {
   @include ui.page-head;
 
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+    margin-left: auto;
+  }
+
   .btn {
     @include ui.btn(primary);
     text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .ghost {
+    @include ui.btn(ghost);
     white-space: nowrap;
   }
 }
