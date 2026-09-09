@@ -238,16 +238,26 @@ class DefaultMediaConfigurationService implements MediaConfigurationService {
                 errors.add("'" + command.storageProvider() + "' is not a registered storage provider");
             }
         }
+        // Gated on which provider is actually selected: the Backoffice form
+        // submits every field's current value on every save, not just the
+        // ones the admin touched, so an untouched, still-blank S3 bucket/
+        // region (or local directory) sits in the command on every save
+        // regardless of provider. Validating it unconditionally would reject
+        // a perfectly valid "switch to local" save for having a blank S3
+        // bucket the admin never meant to set, and vice versa.
+        String providerForValidation = command.storageProvider() != null && !command.storageProvider().isBlank()
+            ? command.storageProvider() : properties.storage().provider();
+
         boolean clearingLocalDirectory = command.clearedFields() != null && command.clearedFields().contains("localRootDirectory");
-        if (command.localRootDirectory() != null && !clearingLocalDirectory) {
+        if ("local".equals(providerForValidation) && command.localRootDirectory() != null && !clearingLocalDirectory) {
             errors.addAll(validation.validateLocalDirectory(command.localRootDirectory()));
         }
         boolean clearingBucket = command.clearedFields() != null && command.clearedFields().contains("s3Bucket");
-        if (command.s3Bucket() != null && !clearingBucket) {
+        if ("s3".equals(providerForValidation) && command.s3Bucket() != null && !clearingBucket) {
             errors.addAll(validation.validateS3Bucket(command.s3Bucket()));
         }
         boolean clearingRegion = command.clearedFields() != null && command.clearedFields().contains("s3Region");
-        if (command.s3Region() != null && !clearingRegion) {
+        if ("s3".equals(providerForValidation) && command.s3Region() != null && !clearingRegion) {
             errors.addAll(validation.validateS3Region(command.s3Region()));
         }
         errors.addAll(validation.validateConfiguredUrl("s3EndpointOverride", command.s3EndpointOverride(), true));

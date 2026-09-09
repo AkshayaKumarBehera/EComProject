@@ -196,6 +196,35 @@ class DefaultMediaConfigurationServiceTest {
         assertThat(updated.s3Region()).isEqualTo("ap-south-1");
     }
 
+    /**
+     * Regression: the Backoffice form submits every field's current value on
+     * every save, not just the ones an admin touched — so switching to
+     * {@code local} while the never-touched S3 fields still hold their
+     * loaded, blank-string defaults (not {@code null}) must not fail
+     * validation for those unrelated, inactive fields.
+     */
+    @Test
+    void switching_to_local_with_blank_untouched_s3_fields_is_accepted() {
+        UpdateCommand command = new UpdateCommand(0, "local", null, null, null, null, null, null, null, null,
+            null, null, null, "/var/data/kala-media", "", "", "", Set.of(), "switching to local", UUID.randomUUID());
+
+        MediaConfigurationView updated = service.update(command);
+
+        assertThat(updated.storageProvider()).isEqualTo("local");
+        assertThat(updated.localRootDirectory()).isEqualTo("/var/data/kala-media");
+    }
+
+    @Test
+    void switching_to_s3_with_blank_untouched_local_directory_is_accepted() {
+        UpdateCommand command = new UpdateCommand(0, "s3", null, null, null, null, null, null, null, null,
+            null, null, null, "", "kala-product-media", "ap-south-1", "", Set.of(), "switching to s3", UUID.randomUUID());
+
+        MediaConfigurationView updated = service.update(command);
+
+        assertThat(updated.storageProvider()).isEqualTo("s3");
+        assertThat(updated.s3Bucket()).isEqualTo("kala-product-media");
+    }
+
     @Test
     void clearing_a_field_reverts_it_to_the_application_default() {
         MediaConfigurationView first = service.update(updateCommand(0, "https://cdn.example.com/media"));
