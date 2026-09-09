@@ -98,17 +98,17 @@ export class BackofficeShellComponent {
     },
     {
       label: 'Base Commerce',
-      roles: ['ADMIN', 'MERCHANDISER', 'INVENTORY'],
+      roles: ['ADMIN', 'MERCHANDISER', 'INVENTORY', 'FINANCE_MANAGER', 'REPORT_VIEWER'],
       children: [
         { path: 'stores', label: 'Base Store', roles: ['ADMIN'] },
         { path: 'warehouses', label: 'Warehouses', roles: ['ADMIN', 'INVENTORY'] },
         { path: 'stock', label: 'Stock', roles: ['ADMIN', 'INVENTORY'] },
         { path: 'tax', label: 'Tax', roles: ['ADMIN', 'MERCHANDISER'] },
         { path: 'prices', label: 'Prices', roles: ['ADMIN', 'MERCHANDISER'] },
+        { path: 'reports', label: 'Reports', roles: ['ADMIN', 'MERCHANDISER', 'FINANCE_MANAGER', 'REPORT_VIEWER'] },
+        { path: 'audit', label: 'Audit Logging', roles: ['ADMIN'] },
       ],
     },
-    { path: 'audit', label: 'Audit trail', roles: ['ADMIN'] },
-    { path: 'reports', label: 'Reports', roles: ['ADMIN', 'MERCHANDISER', 'FINANCE_MANAGER', 'REPORT_VIEWER'] },
   ];
 
   // Which group labels are expanded — starts with whichever group contains

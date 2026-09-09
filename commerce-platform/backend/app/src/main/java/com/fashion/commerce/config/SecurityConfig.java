@@ -226,7 +226,7 @@ class SecurityConfig {
      * CORS for the admin/backoffice paths only. The storefront needs none of
      * this — its own browser calls are same-origin behind whatever serves it
      * — but the backoffice is a genuinely separate deployed Angular app
-     * (apps/backoffice) once it leaves local dev, where {@code ng serve}'s
+     * (commerce-platform/backoffice) once it leaves local dev, where {@code ng serve}'s
      * own proxy makes every call same-origin from the browser's point of
      * view and this bean never actually gets exercised.
      *

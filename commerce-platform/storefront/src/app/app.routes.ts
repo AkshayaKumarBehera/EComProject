@@ -20,7 +20,7 @@ import { OrderDetailPageComponent } from './features/orders/order-detail.page';
  * feeds :code straight into the page's `input()`.
  */
 export const routes: Routes = [
-  // The back office is a separate Angular application (apps/backoffice), not
+  // The back office is a separate Angular application (commerce-platform/backoffice), not
   // a route here — an operator is not shopping a store, and this app should
   // not build, deploy, or auth like one just because it once shared a bundle.
   { path: '', component: HomePageComponent },
