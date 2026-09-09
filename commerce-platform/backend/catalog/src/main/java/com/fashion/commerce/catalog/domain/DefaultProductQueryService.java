@@ -10,6 +10,7 @@ import com.fashion.commerce.catalog.api.VariantSummary;
 import com.fashion.commerce.catalog.persistence.ProductRepository;
 import com.fashion.commerce.catalog.persistence.CatalogListingRepository;
 import com.fashion.commerce.catalog.persistence.ProductStoreRepository;
+import com.fashion.commerce.catalog.persistence.ProductWebsiteRepository;
 import com.fashion.commerce.catalog.persistence.ProductTranslationRepository;
 import com.fashion.commerce.catalog.persistence.ProductVariantRepository;
 import com.fashion.commerce.shared.error.BusinessException;
@@ -35,17 +36,20 @@ class DefaultProductQueryService implements ProductQueryService {
     private final ProductTranslationRepository translations;
     private final CatalogListingRepository listings;
     private final ProductStoreRepository productStores;
+    private final ProductWebsiteRepository productWebsites;
     private final MediaService media;
 
     DefaultProductQueryService(ProductRepository repository, ProductVariantRepository variants,
                                ProductTranslationRepository translations,
                                CatalogListingRepository listings, ProductStoreRepository productStores,
+                               ProductWebsiteRepository productWebsites,
                                MediaService media) {
         this.repository = repository;
         this.variants = variants;
         this.translations = translations;
         this.listings = listings;
         this.productStores = productStores;
+        this.productWebsites = productWebsites;
         this.media = media;
     }
 
@@ -155,6 +159,24 @@ class DefaultProductQueryService implements ProductQueryService {
                 return new AdminPublicationRow(p.getId(), p.getCode(), translations.displayName(p.getId()),
                     p.getStatus(), link.map(ProductStore::isVisible).orElse(false),
                     link.map(ProductStore::getPublishedAt).orElse(null));
+            })
+            .toList();
+        return new AdminPublicationPage(items, result.getTotalElements(), page, size);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AdminPublicationPage publicationsInWebsite(UUID websiteId, int page, int size, String q) {
+        var pageable = PageRequest.of(page, Math.min(size, 100), Sort.by(Sort.Direction.ASC, "code"));
+        var result = (q == null || q.isBlank())
+            ? repository.findAll(pageable)
+            : repository.findByCodeContainingIgnoreCase(q.trim(), pageable);
+        List<AdminPublicationRow> items = result.getContent().stream()
+            .map(p -> {
+                var link = productWebsites.findByProductIdAndWebsiteId(p.getId(), websiteId);
+                return new AdminPublicationRow(p.getId(), p.getCode(), translations.displayName(p.getId()),
+                    p.getStatus(), link.map(ProductWebsite::isVisible).orElse(false),
+                    link.map(ProductWebsite::getPublishedAt).orElse(null));
             })
             .toList();
         return new AdminPublicationPage(items, result.getTotalElements(), page, size);

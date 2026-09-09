@@ -1,12 +1,13 @@
-# Store Management — Implementation Notes (Phase 1)
+# Store Management — Implementation Notes (Phases 1–2)
 
-This document covers Phase 1 of the Store Management feature ("Prompt 11"): a new `store`
-Gradle module owning all Store/Website/StoreLocation backend logic, a tabbed Store Details
-screen in the Backoffice, and a real Store Locator page in the storefront. The original
-request specified 21 screens and ~80 endpoints across a dozen domain concepts — a scope
-comparable to the entire media-management feature built earlier this session. This phase
-builds the foundation and the highest-value slice end to end (Store, Website, StoreLocation);
-§9 below is the explicit roadmap for what Phases 2–7 still cover.
+This document covers Phases 1 and 2 of the Store Management feature ("Prompt 11"). Phase 1
+(§1–8) built a new `store` Gradle module owning all Store/Website/StoreLocation backend logic,
+a tabbed Store Details screen in the Backoffice, and a real Store Locator page in the
+storefront. Phase 2 (§9) built out Website Details into its own tabbed screen with real
+multi-domain management, per-website catalog visibility, and full language/currency
+assignment. The original request specified 21 screens and ~80 endpoints across a dozen domain
+concepts — a scope comparable to the entire media-management feature built earlier this
+session; §10 below is the explicit roadmap for what Phases 3–7 still cover.
 
 ## 1. Architecture
 
@@ -232,12 +233,96 @@ unauthenticated, proving it's registered and protected; the public
 `/in/stores` page renders server-side with the correct empty-state copy; the header/footer
 "Store Locator" link resolves to `/in/stores` instead of the previous dead `/stores`.
 
-## 9. Roadmap (not built in this phase)
+## 9. Phase 2 — Website Details' remaining tabs
+
+Phase 1 left Website management as an inline list on Store Details, with no drill-down: a
+Website could be created and activated, but not really configured. Phase 2 gives it a real
+tabbed Details screen of its own (`backoffice/src/app/stores/website-details.page.ts`, routed
+flatly at `/websites/:websiteId` — matching the backend's own flat `/admin/v1/websites/{id}`
+addressing, not nested under its Store's code) and builds out the four tabs the original
+roadmap named: **General** (now the full field set — website type, region, base/secure URL,
+default locale/currency, country, timezone, contact details, SEO title/description, the three
+checkout flags — plus Activate/Deactivate/Archive), **Domain and URLs**, **Catalog**,
+**Languages**, and **Currencies**. The Store Details page itself is unchanged; a Website's code
+in its inline list is now a link into this new screen.
+
+**Multi-domain (`website_domain`, new table, migration V25).** `website.domain` (V24) does not
+disappear — every existing uniqueness check and the activation-validation rule from §4 still
+read it, and retrofitting all of that to a join table was a materially larger change than this
+tab needed. Instead `website.domain` becomes a denormalized "current primary domain" cache,
+and `website_domain` is the real one-to-many underneath it: `id`, `website_id`, `domain`
+(globally unique), `is_primary` (a partial unique index enforces at most one per website),
+`verified`/`verified_at`, `created_at`. `WebsiteDomainService` (new, `store.api`) is the single
+place that keeps the two in sync — `add` makes a website's first-ever domain primary
+automatically (the same "first thing added becomes the default" pattern Phase 1's own
+`StoreLocation` primary-assignment already established), `setPrimary` demotes the sibling and
+writes the new value onto `website.domain` in the same transaction, `remove` refuses to delete
+either a website's only domain or its current primary (promote another one first). The
+existing flat `PUT /admin/v1/websites/{id}` domain field still works — `StoreOperationsService.
+updateWebsite` now calls a `syncPrimaryDomain` step afterward, so a General-tab edit and a
+Domain-tab promotion can never leave the scalar and the table disagreeing about which domain is
+current. One planned piece from the original spec — domain verification — is a manual
+`POST .../domains/{id}/verify` flip for now, not an actual DNS/TXT-record check; wiring a real
+verification mechanism is out of scope until this feature needs to gate anything on it.
+
+**Per-website catalog visibility (`product_website`, new table, migration V25).** Built by
+mirroring `product_store`/`ProductPublishingService`/`DefaultProductPublishingService` from the
+`catalog` module class-for-class, one level down at the Website — the same "one shared catalog,
+per-site visibility, no separate Catalog entity" decision §2 already documents for Store itself,
+now extended the same way for Website since two websites on the same Store routinely carry
+different assortments (e.g. wholesale vs. retail). `WebsiteProductPublishingService`
+(`catalog.api`) takes a `websiteId` directly rather than a code — a Website has no code-based
+addressing anywhere else it's referenced, unlike Store — and depends on a new, minimal
+`store.api.WebsiteDirectory` (an `exists(UUID)` check only, the Website-scoped counterpart to
+the existing read-only `StoreDirectory`) to confirm a website id is real without the `catalog`
+module needing the `Website` JPA entity itself. `ProductQueryService.publicationsInWebsite`
+reuses the existing `AdminPublicationRow`/`AdminPublicationPage` records as-is (identical shape
+to the store-scoped version; the caller already knows which website it asked about) rather than
+duplicating them with a renamed field. The Backoffice's Catalog tab reuses the existing
+`DataGridComponent`/bulk-actions pattern verbatim from the Publications screen
+(`publications.page.ts`), just scoped to one website with no store-picker.
+
+**Languages and Currencies (`website_language`/`website_currency`, tables already existed from
+V24).** `WebsiteLocalizationService` (new, `store.api`/`store.domain`) is JDBC, not JPA — these
+two tables have no surrogate id, only the `(website_id, locale|currency)` composite key, and
+every operation is a single-statement upsert or delete, the same reasoning `StoreDirectory`
+already applies to their sibling `store_locale`/`store_currency` tables. Business rule enforced
+in the service, not the database: a website's default language/currency can never be removed or
+disabled without assigning a different default first (checked before the delete/disable, not
+left to a constraint) — mirrored identically for both languages and currencies. The Backoffice
+tabs are plain text-entry-and-list, matching how `defaultLocale`/`defaultCurrency` are already
+entered as free text everywhere else in this feature rather than picked from a dropdown (there
+is no locale/currency picker component anywhere in this design system yet).
+
+**A flush-ordering bug found and fixed during this phase.** The partial unique index on
+`website_domain(website_id) WHERE is_primary` is not deferrable — Postgres has no deferrable
+*partial* unique constraint — so `setPrimary`'s original implementation (mutate the old primary
+entity, then the new one, let Hibernate's dirty-checking flush both at commit) intermittently
+violated it: Hibernate flushes dirty entities in persistence-context load order, not call order,
+and the target entity had been loaded *before* the one being demoted, so its promotion could
+flush first, leaving two rows with `is_primary = TRUE` in the same statement batch. Fixed by
+calling `saveAndFlush` on the demoted entity explicitly before mutating the target, forcing the
+demotion to commit as its own statement first. Caught by the new IT test
+(`domain_lifecycle`) before this ever reached a real deployment.
+
+**Testing**: `DefaultWebsiteDomainServiceTest` — 8 unit tests (first-domain-becomes-primary,
+duplicate rejection, refuses removing the only/primary domain, set-primary demotes the sibling
+and syncs the website, verify). `StoreManagementControllerIT` gained 4 new HTTP-level scenarios
+covering domain lifecycle/removal, language/currency lifecycle with default-protection, and
+full website-catalog publish/unpublish — bringing that file to 9 scenarios. Full backend suite
+green throughout (all pre-existing tests plus these). No new Backoffice unit test was added for
+`website-details.page.ts` — consistent with the existing gap already noted in §8 for
+`store-edit.page.ts` (no admin CRUD page in `stores/` has a spec today); Backoffice build and
+its existing 26 tests stay green. Live-verified: the V25 migration applies cleanly against the
+existing dev database (with a backfill inserting every pre-existing website's `domain` as its
+first, primary, pre-verified `website_domain` row), and every new route
+(`/admin/v1/websites/{id}/domains`, `.../languages`, `.../currencies`, `.../products`) returns
+401 unauthenticated rather than 404, proving it's registered and protected.
+
+## 10. Roadmap (not built yet)
 
 Carried forward from the original 7-phase plan, in the same order:
 
-- **Phase 2**: Website Details' remaining tabs (Domain and URLs richer management — multiple
-  domains, verification status; Catalog visibility; Languages/Currencies).
 - **Phase 3**: Channels (`StoreChannel`, table already exists — see §2), Warehouses assignment,
   Payment/Delivery method assignment (`website_payment_method`/`website_delivery_method`
   tables already exist — see §2).
@@ -250,12 +335,16 @@ Carried forward from the original 7-phase plan, in the same order:
 - **Phase 7**: Visual refinement against the original Hybris screenshots, accessibility,
   responsive-layout pass, production hardening.
 
-## 10. Known limitations
+## 11. Known limitations
 
 - Store's own status stays a boolean (`active`), not the 4-state lifecycle Website has — see §4.
 - The public Store Locator has no map, filtering beyond `country`, or pagination — a
-  deliberately minimal first version of a page that didn't exist at all before this phase.
+  deliberately minimal first version of a page that didn't exist at all before Phase 1.
 - `StoreChannel`, `website_payment_method`, and `website_delivery_method` have tables but no
-  Java mapping or screen yet (§2, §9).
+  Java mapping or screen yet (§2, §10).
 - No permission-level (`@PreAuthorize`) enforcement — role-level only, matching every other
   module in this codebase today (§5).
+- Domain verification is a manual flag, not a real DNS/TXT-record check (§9).
+- No locale/currency picker component exists yet — Languages/Currencies (like `defaultLocale`/
+  `defaultCurrency` everywhere else in this feature) are free-text entry, not a dropdown of
+  known values (§9).

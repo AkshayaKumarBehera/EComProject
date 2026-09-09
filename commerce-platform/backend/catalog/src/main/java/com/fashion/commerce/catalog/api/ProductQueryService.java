@@ -93,4 +93,7 @@ public interface ProductQueryService {
 
     /** Every product, any status, with its visibility in {@code storeId} — not just what is already published there. */
     AdminPublicationPage publicationsIn(UUID storeId, int page, int size, String q);
+
+    /** {@link #publicationsIn}'s own shape, one level down at the Website. */
+    AdminPublicationPage publicationsInWebsite(UUID websiteId, int page, int size, String q);
 }

@@ -61,7 +61,7 @@
             <tbody>
               @for (site of websites(); track site.id) {
                 <tr>
-                  <td>{{ site.code }}</td>
+                  <td><a [routerLink]="['/websites', site.id]">{{ site.code }}</a></td>
                   <td>{{ site.domain }}</td>
                   <td><span class="pill" [class.inactive]="site.status !== 'ACTIVE'">{{ site.status }}</span></td>
                   <td>

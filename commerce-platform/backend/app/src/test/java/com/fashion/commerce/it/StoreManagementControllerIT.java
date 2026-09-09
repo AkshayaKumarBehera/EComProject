@@ -21,9 +21,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
- * HTTP-level proof of the Store Management Phase-1 slice: Website and
- * StoreLocation CRUD nested under a Store, the STORE_MANAGER role's access,
- * optimistic-locking conflicts, and activation validation — the same split
+ * HTTP-level proof of the Store Management Phase-1 and Phase-2 slices:
+ * Website and StoreLocation CRUD nested under a Store, the STORE_MANAGER
+ * role's access, optimistic-locking conflicts, and activation validation
+ * (Phase 1), plus multi-domain management, language/currency assignment,
+ * and per-website catalog visibility (Phase 2) — the same split
  * MediaAdminControllerIT keeps between service-level and HTTP-level tests.
  */
 @AutoConfigureMockMvc
@@ -138,6 +140,125 @@ class StoreManagementControllerIT extends AbstractIntegrationTest {
         mvc.perform(get("/admin/v1/stores/" + storeId + "/locations").header("Authorization", "Bearer " + manager))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].id").value(locationId.toString()));
+    }
+
+    // ------------------------------------------------------- Phase 2: domains
+
+    @Test
+    @DisplayName("a website's second domain is added non-primary, then can be promoted, demoting the first")
+    void domain_lifecycle() throws Exception {
+        String manager = token("store-manager-domain@example.com", StaffRoles.STORE_MANAGER);
+        UUID websiteId = createWebsite(manager, "in-web-domain-site", "kala-domain.example.com");
+
+        String addResponse = mvc.perform(as(post("/admin/v1/websites/" + websiteId + "/domains"), manager,
+                Map.of("domain", "kala-domain-alt.example.com")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.primary").value(false))
+            .andReturn().getResponse().getContentAsString();
+        UUID altDomainId = UUID.fromString(json.readTree(addResponse).get("id").asText());
+
+        mvc.perform(get("/admin/v1/websites/" + websiteId + "/domains").header("Authorization", "Bearer " + manager))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(2));
+
+        mvc.perform(as(patch("/admin/v1/websites/" + websiteId + "/domains/" + altDomainId + "/primary"),
+                manager, Map.of()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.primary").value(true));
+
+        mvc.perform(get("/admin/v1/websites/" + websiteId).header("Authorization", "Bearer " + manager))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.domain").value("kala-domain-alt.example.com"));
+
+        mvc.perform(as(post("/admin/v1/websites/" + websiteId + "/domains/" + altDomainId + "/verify"),
+                manager, Map.of()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.verified").value(true));
+    }
+
+    @Test
+    @DisplayName("a website's only domain cannot be removed")
+    void cannot_remove_only_domain() throws Exception {
+        String manager = token("store-manager-domain-only@example.com", StaffRoles.STORE_MANAGER);
+        UUID websiteId = createWebsite(manager, "in-web-domain-only", "kala-domain-only.example.com");
+
+        String listResponse = mvc.perform(get("/admin/v1/websites/" + websiteId + "/domains")
+                .header("Authorization", "Bearer " + manager))
+            .andReturn().getResponse().getContentAsString();
+        UUID domainId = UUID.fromString(json.readTree(listResponse).get(0).get("id").asText());
+
+        mvc.perform(delete("/admin/v1/websites/" + websiteId + "/domains/" + domainId)
+                .header("Authorization", "Bearer " + manager))
+            .andExpect(status().isUnprocessableEntity());
+    }
+
+    // ------------------------------------------------ Phase 2: languages/currencies
+
+    @Test
+    @DisplayName("a website's languages and currencies round-trip, with the default protected from removal")
+    void language_and_currency_lifecycle() throws Exception {
+        String manager = token("store-manager-locale@example.com", StaffRoles.STORE_MANAGER);
+        UUID websiteId = createWebsite(manager, "in-web-locale-site", "kala-locale.example.com");
+
+        mvc.perform(as(post("/admin/v1/websites/" + websiteId + "/languages"), manager, Map.of("locale", "en-IN")))
+            .andExpect(status().isOk());
+        mvc.perform(get("/admin/v1/websites/" + websiteId + "/languages").header("Authorization", "Bearer " + manager))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[?(@.locale == 'en-IN')]").exists());
+
+        mvc.perform(patch("/admin/v1/websites/" + websiteId + "/languages/en-IN/default")
+                .header("Authorization", "Bearer " + manager))
+            .andExpect(status().isOk());
+
+        mvc.perform(delete("/admin/v1/websites/" + websiteId + "/languages/en-IN")
+                .header("Authorization", "Bearer " + manager))
+            .andExpect(status().isUnprocessableEntity());
+
+        mvc.perform(as(post("/admin/v1/websites/" + websiteId + "/currencies"), manager, Map.of("currency", "INR")))
+            .andExpect(status().isOk());
+        mvc.perform(patch("/admin/v1/websites/" + websiteId + "/currencies/INR/default")
+                .header("Authorization", "Bearer " + manager))
+            .andExpect(status().isOk());
+        mvc.perform(as(patch("/admin/v1/websites/" + websiteId + "/currencies/INR/enabled"), manager,
+                Map.of("enabled", false)))
+            .andExpect(status().isUnprocessableEntity());
+    }
+
+    // --------------------------------------------------------- Phase 2: catalog
+
+    @Test
+    @DisplayName("a product can be published to and unpublished from a website's own catalog")
+    void website_catalog_publish_lifecycle() throws Exception {
+        String manager = token("store-manager-catalog@example.com", StaffRoles.STORE_MANAGER);
+        UUID websiteId = createWebsite(manager, "in-web-catalog-site", "kala-catalog.example.com");
+        fixtures.product("WEB-CATALOG-001");
+
+        mvc.perform(get("/admin/v1/websites/" + websiteId + "/products").header("Authorization", "Bearer " + manager))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[?(@.code == 'WEB-CATALOG-001')].visible").value(false));
+
+        mvc.perform(post("/admin/v1/websites/" + websiteId + "/products/WEB-CATALOG-001/publish")
+                .header("Authorization", "Bearer " + manager))
+            .andExpect(status().isOk());
+
+        mvc.perform(get("/admin/v1/websites/" + websiteId + "/products").header("Authorization", "Bearer " + manager))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[?(@.code == 'WEB-CATALOG-001')].visible").value(true));
+
+        mvc.perform(post("/admin/v1/websites/" + websiteId + "/products/WEB-CATALOG-001/unpublish")
+                .header("Authorization", "Bearer " + manager))
+            .andExpect(status().isOk());
+
+        mvc.perform(get("/admin/v1/websites/" + websiteId + "/products").header("Authorization", "Bearer " + manager))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[?(@.code == 'WEB-CATALOG-001')].visible").value(false));
+    }
+
+    private UUID createWebsite(String manager, String code, String domain) throws Exception {
+        String createResponse = mvc.perform(as(post("/admin/v1/stores/" + storeId + "/websites"), manager,
+                websiteRequest(code, domain)))
+            .andReturn().getResponse().getContentAsString();
+        return UUID.fromString(json.readTree(createResponse).get("id").asText());
     }
 
     private Map<String, Object> websiteRequest(String code, String domain) {

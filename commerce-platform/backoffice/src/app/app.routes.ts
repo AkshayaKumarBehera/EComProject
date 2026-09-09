@@ -17,6 +17,7 @@ import { CategoriesAdminPageComponent } from './categories/categories.page';
 import { CategoryEditPageComponent } from './categories/category-edit.page';
 import { StoresAdminPageComponent } from './stores/stores.page';
 import { StoreEditPageComponent } from './stores/store-edit.page';
+import { WebsiteDetailsPageComponent } from './stores/website-details.page';
 import { PublicationsAdminPageComponent } from './publications/publications.page';
 import { WarehousesAdminPageComponent } from './warehouses/warehouses.page';
 import { WarehouseEditPageComponent } from './warehouses/warehouse-edit.page';
@@ -104,6 +105,11 @@ export const routes: Routes = [
         canActivate: [staffAuthGuard], data: { title: 'New store', roles: ['ADMIN'] } },
       { path: 'stores/:code', component: StoreEditPageComponent,
         canActivate: [staffAuthGuard], data: { title: 'Edit store', roles: ['ADMIN'] } },
+      // Flat, like the backend's own /admin/v1/websites/{id} — a website is
+      // addressed by its own id everywhere else it's referenced, not nested
+      // under its store's code the way the inline Websites tab list is.
+      { path: 'websites/:websiteId', component: WebsiteDetailsPageComponent,
+        canActivate: [staffAuthGuard], data: { title: 'Website details', roles: ['ADMIN'] } },
       { path: 'publications', component: PublicationsAdminPageComponent,
         canActivate: [staffAuthGuard], data: { title: 'Publications', roles: ['ADMIN', 'MERCHANDISER'] } },
       { path: 'catalog', component: CatalogAdminPageComponent,

@@ -1,0 +1,269 @@
+<div class="head">
+  @if (website; as w) {
+    <h1>{{ w.name }}</h1>
+    <p>
+      <span class="pill" [class.inactive]="w.status !== 'ACTIVE'">{{ w.status }}</span>
+      {{ w.domain }} · {{ w.storeCode }}
+    </p>
+  }
+  <a class="back" routerLink="/stores/{{ website?.storeCode }}">← {{ website?.storeCode }}</a>
+</div>
+
+@if (loading()) {
+  <app-loading-indicator />
+} @else {
+  @if (error(); as message) {
+    <app-error-state [message]="message" />
+  }
+
+  <app-tabs [items]="tabs" [active]="activeTab()" (activeChange)="selectTab($event)" />
+
+  @switch (activeTab()) {
+    @case ('domains') {
+      <div class="card wide">
+        <div class="section-head">
+          <h2>Domain and URLs</h2>
+        </div>
+        <p class="hint">
+          A website has one primary domain at a time — the one every checkout link and
+          SEO tag uses — plus any number of additional domains kept alive during a migration.
+        </p>
+
+        <form class="inline-form" (ngSubmit)="addDomain()">
+          <div class="row">
+            <label>Add a domain
+              <input type="text" name="newDomain" [(ngModel)]="newDomain" required placeholder="shop.example.com">
+            </label>
+            <div class="actions align-end">
+              <button type="submit" class="btn" [disabled]="busy() || !newDomain.trim()">Add</button>
+            </div>
+          </div>
+        </form>
+
+        @if (domainsLoading()) {
+          <app-loading-indicator />
+        } @else if (domains().length === 0) {
+          <p class="empty">No domains yet.</p>
+        } @else {
+          <table class="mini-table">
+            <thead><tr><th>Domain</th><th>Verified</th><th></th><th></th></tr></thead>
+            <tbody>
+              @for (d of domains(); track d.id) {
+                <tr>
+                  <td>{{ d.domain }} @if (d.primary) { <span class="pill">PRIMARY</span> }</td>
+                  <td>{{ d.verified ? 'Verified' : 'Unverified' }}</td>
+                  <td>
+                    @if (!d.primary) {
+                      <button type="button" class="link" [disabled]="busy()" (click)="setPrimaryDomain(d)">
+                        Set primary
+                      </button>
+                    } @else if (!d.verified) {
+                      <button type="button" class="link" [disabled]="busy()" (click)="verifyDomain(d)">Verify</button>
+                    }
+                  </td>
+                  <td>
+                    @if (!d.primary) {
+                      <button type="button" class="link" [disabled]="busy()" (click)="removeDomain(d)">Remove</button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      </div>
+    }
+    @case ('languages') {
+      <div class="card wide">
+        <div class="section-head"><h2>Languages</h2></div>
+
+        <form class="inline-form" (ngSubmit)="addLanguage()">
+          <div class="row">
+            <label>Add a language
+              <input type="text" name="newLanguage" [(ngModel)]="newLanguage" required placeholder="hi-IN">
+            </label>
+            <div class="actions align-end">
+              <button type="submit" class="btn" [disabled]="busy() || !newLanguage.trim()">Add</button>
+            </div>
+          </div>
+        </form>
+
+        @if (languagesLoading()) {
+          <app-loading-indicator />
+        } @else if (languages().length === 0) {
+          <p class="empty">No languages assigned yet.</p>
+        } @else {
+          <table class="mini-table">
+            <thead><tr><th>Locale</th><th>Enabled</th><th></th><th></th></tr></thead>
+            <tbody>
+              @for (l of languages(); track l.locale) {
+                <tr>
+                  <td>{{ l.locale }} @if (l.isDefault) { <span class="pill">DEFAULT</span> }</td>
+                  <td>
+                    <button type="button" class="link" [disabled]="busy() || (l.isDefault && l.enabled)"
+                            (click)="toggleLanguageEnabled(l)">
+                      {{ l.enabled ? 'Enabled' : 'Disabled' }}
+                    </button>
+                  </td>
+                  <td>
+                    @if (!l.isDefault) {
+                      <button type="button" class="link" [disabled]="busy()" (click)="setDefaultLanguage(l)">
+                        Make default
+                      </button>
+                    }
+                  </td>
+                  <td>
+                    @if (!l.isDefault) {
+                      <button type="button" class="link" [disabled]="busy()" (click)="removeLanguage(l)">Remove</button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      </div>
+    }
+    @case ('currencies') {
+      <div class="card wide">
+        <div class="section-head"><h2>Currencies</h2></div>
+
+        <form class="inline-form" (ngSubmit)="addCurrency()">
+          <div class="row">
+            <label>Add a currency
+              <input type="text" name="newCurrency" [(ngModel)]="newCurrency" required placeholder="USD">
+            </label>
+            <div class="actions align-end">
+              <button type="submit" class="btn" [disabled]="busy() || !newCurrency.trim()">Add</button>
+            </div>
+          </div>
+        </form>
+
+        @if (currenciesLoading()) {
+          <app-loading-indicator />
+        } @else if (currencies().length === 0) {
+          <p class="empty">No currencies assigned yet.</p>
+        } @else {
+          <table class="mini-table">
+            <thead><tr><th>Currency</th><th>Enabled</th><th></th><th></th></tr></thead>
+            <tbody>
+              @for (c of currencies(); track c.currency) {
+                <tr>
+                  <td>{{ c.currency }} @if (c.isDefault) { <span class="pill">DEFAULT</span> }</td>
+                  <td>
+                    <button type="button" class="link" [disabled]="busy() || (c.isDefault && c.enabled)"
+                            (click)="toggleCurrencyEnabled(c)">
+                      {{ c.enabled ? 'Enabled' : 'Disabled' }}
+                    </button>
+                  </td>
+                  <td>
+                    @if (!c.isDefault) {
+                      <button type="button" class="link" [disabled]="busy()" (click)="setDefaultCurrency(c)">
+                        Make default
+                      </button>
+                    }
+                  </td>
+                  <td>
+                    @if (!c.isDefault) {
+                      <button type="button" class="link" [disabled]="busy()" (click)="removeCurrency(c)">Remove</button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      </div>
+    }
+    @case ('catalog') {
+      <div class="card wide">
+        <div class="section-head"><h2>Catalog</h2></div>
+        <p class="hint">Every product, any status, with its visibility on this website — not just what is already live.</p>
+
+        <form class="search" (ngSubmit)="searchCatalog()">
+          <input type="search" name="catalogQuery" [(ngModel)]="catalogQuery" placeholder="Search by code">
+          <button type="submit" class="ghost">Search</button>
+        </form>
+
+        <app-data-grid [columns]="catalogColumns" [rows]="catalogResult()?.items ?? []" [rowKey]="catalogRowKey"
+                        [totalCount]="catalogResult()?.totalCount ?? 0" [page]="catalogPage()" [size]="catalogSize"
+                        [loading]="catalogLoading()" [selectable]="true" [bulkActions]="catalogBulkActions"
+                        emptyMessage="No products yet." (pageChange)="goToCatalogPage($event)" />
+      </div>
+    }
+    @default {
+      @if (website; as w) {
+        <div class="card">
+          <form (ngSubmit)="save()">
+            <label>Name <input type="text" name="name" [(ngModel)]="form.name" required></label>
+
+            <div class="row">
+              <label>Website type <input type="text" name="websiteType" [(ngModel)]="form.websiteType"></label>
+              <label>Region <input type="text" name="region" [(ngModel)]="form.region"></label>
+            </div>
+
+            <label>Primary domain
+              <input type="text" [value]="w.domain" disabled>
+            </label>
+            <p class="hint">Manage this website's domains on the Domain and URLs tab.</p>
+
+            <div class="row">
+              <label>Base URL <input type="text" name="baseUrl" [(ngModel)]="form.baseUrl" required></label>
+              <label>Secure URL <input type="text" name="secureUrl" [(ngModel)]="form.secureUrl"></label>
+            </div>
+
+            <div class="row">
+              <label>Default locale <input type="text" name="defaultLocale" [(ngModel)]="form.defaultLocale" required></label>
+              <label>Default currency <input type="text" name="defaultCurrency" [(ngModel)]="form.defaultCurrency" required></label>
+            </div>
+
+            <div class="row">
+              <label>Country <input type="text" name="country" [(ngModel)]="form.country" required></label>
+              <label>Timezone <input type="text" name="timezone" [(ngModel)]="form.timezone"></label>
+            </div>
+
+            <div class="row">
+              <label>Contact email <input type="text" name="contactEmail" [(ngModel)]="form.contactEmail"></label>
+              <label>Contact phone <input type="text" name="contactPhone" [(ngModel)]="form.contactPhone"></label>
+            </div>
+
+            <label>SEO title <input type="text" name="seoTitle" [(ngModel)]="form.seoTitle"></label>
+            <label>SEO description <input type="text" name="seoDescription" [(ngModel)]="form.seoDescription"></label>
+
+            <div class="row checkboxes">
+              <label class="checkbox">
+                <input type="checkbox" name="checkoutEnabled" [(ngModel)]="form.checkoutEnabled"> Checkout enabled
+              </label>
+              <label class="checkbox">
+                <input type="checkbox" name="guestCheckoutEnabled" [(ngModel)]="form.guestCheckoutEnabled"> Guest checkout
+              </label>
+              <label class="checkbox">
+                <input type="checkbox" name="customerRegistrationEnabled" [(ngModel)]="form.customerRegistrationEnabled">
+                Customer registration
+              </label>
+            </div>
+
+            <div class="actions">
+              <button type="submit" class="btn" [disabled]="busy() || !form.name.trim()">Save</button>
+
+              @if (w.status === 'ACTIVE') {
+                <button type="button" class="btn ghost" [disabled]="busy()" (click)="changeStatus('INACTIVE')">
+                  Deactivate
+                </button>
+              } @else if (w.status === 'DRAFT' || w.status === 'INACTIVE') {
+                <button type="button" class="btn ghost" [disabled]="busy()" (click)="changeStatus('ACTIVE')">
+                  Activate
+                </button>
+              }
+              @if (w.status !== 'ARCHIVED') {
+                <button type="button" class="btn danger" [disabled]="busy()" (click)="changeStatus('ARCHIVED')">
+                  Archive
+                </button>
+              }
+            </div>
+          </form>
+        </div>
+      }
+    }
+  }
+}

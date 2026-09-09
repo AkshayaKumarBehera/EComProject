@@ -84,6 +84,21 @@ public class CatalogEvents {
             "storeCode", storeCode));
     }
 
+    /** {@link #published}'s own reasoning, one level down at the Website. */
+    public void publishedToWebsite(UUID productId, String productCode, UUID websiteId) {
+        emit(productId, "ProductPublishedToWebsite", Map.of(
+            "productId", productId.toString(),
+            "productCode", productCode,
+            "websiteId", websiteId.toString()));
+    }
+
+    public void unpublishedFromWebsite(UUID productId, String productCode, UUID websiteId) {
+        emit(productId, "ProductUnpublishedFromWebsite", Map.of(
+            "productId", productId.toString(),
+            "productCode", productCode,
+            "websiteId", websiteId.toString()));
+    }
+
     private void emit(UUID productId, String eventType, Map<String, String> payload) {
         outbox.publish(AGGREGATE, productId, eventType, payload);
     }
