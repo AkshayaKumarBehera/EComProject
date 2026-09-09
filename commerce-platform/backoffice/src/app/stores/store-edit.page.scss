@@ -27,7 +27,10 @@
   }
 }
 
-.card { @include ui.card; max-width: 640px; }
+// overflow-x is a safety net for .mini-table on a narrow viewport, not a
+// change to normal layout — it only ever engages when content is genuinely
+// wider than the card.
+.card { @include ui.card; max-width: 640px; overflow-x: auto; }
 .card.wide { max-width: 900px; }
 
 .hint { margin: calc(-1 * var(--s-2)) 0 0; color: var(--c-ink-muted); font-size: var(--t-xs); }
@@ -126,4 +129,11 @@ select {
   border-radius: var(--radius);
   background: var(--c-surface);
   color: var(--c-ink);
+}
+
+// Below this width a two-column field pair reads as two cramped half-fields
+// rather than a deliberate layout — one column per row instead.
+@media (max-width: 640px) {
+  .row { grid-template-columns: 1fr; }
+  .card.wide { max-width: 100%; }
 }

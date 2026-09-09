@@ -4,8 +4,16 @@
   display: block;
 }
 
+// A wide table (many columns, or narrow viewport) scrolls within itself
+// rather than forcing the whole page to scroll sideways or squeezing every
+// column unreadably thin.
+.grid-scroll {
+  overflow-x: auto;
+}
+
 table {
   @include ui.table;
+  min-width: 100%;
 }
 
 // A cellClass of 'pill' is the common case (order/return/review status columns

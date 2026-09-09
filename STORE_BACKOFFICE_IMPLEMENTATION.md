@@ -1,20 +1,22 @@
-# Store Management — Implementation Notes (Phases 1–6)
+# Store Management — Implementation Notes (Phases 1–7, complete)
 
-This document covers Phases 1–6 of the Store Management feature ("Prompt 11"). Phase 1 (§1–8)
-built a new `store` Gradle module owning all Store/Website/StoreLocation backend logic, a
-tabbed Store Details screen in the Backoffice, and a real Store Locator page in the storefront.
-Phase 2 (§9) built out Website Details into its own tabbed screen with real multi-domain
-management, per-website catalog visibility, and full language/currency assignment. Phase 3
-(§10) added Channels and Warehouse assignment to Store Details, and Payment/Delivery method
-assignment to Website Details. Phase 4 (§11) added a Promotions tab to Store Details. Phase 5
-(§12) added Tax and Configuration tabs to Store Details, mapping real pre-existing schema —
-and explicitly did not build Inventory/Content/Search/richer-SEO configuration, none of which
-has a real integration point in this codebase yet (see §12 for why, concern by concern). Phase
-6 (§13) added Store and Website Audit tabs, bulk actions and CSV export on the Store List, and
-a storefront preview link — no new backend at all. The original request specified 21 screens
-and ~80 endpoints across a dozen domain concepts — a scope comparable to the entire
-media-management feature built earlier this session; §14 below is the explicit roadmap for
-what Phase 7 still covers.
+This document covers all seven phases of the Store Management feature ("Prompt 11"). Phase 1
+(§1–8) built a new `store` Gradle module owning all Store/Website/StoreLocation backend logic,
+a tabbed Store Details screen in the Backoffice, and a real Store Locator page in the
+storefront. Phase 2 (§9) built out Website Details into its own tabbed screen with real
+multi-domain management, per-website catalog visibility, and full language/currency
+assignment. Phase 3 (§10) added Channels and Warehouse assignment to Store Details, and
+Payment/Delivery method assignment to Website Details. Phase 4 (§11) added a Promotions tab to
+Store Details. Phase 5 (§12) added Tax and Configuration tabs to Store Details, mapping real
+pre-existing schema — and explicitly did not build Inventory/Content/Search/richer-SEO
+configuration, none of which has a real integration point in this codebase yet. Phase 6 (§13)
+added Store and Website Audit tabs, bulk actions and CSV export on the Store List, and a
+storefront preview link — no new backend at all. Phase 7 (§14) covered accessibility,
+responsive layout, and a production-readiness review — explicitly not a visual diff against
+the original Hybris screenshots, which are no longer available to compare against. The
+original request specified 21 screens and ~80 endpoints across a dozen domain concepts — a
+scope comparable to the entire media-management feature built earlier this session; §15 lists
+what remains a known limitation rather than a still-open phase.
 
 ## 1. Architecture
 
@@ -484,10 +486,53 @@ with the gap already noted in §8 for every admin CRUD page in `stores/`. Live-v
 frontend dev servers restarted and serve correctly against the unchanged, already-running
 backend.
 
-## 14. Roadmap (not built yet)
+## 14. Phase 7 — Accessibility, responsive layout, production-readiness review
 
-- **Phase 7**: Visual refinement against the original Hybris screenshots, accessibility,
-  responsive-layout pass, production hardening.
+**Visual refinement against the original Hybris screenshots was not done.** Those screenshots
+were attachments to the original request at the start of this session and are not available to
+re-examine now — there is nothing to diff against. Rather than skip the phase outright, its
+other three stated concerns (accessibility, responsive layout, production hardening) are real
+and independently checkable, so this pass covers those.
+
+**Accessibility — mostly already in place, one real gap fixed.** Auditing every component this
+feature touches or reuses found the shared primitives already solid: `TabsComponent` already
+uses `role="tablist"`/`role="tab"`/`aria-selected`; the toast stack already has `role="status"
+aria-live="polite"`; `ErrorStateComponent` already has `role="alert"`; every status pill shows
+its state as text, never color alone; `DataGridComponent`'s selection checkboxes already have
+`aria-label`s and its clickable rows are already keyboard-operable
+(`tabindex`/`keydown.enter`). The one real, fixed gap: the new "Preview storefront ↗" link's
+arrow is now `aria-hidden`, so a screen reader reads the label without an unlabelled glyph.
+Not done: no global custom `:focus-visible` styling exists in this app (only
+`DataGridComponent`'s own clickable rows define one) — every other interactive element relies
+on the browser's native focus ring, which is present and functional, just unbranded. Restyling
+it app-wide is a design-system change well outside Store Management's scope, not an
+accessibility break.
+
+**Responsive layout — one shared-component fix, two feature-scoped ones.**
+`DataGridComponent`'s table now scrolls within its own `overflow-x: auto` wrapper instead of
+either squeezing every column unreadably thin or forcing the whole page to scroll sideways —
+fixed at the shared-component level since every list screen in the Backoffice renders through
+it, not just Store Management's. The Store/Website Details pages' two- and three-column form
+rows (`​.row`, `.row.checkboxes`) collapse to one column under 640px, and their `.card` gets an
+`overflow-x: auto` safety net for the plain `.mini-table` markup the inline Websites/Locations/
+Channels/Domains/Languages/Currencies/Payment/Delivery lists all use (none of those are on
+`DataGridComponent` — see Phase 6's own note on why the inline lists stayed as they are).
+
+**Production-readiness — a checklist of what's already true, not new code.** Every write in
+this feature already goes through the pattern established since Phase 1: `expectedVersion`/409
+optimistic-locking on every editable entity, `@Transactional` + `StaffAudit.record(...)` in the
+same transaction as the change it describes, `BusinessException` → RFC 9457 `ProblemDetail` for
+every error path, `@NotBlank`/type-level validation on every request DTO, and route-level
+`hasAnyRole` enforcement matching every other module. Two things stay open, both pre-existing
+and outside this feature's authority to close unilaterally: no permission-table-driven
+`@PreAuthorize` (deferred platform-wide since V20, not something Store Management alone should
+take on) and the checked-in JWT development secret (a whole-application security gate the app
+itself already refuses to stay quiet about at every startup — unrelated to Store Management,
+not touched).
+
+**Testing**: no backend change, so no new backend tests; the full backend suite was not re-run
+for this phase since nothing in it changed. Backoffice build and its existing 26 tests stay
+green. Live-verified: both frontend dev servers restarted and serve correctly.
 
 ## 15. Known limitations
 

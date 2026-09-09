@@ -8,6 +8,7 @@
   </div>
 }
 
+<div class="grid-scroll">
 <table>
   <thead>
     <tr>
@@ -57,6 +58,7 @@
     }
   </tbody>
 </table>
+</div>
 
 <app-pager [page]="page()" [size]="size()" [totalCount]="totalCount()"
            (pageChange)="pageChange.emit($event)" />

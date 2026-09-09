@@ -5,7 +5,7 @@
       <span class="pill" [class.inactive]="w.status !== 'ACTIVE'">{{ w.status }}</span>
       {{ w.domain }} · {{ w.storeCode }}
       <a class="preview" [href]="w.secureUrl || w.baseUrl" target="_blank" rel="noopener">
-        Preview storefront ↗
+        Preview storefront <span aria-hidden="true">↗</span>
       </a>
     </p>
   }
