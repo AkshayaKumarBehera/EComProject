@@ -45,6 +45,13 @@ public interface PromotionAdminService {
 
     List<PromotionSummary> listAll();
 
+    /**
+     * Every promotion with {@code storeId} in its {@link PromotionDetails#storeIds}
+     * — the reverse of {@code find(code).storeIds()}, for a Store's own
+     * "which promotions run here" view.
+     */
+    List<PromotionSummary> listByStore(UUID storeId);
+
     Optional<PromotionDetailView> find(String code);
 
     /** @throws com.fashion.commerce.shared.error.BusinessException if the code is already taken */

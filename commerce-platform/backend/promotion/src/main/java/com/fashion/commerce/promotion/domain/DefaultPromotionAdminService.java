@@ -52,6 +52,23 @@ class DefaultPromotionAdminService implements PromotionAdminService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<PromotionSummary> listByStore(UUID storeId) {
+        return jdbc.query("""
+            SELECT p.id, p.code, p.status, p.priority, p.start_at, p.end_at, t.name
+              FROM promotion p
+              JOIN promotion_store ps ON ps.promotion_id = p.id AND ps.store_id = ?
+              LEFT JOIN promotion_translation t ON t.promotion_id = p.id AND t.locale = ?
+             ORDER BY p.created_at DESC
+            """, (rs, row) -> new PromotionSummary(
+                rs.getObject("id", UUID.class), rs.getString("code"),
+                rs.getString("name") == null ? rs.getString("code") : rs.getString("name"),
+                rs.getString("status"), rs.getInt("priority"),
+                instant(rs, "start_at"), instant(rs, "end_at")),
+            storeId, LOCALE);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<PromotionDetailView> find(String code) {
         List<PromotionDetailView> rows = jdbc.query("""
             SELECT p.id, p.code, p.status, p.priority, p.start_at, p.end_at,

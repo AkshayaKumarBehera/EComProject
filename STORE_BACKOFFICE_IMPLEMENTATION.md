@@ -1,14 +1,15 @@
-# Store Management — Implementation Notes (Phases 1–3)
+# Store Management — Implementation Notes (Phases 1–4)
 
-This document covers Phases 1–3 of the Store Management feature ("Prompt 11"). Phase 1 (§1–8)
+This document covers Phases 1–4 of the Store Management feature ("Prompt 11"). Phase 1 (§1–8)
 built a new `store` Gradle module owning all Store/Website/StoreLocation backend logic, a
 tabbed Store Details screen in the Backoffice, and a real Store Locator page in the storefront.
 Phase 2 (§9) built out Website Details into its own tabbed screen with real multi-domain
 management, per-website catalog visibility, and full language/currency assignment. Phase 3
 (§10) added Channels and Warehouse assignment to Store Details, and Payment/Delivery method
-assignment to Website Details. The original request specified 21 screens and ~80 endpoints
-across a dozen domain concepts — a scope comparable to the entire media-management feature
-built earlier this session; §11 below is the explicit roadmap for what Phases 4–7 still cover.
+assignment to Website Details. Phase 4 (§11) added a Promotions tab to Store Details. The
+original request specified 21 screens and ~80 endpoints across a dozen domain concepts — a
+scope comparable to the entire media-management feature built earlier this session; §12 below
+is the explicit roadmap for what Phases 5–7 still cover.
 
 ## 1. Architecture
 
@@ -364,11 +365,38 @@ suite green. Live-verified: every new route (`/admin/v1/stores/{id}/channels`, `
 `/admin/v1/websites/{id}/payment-methods`, `.../delivery-methods`) returns 401 unauthenticated
 rather than 404.
 
-## 11. Roadmap (not built yet)
+## 11. Phase 4 — Promotions assignment
+
+Store Details gains a **Promotions** tab: which promotions run on this store, assignable and
+unassignable from the store's own side.
+
+**No new schema, no new promotion-write mechanism.** `PromotionAdminService.PromotionDetails`
+already carried a `storeIds` field, synced to the existing `promotion_store` join table by the
+promotion editor's own `create`/`update` (`DefaultPromotionAdminService.syncStores`) — Phase 4
+adds the *reverse* direction only. `PromotionAdminService.listByStore(storeId)` is a new,
+small read method (every promotion with this store already in its `storeIds`, mirroring
+`listAll`'s own query shape with the extra `promotion_store` join); `PromotionOperationsService.
+assignStore`/`unassignStore` are new, audited methods that read a promotion's current full
+`PromotionDetailView`, add or remove one store id, and call the *existing* `update(code,
+details)` — there is no separate "membership" write path.
+
+**A real, disclosed consequence of reusing `update` rather than adding one.** `update`'s own
+javadoc already states that editing a `PUBLISHED`/`INACTIVE` promotion moves it to `MODIFIED`
+and takes it out of evaluation until republished — assigning or unassigning a store from this
+new tab is, mechanically, editing the promotion, so it inherits that exact behavior. This
+wasn't hidden or worked around: the Backoffice tab's own copy states it, and the success toast
+after assigning says so too, rather than assigning silently and leaving an operator to discover
+days later that their "already-live" promotion quietly stopped firing.
+
+**Testing**: `StoreManagementControllerIT` gained 1 more scenario — assign, verify via both the
+store's own list and the promotion's own `storeIds`, then unassign — 14 scenarios total in that
+file. Full backend suite green, backoffice build + 26 tests green. Live-verified: the new
+`/admin/v1/stores/{id}/promotions` routes return 401 unauthenticated rather than 404.
+
+## 12. Roadmap (not built yet)
 
 Carried forward from the original 7-phase plan, in the same order:
 
-- **Phase 4**: Promotions assignment.
 - **Phase 5**: Store/Website Configuration (typed section objects, not a key-value blob), Tax,
   Inventory, Content, Search, SEO (beyond the two scalar SEO fields Website already has).
 - **Phase 6**: Store Audit / Website Audit screens (reusing the existing audit-trail viewer,
@@ -377,7 +405,7 @@ Carried forward from the original 7-phase plan, in the same order:
 - **Phase 7**: Visual refinement against the original Hybris screenshots, accessibility,
   responsive-layout pass, production hardening.
 
-## 12. Known limitations
+## 13. Known limitations
 
 - Store's own status stays a boolean (`active`), not the 4-state lifecycle Website has — see §4.
 - The public Store Locator has no map, filtering beyond `country`, or pagination — a

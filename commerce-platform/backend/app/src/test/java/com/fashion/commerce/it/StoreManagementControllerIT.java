@@ -14,6 +14,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -364,6 +365,49 @@ class StoreManagementControllerIT extends AbstractIntegrationTest {
 
         mvc.perform(get("/admin/v1/websites/" + websiteId + "/delivery-methods")
                 .header("Authorization", "Bearer " + manager))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    // -------------------------------------------------------------- Phase 4
+
+    @Test
+    @DisplayName("a promotion can be assigned to and unassigned from a store, from the store's own side")
+    void promotion_assignment_lifecycle() throws Exception {
+        String admin = token("store-manager-promo@example.com", StaffRoles.ADMIN);
+
+        Map<String, Object> details = new java.util.HashMap<>();
+        details.put("name", "Store Assignment Promo");
+        details.put("priority", 100);
+        details.put("excludeFromDisplay", false);
+        details.put("storeIds", List.of());
+        details.put("mechanic", Map.of("amountOff", 100, "freeDelivery", false));
+        mvc.perform(as(post("/admin/v1/promotions"), admin,
+                Map.of("code", "STORE-ASSIGN-PROMO", "details", details)))
+            .andExpect(status().isOk());
+
+        mvc.perform(get("/admin/v1/stores/" + storeId + "/promotions/available")
+                .header("Authorization", "Bearer " + admin))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[?(@.code == 'STORE-ASSIGN-PROMO')]").exists());
+
+        mvc.perform(post("/admin/v1/stores/" + storeId + "/promotions/STORE-ASSIGN-PROMO")
+                .header("Authorization", "Bearer " + admin))
+            .andExpect(status().isOk());
+
+        mvc.perform(get("/admin/v1/stores/" + storeId + "/promotions").header("Authorization", "Bearer " + admin))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[?(@.code == 'STORE-ASSIGN-PROMO')]").exists());
+
+        mvc.perform(get("/admin/v1/promotions/STORE-ASSIGN-PROMO").header("Authorization", "Bearer " + admin))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.storeIds[0]").value(storeId.toString()));
+
+        mvc.perform(delete("/admin/v1/stores/" + storeId + "/promotions/STORE-ASSIGN-PROMO")
+                .header("Authorization", "Bearer " + admin))
+            .andExpect(status().isOk());
+
+        mvc.perform(get("/admin/v1/stores/" + storeId + "/promotions").header("Authorization", "Bearer " + admin))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(0));
     }

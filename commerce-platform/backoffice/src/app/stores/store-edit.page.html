@@ -244,6 +244,55 @@
         }
       </div>
     }
+    @case ('promotions') {
+      <div class="card">
+        <div class="section-head"><h2>Promotions</h2></div>
+        <p class="hint">Assigning or unassigning here edits the promotion — a live one moves to
+          MODIFIED and needs republishing to pick up the change.</p>
+
+        @if (promotionsLoading()) {
+          <app-loading-indicator />
+        } @else {
+          <form class="inline-form" (ngSubmit)="assignPromotion()">
+            <div class="row">
+              <label>Assign a promotion
+                <select name="promotionToAssign" [(ngModel)]="promotionToAssign" required>
+                  <option value="" disabled>Choose a promotion</option>
+                  @for (p of unassignedPromotions(); track p.code) {
+                    <option [value]="p.code">{{ p.name }} ({{ p.code }})</option>
+                  }
+                </select>
+              </label>
+              <div class="actions">
+                <button type="submit" class="btn" [disabled]="busy() || !promotionToAssign">Assign</button>
+              </div>
+            </div>
+          </form>
+
+          @if (assignedPromotions().length === 0) {
+            <p class="empty">No promotions assigned yet.</p>
+          } @else {
+            <table class="mini-table">
+              <thead><tr><th>Code</th><th>Name</th><th>Status</th><th></th></tr></thead>
+              <tbody>
+                @for (p of assignedPromotions(); track p.code) {
+                  <tr>
+                    <td>{{ p.code }}</td>
+                    <td>{{ p.name }}</td>
+                    <td><span class="pill" [class.inactive]="p.status !== 'PUBLISHED'">{{ p.status }}</span></td>
+                    <td>
+                      <button type="button" class="link" [disabled]="busy()" (click)="unassignPromotion(p)">
+                        Unassign
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        }
+      </div>
+    }
     @default {
       <div class="card">
         <form (ngSubmit)="save()">

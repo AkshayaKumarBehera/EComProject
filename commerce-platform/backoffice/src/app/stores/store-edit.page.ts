@@ -6,6 +6,7 @@ import { WebsitesAdminApi, WebsiteView, WebsiteFields, WebsiteStatus } from './w
 import { StoreLocationsAdminApi, LocationView, LocationFields } from './store-locations.api';
 import { StoreChannelsAdminApi, ChannelView, ChannelFields, ChannelStatus } from './store-channels.api';
 import { StoreWarehousesAdminApi, WarehouseRef, StoreWarehouseAssignment } from './store-warehouses.api';
+import { StorePromotionsAdminApi, PromotionSummary } from './store-promotions.api';
 import { ConfirmationService } from '../core/confirmation.service';
 import { NotificationService } from '../core/notification.service';
 import { LoadingIndicatorComponent } from '../shared/loading-indicator/loading-indicator';
@@ -23,7 +24,7 @@ const TABS: readonly TabItem[] = [
   { id: 'warehouses', label: 'Warehouses' },
   { id: 'payment', label: 'Payment Methods', comingSoon: true },
   { id: 'delivery', label: 'Delivery Methods', comingSoon: true },
-  { id: 'promotions', label: 'Promotions', comingSoon: true },
+  { id: 'promotions', label: 'Promotions' },
   { id: 'configuration', label: 'Configuration', comingSoon: true },
   { id: 'audit', label: 'Audit', comingSoon: true },
 ];
@@ -62,6 +63,7 @@ export class StoreEditPageComponent {
   private readonly locationsApi = inject(StoreLocationsAdminApi);
   private readonly channelsApi = inject(StoreChannelsAdminApi);
   private readonly warehousesApi = inject(StoreWarehousesAdminApi);
+  private readonly promotionsApi = inject(StorePromotionsAdminApi);
   private readonly router = inject(Router);
   private readonly confirmation = inject(ConfirmationService);
   private readonly notifications = inject(NotificationService);
@@ -107,6 +109,11 @@ export class StoreEditPageComponent {
   protected readonly warehousesLoading = signal(false);
   protected warehouseToAssign = '';
 
+  protected readonly availablePromotions = signal<readonly PromotionSummary[]>([]);
+  protected readonly assignedPromotions = signal<readonly PromotionSummary[]>([]);
+  protected readonly promotionsLoading = signal(false);
+  protected promotionToAssign = '';
+
   constructor() {
     if (this.code) void this.load(this.code);
   }
@@ -117,6 +124,7 @@ export class StoreEditPageComponent {
     if (id === 'locations' && this.locations().length === 0) void this.loadLocations();
     if (id === 'channels' && this.channels().length === 0) void this.loadChannels();
     if (id === 'warehouses' && this.warehouseAssignments().length === 0) void this.loadWarehouses();
+    if (id === 'promotions' && this.assignedPromotions().length === 0) void this.loadPromotions();
   }
 
   protected async save(): Promise<void> {
@@ -400,6 +408,59 @@ export class StoreEditPageComponent {
     this.availableWarehouses.set(available);
     this.warehouseAssignments.set(assignments);
     this.warehousesLoading.set(false);
+  }
+
+  // -------------------------------------------------------------- promotions
+
+  protected async assignPromotion(): Promise<void> {
+    if (this.busy() || !this.promotionToAssign) return;
+    this.busy.set(true);
+    try {
+      await this.promotionsApi.assign(this.storeId, this.promotionToAssign);
+      this.notifications.success('Promotion assigned. If it was live, republish it to pick up the change.');
+      this.promotionToAssign = '';
+      await this.loadPromotions();
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async unassignPromotion(promotion: PromotionSummary): Promise<void> {
+    const confirmed = await this.confirmation.confirm({
+      title: 'Unassign this promotion?',
+      message: `${promotion.name} will no longer run on this store. If it is live, republish it to pick up the change.`,
+      confirmLabel: 'Unassign',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
+    this.busy.set(true);
+    try {
+      await this.promotionsApi.unassign(this.storeId, promotion.code);
+      this.notifications.success('Promotion unassigned.');
+      await this.loadPromotions();
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected unassignedPromotions(): readonly PromotionSummary[] {
+    const assignedCodes = new Set(this.assignedPromotions().map(p => p.code));
+    return this.availablePromotions().filter(p => !assignedCodes.has(p.code));
+  }
+
+  private async loadPromotions(): Promise<void> {
+    this.promotionsLoading.set(true);
+    const [available, assigned] = await Promise.all([
+      this.promotionsApi.available(this.storeId),
+      this.promotionsApi.assigned(this.storeId),
+    ]);
+    this.availablePromotions.set(available);
+    this.assignedPromotions.set(assigned);
+    this.promotionsLoading.set(false);
   }
 
   // -------------------------------------------------------------------- misc
