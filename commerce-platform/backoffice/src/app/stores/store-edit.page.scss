@@ -52,3 +52,45 @@ label { @include ui.field; }
 .btn { @include ui.btn(primary); }
 .ghost { @include ui.btn(ghost); }
 .danger { @include ui.btn(danger); }
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--s-4);
+
+  h2 { margin: 0; font-size: var(--t-lg); }
+}
+
+.inline-form {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-4);
+  margin-bottom: var(--s-4);
+  background: var(--c-surface-sunk);
+  border-radius: var(--radius);
+}
+
+.empty { color: var(--c-ink-muted); font-size: var(--t-sm); }
+
+.mini-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-sm);
+
+  th, td { text-align: left; padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--c-border, #eee); }
+  th { color: var(--c-ink-muted); font-weight: var(--w-semibold); text-transform: uppercase; font-size: var(--t-xs); }
+}
+
+.link {
+  background: none;
+  border: none;
+  color: var(--c-accent);
+  font: inherit;
+  font-size: var(--t-sm);
+  cursor: pointer;
+  text-decoration: underline;
+  padding: 0;
+
+  &:disabled { opacity: 0.5; cursor: default; }
+}

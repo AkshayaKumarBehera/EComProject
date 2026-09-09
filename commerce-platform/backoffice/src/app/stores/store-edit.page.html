@@ -14,58 +14,181 @@
     <app-error-state [message]="message" />
   }
 
-  <div class="card">
-    <form (ngSubmit)="save()">
-      @if (isNew) {
-        <label>Code
-          <input type="text" name="code" [(ngModel)]="newCode" required placeholder="IN-WEB">
-        </label>
-      }
+  @if (!isNew) {
+    <app-tabs [items]="tabs" [active]="activeTab()" (activeChange)="selectTab($event)" />
+  }
 
-      <label>Name
-        <input type="text" name="name" [(ngModel)]="name" required>
-      </label>
+  @switch (activeTab()) {
+    @case ('websites') {
+      <div class="card">
+        <div class="section-head">
+          <h2>Websites</h2>
+          <button type="button" class="ghost" (click)="toggleWebsiteForm()">
+            {{ websiteFormOpen() ? 'Cancel' : '+ Add website' }}
+          </button>
+        </div>
 
-      <div class="row">
-        <label>Default locale
-          <input type="text" name="defaultLocale" [(ngModel)]="defaultLocale" required
-                 [disabled]="!isNew" placeholder="en-IN">
-        </label>
-        <label>Default currency
-          <input type="text" name="defaultCurrency" [(ngModel)]="defaultCurrency" required
-                 [disabled]="!isNew" placeholder="INR">
-        </label>
-      </div>
-      @if (!isNew) {
-        <p class="hint">Locale and currency are set once at creation — every price and cart already assumes them.</p>
-      }
+        @if (websiteFormOpen()) {
+          <form class="inline-form" (ngSubmit)="createWebsite()">
+            <div class="row">
+              <label>Code <input type="text" name="wCode" [(ngModel)]="websiteForm.code" required></label>
+              <label>Name <input type="text" name="wName" [(ngModel)]="websiteForm.name" required></label>
+            </div>
+            <div class="row">
+              <label>Domain <input type="text" name="wDomain" [(ngModel)]="websiteForm.domain" required
+                                    placeholder="shop.example.com"></label>
+              <label>Base URL <input type="text" name="wBaseUrl" [(ngModel)]="websiteForm.baseUrl" required
+                                      placeholder="https://shop.example.com"></label>
+            </div>
+            <div class="row">
+              <label>Default locale <input type="text" name="wLocale" [(ngModel)]="websiteForm.defaultLocale" required></label>
+              <label>Default currency <input type="text" name="wCurrency" [(ngModel)]="websiteForm.defaultCurrency" required></label>
+            </div>
+            <label>Country <input type="text" name="wCountry" [(ngModel)]="websiteForm.country" required></label>
+            <div class="actions">
+              <button type="submit" class="btn" [disabled]="busy()">Create website</button>
+            </div>
+          </form>
+        }
 
-      <div class="row">
-        <label>Country
-          <input type="text" name="country" [(ngModel)]="country" required placeholder="IN">
-        </label>
-        <label>Timezone
-          <input type="text" name="timezone" [(ngModel)]="timezone" required placeholder="Asia/Kolkata">
-        </label>
-      </div>
-
-      <label>Return window (days)
-        <input type="number" name="returnWindowDays" [(ngModel)]="returnWindowDays" required min="0">
-      </label>
-
-      <div class="actions">
-        <button type="submit" class="btn" [disabled]="busy() || !name.trim() || (isNew && !newCode.trim())">
-          {{ isNew ? 'Create store' : 'Save' }}
-        </button>
-
-        @if (!isNew) {
-          @if (active()) {
-            <button type="button" class="btn danger" [disabled]="busy()" (click)="deactivate()">Deactivate</button>
-          } @else {
-            <button type="button" class="btn ghost" [disabled]="busy()" (click)="activateStore()">Activate</button>
-          }
+        @if (websitesLoading()) {
+          <app-loading-indicator />
+        } @else if (websites().length === 0) {
+          <p class="empty">No websites yet.</p>
+        } @else {
+          <table class="mini-table">
+            <thead><tr><th>Code</th><th>Domain</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+              @for (site of websites(); track site.id) {
+                <tr>
+                  <td>{{ site.code }}</td>
+                  <td>{{ site.domain }}</td>
+                  <td><span class="pill" [class.inactive]="site.status !== 'ACTIVE'">{{ site.status }}</span></td>
+                  <td>
+                    <button type="button" class="link" [disabled]="busy()" (click)="toggleWebsiteStatus(site)">
+                      {{ site.status === 'ACTIVE' ? 'Deactivate' : 'Activate' }}
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
         }
       </div>
-    </form>
-  </div>
+    }
+    @case ('locations') {
+      <div class="card">
+        <div class="section-head">
+          <h2>Locations</h2>
+          <button type="button" class="ghost" (click)="toggleLocationForm()">
+            {{ locationFormOpen() ? 'Cancel' : '+ Add location' }}
+          </button>
+        </div>
+
+        @if (locationFormOpen()) {
+          <form class="inline-form" (ngSubmit)="createLocation()">
+            <div class="row">
+              <label>Code <input type="text" name="lCode" [(ngModel)]="locationForm.code" required></label>
+              <label>Name <input type="text" name="lName" [(ngModel)]="locationForm.name" required></label>
+            </div>
+            <label>Address line 1
+              <input type="text" name="lAddr1" [(ngModel)]="locationForm.addressLine1" required>
+            </label>
+            <div class="row">
+              <label>City <input type="text" name="lCity" [(ngModel)]="locationForm.city" required></label>
+              <label>Country <input type="text" name="lCountry" [(ngModel)]="locationForm.country" required></label>
+            </div>
+            <div class="actions">
+              <button type="submit" class="btn" [disabled]="busy()">Add location</button>
+            </div>
+          </form>
+        }
+
+        @if (locationsLoading()) {
+          <app-loading-indicator />
+        } @else if (locations().length === 0) {
+          <p class="empty">No locations yet.</p>
+        } @else {
+          <table class="mini-table">
+            <thead><tr><th>Code</th><th>Name</th><th>City</th><th></th><th></th></tr></thead>
+            <tbody>
+              @for (loc of locations(); track loc.id) {
+                <tr>
+                  <td>{{ loc.code }}</td>
+                  <td>{{ loc.name }} @if (loc.primary) { <span class="pill">PRIMARY</span> }</td>
+                  <td>{{ loc.city }}</td>
+                  <td>
+                    @if (!loc.primary) {
+                      <button type="button" class="link" [disabled]="busy()" (click)="setPrimaryLocation(loc)">
+                        Set primary
+                      </button>
+                    }
+                  </td>
+                  <td>
+                    <button type="button" class="link" [disabled]="busy()" (click)="deleteLocation(loc)">Remove</button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      </div>
+    }
+    @default {
+      <div class="card">
+        <form (ngSubmit)="save()">
+          @if (isNew) {
+            <label>Code
+              <input type="text" name="code" [(ngModel)]="newCode" required placeholder="IN-WEB">
+            </label>
+          }
+
+          <label>Name
+            <input type="text" name="name" [(ngModel)]="name" required>
+          </label>
+
+          <div class="row">
+            <label>Default locale
+              <input type="text" name="defaultLocale" [(ngModel)]="defaultLocale" required
+                     [disabled]="!isNew" placeholder="en-IN">
+            </label>
+            <label>Default currency
+              <input type="text" name="defaultCurrency" [(ngModel)]="defaultCurrency" required
+                     [disabled]="!isNew" placeholder="INR">
+            </label>
+          </div>
+          @if (!isNew) {
+            <p class="hint">Locale and currency are set once at creation — every price and cart already assumes them.</p>
+          }
+
+          <div class="row">
+            <label>Country
+              <input type="text" name="country" [(ngModel)]="country" required placeholder="IN">
+            </label>
+            <label>Timezone
+              <input type="text" name="timezone" [(ngModel)]="timezone" required placeholder="Asia/Kolkata">
+            </label>
+          </div>
+
+          <label>Return window (days)
+            <input type="number" name="returnWindowDays" [(ngModel)]="returnWindowDays" required min="0">
+          </label>
+
+          <div class="actions">
+            <button type="submit" class="btn" [disabled]="busy() || !name.trim() || (isNew && !newCode.trim())">
+              {{ isNew ? 'Create store' : 'Save' }}
+            </button>
+
+            @if (!isNew) {
+              @if (active()) {
+                <button type="button" class="btn danger" [disabled]="busy()" (click)="deactivate()">Deactivate</button>
+              } @else {
+                <button type="button" class="btn ghost" [disabled]="busy()" (click)="activateStore()">Activate</button>
+              }
+            }
+          </div>
+        </form>
+      </div>
+    }
+  }
 }

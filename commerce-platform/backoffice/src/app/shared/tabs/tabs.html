@@ -1,0 +1,10 @@
+<nav class="tabs" role="tablist">
+  @for (item of items(); track item.id) {
+    <button type="button" role="tab" class="tab" [class.active]="item.id === active()"
+            [class.coming-soon]="item.comingSoon" [attr.aria-selected]="item.id === active()"
+            [disabled]="item.comingSoon" (click)="select(item)">
+      {{ item.label }}
+      @if (item.comingSoon) { <span class="badge">Soon</span> }
+    </button>
+  }
+</nav>

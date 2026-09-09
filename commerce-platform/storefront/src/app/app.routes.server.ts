@@ -27,6 +27,11 @@ export const serverRoutes: ServerRoute[] = [
   // change with price, stock and publication, and a prerendered grid would show
   // figures the customer cannot be charged.
   { path: ':market/c/:code', renderMode: RenderMode.Server },
+  // A store's location list changes whenever an operator edits it in the
+  // Backoffice, and this page has no per-market parameter set the way the
+  // home page does — rendering per request keeps it current without a
+  // rebuild, the same reasoning as category/product/search below.
+  { path: ':market/stores', renderMode: RenderMode.Server },
   // Per-customer and behind a token: nothing to prerender, and nothing a
   // crawler should ever see.
   { path: ':market/wishlist', renderMode: RenderMode.Client },

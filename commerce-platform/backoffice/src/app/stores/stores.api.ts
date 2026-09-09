@@ -13,6 +13,7 @@ export interface StoreView {
   readonly timezone: string;
   readonly returnWindowDays: number;
   readonly active: boolean;
+  readonly rowVersion: number;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -36,9 +37,9 @@ export class StoresAdminApi {
   }
 
   update(code: string, name: string, country: string, timezone: string,
-         returnWindowDays: number): Promise<void> {
+         returnWindowDays: number, expectedVersion: number): Promise<void> {
     return firstValueFrom(this.http.put<void>(`${this.base}/${code}`,
-      { name, country, timezone, returnWindowDays }));
+      { name, country, timezone, returnWindowDays, expectedVersion }));
   }
 
   activate(code: string): Promise<void> {

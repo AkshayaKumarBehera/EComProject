@@ -11,6 +11,7 @@ import { SearchPageComponent } from './features/search/search.page';
 import { CartPageComponent } from './features/cart/cart.page';
 import { CheckoutPageComponent } from './features/checkout/checkout.page';
 import { OrderDetailPageComponent } from './features/orders/order-detail.page';
+import { StoreLocatorPageComponent } from './features/store-locator/store-locator.page';
 
 /**
  * Market-prefixed routes: /in, /in/c/kurtas, /ae, /ae/c/sarees.
@@ -25,6 +26,7 @@ export const routes: Routes = [
   // not build, deploy, or auth like one just because it once shared a bundle.
   { path: '', component: HomePageComponent },
   { path: ':market/c/:code', component: CategoryPageComponent },
+  { path: ':market/stores', component: StoreLocatorPageComponent },
   { path: ':market/wishlist', component: WishlistPageComponent },
   { path: ':market/sign-in', component: SignInPageComponent },
   { path: ':market/sign-up', component: SignUpPageComponent },

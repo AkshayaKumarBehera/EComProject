@@ -1,0 +1,30 @@
+<app-site-header />
+
+<main id="main" class="container">
+  <header class="head">
+    <h1>Store Locator</h1>
+    <p class="sub">Find a Kalā store near you.</p>
+  </header>
+
+  @if (loading()) {
+    <p class="status">Loading stores…</p>
+  } @else if (locations().length === 0) {
+    <p class="status">No stores are listed yet.</p>
+  } @else {
+    <ul class="locations">
+      @for (location of locations(); track location.id) {
+        <li class="location">
+          <h2>{{ location.name }}</h2>
+          <address>
+            {{ location.addressLine1 }}@if (location.addressLine2) {, {{ location.addressLine2 }}}<br>
+            {{ location.city }}@if (location.region) {, {{ location.region }}} {{ location.postalCode }}<br>
+            {{ location.country }}
+          </address>
+          @if (location.contactPhone) { <p class="phone">{{ location.contactPhone }}</p> }
+        </li>
+      }
+    </ul>
+  }
+</main>
+
+<app-site-footer />
