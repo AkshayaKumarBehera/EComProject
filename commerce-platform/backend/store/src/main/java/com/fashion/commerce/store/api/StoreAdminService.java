@@ -1,5 +1,6 @@
 package com.fashion.commerce.store.api;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -13,8 +14,24 @@ import java.util.UUID;
  */
 public interface StoreAdminService {
 
+    /** India-GST tax display/estimation policy — see V19's own migration note on what this platform's tax model is. */
+    record TaxConfiguration(boolean netPricing, boolean externalTaxEnabled, boolean taxEstimationEnabled) {}
+
+    /**
+     * Checkout and fulfilment policy — a typed section, not a key-value
+     * blob, matching every other typed group this API already exposes.
+     * {@code pickupInStoreMode} is one of {@code DISABLED}/{@code ENABLED}/
+     * {@code DISPLAY_ONLY} (see V19's own column comment).
+     */
+    record CheckoutConfiguration(String orderProcessCode, String returnProcessCode, boolean codEnabled,
+                                 BigDecimal codSurcharge, BigDecimal codMaxOrderValue,
+                                 boolean customerAllowedToIgnoreSuggestions, boolean captchaCheckEnabled,
+                                 boolean expressCheckoutEnabled, String checkoutFlowGroup,
+                                 String pickupInStoreMode, boolean requestedRetrievalDateEnabled) {}
+
     record StoreView(UUID id, String code, String name, String defaultLocale, String defaultCurrency,
                      String country, String timezone, int returnWindowDays, boolean active,
+                     TaxConfiguration taxConfiguration, CheckoutConfiguration configuration,
                      long rowVersion) {}
 
     List<StoreView> listAll();
@@ -35,6 +52,15 @@ public interface StoreAdminService {
      */
     void update(String code, String name, String country, String timezone, int returnWindowDays,
                long expectedVersion);
+
+    /**
+     * @throws com.fashion.commerce.shared.error.BusinessException 409 (code
+     *         {@code store.conflict}) on a stale {@code expectedVersion} —
+     *         the same reload-and-reapply shape {@link #update} already uses.
+     */
+    StoreView updateTaxConfiguration(String code, TaxConfiguration config, long expectedVersion);
+
+    StoreView updateConfiguration(String code, CheckoutConfiguration config, long expectedVersion);
 
     void activate(String code);
 

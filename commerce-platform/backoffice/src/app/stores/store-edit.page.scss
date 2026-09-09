@@ -28,6 +28,7 @@
 }
 
 .card { @include ui.card; max-width: 640px; }
+.card.wide { max-width: 900px; }
 
 .hint { margin: calc(-1 * var(--s-2)) 0 0; color: var(--c-ink-muted); font-size: var(--t-xs); }
 
@@ -94,6 +95,18 @@ label { @include ui.field; }
   margin-right: var(--s-3);
 
   &:disabled { opacity: 0.5; cursor: default; }
+}
+
+.checkbox {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s-2);
+  font-size: var(--t-sm);
+  margin: 0;
+
+  input { width: auto; }
 }
 
 .priority-input {

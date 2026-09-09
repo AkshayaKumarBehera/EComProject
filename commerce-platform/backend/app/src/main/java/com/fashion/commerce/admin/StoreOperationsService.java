@@ -3,7 +3,9 @@ package com.fashion.commerce.admin;
 import com.fashion.commerce.catalog.api.ProductQueryService;
 import com.fashion.commerce.catalog.api.WebsiteProductPublishingService;
 import com.fashion.commerce.store.api.StoreAdminService;
+import com.fashion.commerce.store.api.StoreAdminService.CheckoutConfiguration;
 import com.fashion.commerce.store.api.StoreAdminService.StoreView;
+import com.fashion.commerce.store.api.StoreAdminService.TaxConfiguration;
 import com.fashion.commerce.store.api.StoreChannelService;
 import com.fashion.commerce.store.api.StoreChannelService.ChannelCommand;
 import com.fashion.commerce.store.api.StoreChannelService.ChannelView;
@@ -95,6 +97,20 @@ public class StoreOperationsService {
                             int returnWindowDays, long expectedVersion) {
         stores.update(code, name, country, timezone, returnWindowDays, expectedVersion);
         audit.record("STORE_UPDATED", "STORE", code, Map.of("name", name));
+    }
+
+    @Transactional
+    public StoreView updateStoreTax(String code, TaxConfiguration config, long expectedVersion) {
+        StoreView updated = stores.updateTaxConfiguration(code, config, expectedVersion);
+        audit.record("STORE_TAX_UPDATED", "STORE", code, Map.of());
+        return updated;
+    }
+
+    @Transactional
+    public StoreView updateStoreConfiguration(String code, CheckoutConfiguration config, long expectedVersion) {
+        StoreView updated = stores.updateConfiguration(code, config, expectedVersion);
+        audit.record("STORE_CONFIGURATION_UPDATED", "STORE", code, Map.of());
+        return updated;
     }
 
     @Transactional

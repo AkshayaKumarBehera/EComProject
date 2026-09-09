@@ -1,15 +1,18 @@
-# Store Management — Implementation Notes (Phases 1–4)
+# Store Management — Implementation Notes (Phases 1–5)
 
-This document covers Phases 1–4 of the Store Management feature ("Prompt 11"). Phase 1 (§1–8)
+This document covers Phases 1–5 of the Store Management feature ("Prompt 11"). Phase 1 (§1–8)
 built a new `store` Gradle module owning all Store/Website/StoreLocation backend logic, a
 tabbed Store Details screen in the Backoffice, and a real Store Locator page in the storefront.
 Phase 2 (§9) built out Website Details into its own tabbed screen with real multi-domain
 management, per-website catalog visibility, and full language/currency assignment. Phase 3
 (§10) added Channels and Warehouse assignment to Store Details, and Payment/Delivery method
-assignment to Website Details. Phase 4 (§11) added a Promotions tab to Store Details. The
+assignment to Website Details. Phase 4 (§11) added a Promotions tab to Store Details. Phase 5
+(§12) added Tax and Configuration tabs to Store Details, mapping real pre-existing schema —
+and explicitly did not build Inventory/Content/Search/richer-SEO configuration, none of which
+has a real integration point in this codebase yet (see §12 for why, concern by concern). The
 original request specified 21 screens and ~80 endpoints across a dozen domain concepts — a
-scope comparable to the entire media-management feature built earlier this session; §12 below
-is the explicit roadmap for what Phases 5–7 still cover.
+scope comparable to the entire media-management feature built earlier this session; §13 below
+is the explicit roadmap for what Phases 6–7 still cover.
 
 ## 1. Architecture
 
@@ -393,19 +396,61 @@ store's own list and the promotion's own `storeIds`, then unassign — 14 scenar
 file. Full backend suite green, backoffice build + 26 tests green. Live-verified: the new
 `/admin/v1/stores/{id}/promotions` routes return 401 unauthenticated rather than 404.
 
-## 12. Roadmap (not built yet)
+## 12. Phase 5 — Store Tax and Configuration (scoped down from the original five)
 
-Carried forward from the original 7-phase plan, in the same order:
+The original Phase 5 bundled five concerns: Store/Website Configuration, Tax, Inventory,
+Content, Search, SEO. Two of those had real, existing, unmapped schema to build on; the other
+three did not, and this phase does not fabricate screens for concerns nothing in this codebase
+is wired to yet.
 
-- **Phase 5**: Store/Website Configuration (typed section objects, not a key-value blob), Tax,
-  Inventory, Content, Search, SEO (beyond the two scalar SEO fields Website already has).
+**Tax and Configuration — real gaps, not new schema.** `Store`'s own entity javadoc (written in
+Phase 1) already said it: "the schema carries a good deal more... that a later 'system
+configuration' screen can map when it needs them, not ahead of one." V5 (`cod_enabled`,
+`cod_surcharge`, `cod_max_order_value`) and V19 (`net_pricing` was already there; V19 added
+`external_tax_enabled`, `tax_estimation_enabled`, `order_process_code`/`return_process_code`,
+`customer_allowed_to_ignore_suggestions`, `captcha_check_enabled`, `express_checkout_enabled`,
+`checkout_flow_group`, `pickup_in_store_mode`, `requested_retrieval_date_enabled`) had already
+added every one of these columns to `store` — none had a Java mapping. This phase maps them as
+two new typed records on `StoreAdminService` (`TaxConfiguration`, `CheckoutConfiguration` —
+literally the "typed section objects, not a key-value blob" the original roadmap asked for),
+two new methods (`updateTaxConfiguration`, `updateConfiguration`, each with the same
+`expectedVersion`/409-conflict handling every other Store/Website write already uses), and two
+new Store Details tabs (**Tax**, **Configuration**).
+
+**Deliberately not built, and why — no fabricated screens for concerns with no real hook:**
+- **Inventory Configuration**: no Store/Website-level inventory column exists anywhere in this
+  schema (safety stock and backorder policy are per-variant-per-warehouse, in `stock_level` —
+  a different, already-served concern). Nothing to map.
+- **Content Configuration**: there is no CMS/content module in this codebase at all.
+- **Search Configuration**: V19's own migration note says this explicitly — "this platform's
+  search engine is a Spring bean choice via `ProductSearchService`, not per-store config."
+- **Richer SEO**: Website already has `seoTitle`/`seoDescription` (Phase 1), but a grep of the
+  storefront found neither is actually read anywhere — no page sets a `<title>`/`<meta
+  name="description">` from Website data today (the storefront has no concept of "which Website
+  is this request for" yet; it resolves Store via market context, not Website). Adding more
+  admin-only SEO fields nothing renders would be exactly the kind of speculative schema this
+  session has repeatedly avoided; wiring a real per-website SEO default into the storefront is
+  a bigger, separate change (introducing Website resolution into the request pipeline) than a
+  documentation-note-sized deviation should take on unilaterally.
+
+**Testing**: `StoreManagementControllerIT` gained 2 more scenarios (tax round-trip with a
+stale-version conflict check, full configuration round-trip) — 16 scenarios total in that file.
+Full backend suite green, backoffice build + 26 tests green. Live-verified against a restarted
+backend: Hibernate's schema validation against the real dev database passed at startup (it
+would have failed loudly on any of the newly-mapped columns being missing or mistyped), and the
+existing IT suite exercises the same entity mapping against a real, freshly-migrated Postgres.
+
+## 13. Roadmap (not built yet)
+
+Carried forward from the original 7-phase plan:
+
 - **Phase 6**: Store Audit / Website Audit screens (reusing the existing audit-trail viewer,
   the same way Media Configuration Audit already does — no new audit infrastructure needed,
   just a filtered view), bulk actions, export, a storefront preview action.
 - **Phase 7**: Visual refinement against the original Hybris screenshots, accessibility,
   responsive-layout pass, production hardening.
 
-## 13. Known limitations
+## 14. Known limitations
 
 - Store's own status stays a boolean (`active`), not the 4-state lifecycle Website has — see §4.
 - The public Store Locator has no map, filtering beyond `country`, or pagination — a

@@ -1,7 +1,7 @@
 import { Component, ChangeDetectionStrategy, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { StoresAdminApi, StoreView } from './stores.api';
+import { StoresAdminApi, StoreView, TaxConfiguration, CheckoutConfiguration } from './stores.api';
 import { WebsitesAdminApi, WebsiteView, WebsiteFields, WebsiteStatus } from './websites.api';
 import { StoreLocationsAdminApi, LocationView, LocationFields } from './store-locations.api';
 import { StoreChannelsAdminApi, ChannelView, ChannelFields, ChannelStatus } from './store-channels.api';
@@ -25,7 +25,8 @@ const TABS: readonly TabItem[] = [
   { id: 'payment', label: 'Payment Methods', comingSoon: true },
   { id: 'delivery', label: 'Delivery Methods', comingSoon: true },
   { id: 'promotions', label: 'Promotions' },
-  { id: 'configuration', label: 'Configuration', comingSoon: true },
+  { id: 'tax', label: 'Tax' },
+  { id: 'configuration', label: 'Configuration' },
   { id: 'audit', label: 'Audit', comingSoon: true },
 ];
 
@@ -88,6 +89,14 @@ export class StoreEditPageComponent {
   protected country = 'IN';
   protected timezone = 'Asia/Kolkata';
   protected returnWindowDays = 7;
+
+  protected taxForm: TaxConfiguration = { netPricing: false, externalTaxEnabled: false, taxEstimationEnabled: false };
+  protected configurationForm: CheckoutConfiguration = {
+    orderProcessCode: 'default-order-process', returnProcessCode: 'default-return-process',
+    codEnabled: true, codSurcharge: 0, codMaxOrderValue: null, customerAllowedToIgnoreSuggestions: false,
+    captchaCheckEnabled: false, expressCheckoutEnabled: false, checkoutFlowGroup: null,
+    pickupInStoreMode: 'DISABLED', requestedRetrievalDateEnabled: false,
+  };
 
   protected readonly websites = signal<readonly WebsiteView[]>([]);
   protected readonly websitesLoading = signal(false);
@@ -476,7 +485,43 @@ export class StoreEditPageComponent {
     this.returnWindowDays = store.returnWindowDays;
     this.active.set(store.active);
     this.rowVersion = store.rowVersion;
+    this.taxForm = { ...store.taxConfiguration };
+    this.configurationForm = { ...store.configuration };
     this.loading.set(false);
+  }
+
+  // ------------------------------------------------------------ tax/configuration
+
+  protected async saveTax(): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      const updated = await this.api.updateTax(this.code!, this.taxForm, this.rowVersion);
+      this.taxForm = { ...updated.taxConfiguration };
+      this.rowVersion = updated.rowVersion;
+      this.notifications.success('Tax configuration saved.');
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async saveConfiguration(): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      const updated = await this.api.updateConfiguration(this.code!, this.configurationForm, this.rowVersion);
+      this.configurationForm = { ...updated.configuration };
+      this.rowVersion = updated.rowVersion;
+      this.notifications.success('Configuration saved.');
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   private async transition(action: () => Promise<void>, successMessage: string): Promise<void> {

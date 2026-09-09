@@ -3,11 +3,14 @@ package com.fashion.commerce.admin.web;
 import com.fashion.commerce.admin.StoreOperationsService;
 import com.fashion.commerce.shared.error.BusinessException;
 import com.fashion.commerce.store.api.StoreAdminService;
+import com.fashion.commerce.store.api.StoreAdminService.CheckoutConfiguration;
 import com.fashion.commerce.store.api.StoreAdminService.StoreView;
+import com.fashion.commerce.store.api.StoreAdminService.TaxConfiguration;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 /**
@@ -56,6 +59,32 @@ class StoreAdminController {
     void update(@PathVariable String code, @Valid @RequestBody UpdateStoreRequest request) {
         operations.updateStore(code, request.name(), request.country(), request.timezone(),
             request.returnWindowDays(), request.expectedVersion());
+    }
+
+    record TaxConfigurationRequest(boolean netPricing, boolean externalTaxEnabled,
+                                   boolean taxEstimationEnabled, long expectedVersion) {}
+
+    @PutMapping("/{code}/tax")
+    StoreView updateTax(@PathVariable String code, @RequestBody TaxConfigurationRequest request) {
+        return operations.updateStoreTax(code,
+            new TaxConfiguration(request.netPricing(), request.externalTaxEnabled(), request.taxEstimationEnabled()),
+            request.expectedVersion());
+    }
+
+    record ConfigurationRequest(@NotBlank String orderProcessCode, @NotBlank String returnProcessCode,
+                                boolean codEnabled, BigDecimal codSurcharge, BigDecimal codMaxOrderValue,
+                                boolean customerAllowedToIgnoreSuggestions, boolean captchaCheckEnabled,
+                                boolean expressCheckoutEnabled, String checkoutFlowGroup,
+                                @NotBlank String pickupInStoreMode, boolean requestedRetrievalDateEnabled,
+                                long expectedVersion) {}
+
+    @PutMapping("/{code}/configuration")
+    StoreView updateConfiguration(@PathVariable String code, @Valid @RequestBody ConfigurationRequest request) {
+        return operations.updateStoreConfiguration(code, new CheckoutConfiguration(request.orderProcessCode(),
+            request.returnProcessCode(), request.codEnabled(), request.codSurcharge(), request.codMaxOrderValue(),
+            request.customerAllowedToIgnoreSuggestions(), request.captchaCheckEnabled(),
+            request.expressCheckoutEnabled(), request.checkoutFlowGroup(), request.pickupInStoreMode(),
+            request.requestedRetrievalDateEnabled()), request.expectedVersion());
     }
 
     @PostMapping("/{code}/activate")

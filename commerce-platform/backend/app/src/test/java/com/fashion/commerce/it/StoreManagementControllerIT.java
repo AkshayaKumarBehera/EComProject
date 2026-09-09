@@ -412,6 +412,60 @@ class StoreManagementControllerIT extends AbstractIntegrationTest {
             .andExpect(jsonPath("$.length()").value(0));
     }
 
+    // -------------------------------------------------------------- Phase 5
+
+    @Test
+    @DisplayName("a store's tax configuration round-trips, and a stale version is rejected")
+    void tax_configuration_lifecycle() throws Exception {
+        String admin = token("store-tax@example.com", StaffRoles.ADMIN);
+        String storeResponse = mvc.perform(get("/admin/v1/stores/IN-WEB-MGMT")
+                .header("Authorization", "Bearer " + admin))
+            .andReturn().getResponse().getContentAsString();
+        long version = json.readTree(storeResponse).get("rowVersion").asLong();
+
+        mvc.perform(as(put("/admin/v1/stores/IN-WEB-MGMT/tax"), admin,
+                Map.of("netPricing", true, "externalTaxEnabled", false, "taxEstimationEnabled", true,
+                       "expectedVersion", version)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.taxConfiguration.netPricing").value(true))
+            .andExpect(jsonPath("$.taxConfiguration.taxEstimationEnabled").value(true));
+
+        mvc.perform(as(put("/admin/v1/stores/IN-WEB-MGMT/tax"), admin,
+                Map.of("netPricing", false, "externalTaxEnabled", false, "taxEstimationEnabled", false,
+                       "expectedVersion", version)))
+            .andExpect(status().isConflict());
+    }
+
+    @Test
+    @DisplayName("a store's checkout/fulfilment configuration round-trips")
+    void store_configuration_lifecycle() throws Exception {
+        String admin = token("store-config@example.com", StaffRoles.ADMIN);
+        String storeResponse = mvc.perform(get("/admin/v1/stores/IN-WEB-MGMT")
+                .header("Authorization", "Bearer " + admin))
+            .andReturn().getResponse().getContentAsString();
+        long version = json.readTree(storeResponse).get("rowVersion").asLong();
+
+        Map<String, Object> request = new java.util.HashMap<>();
+        request.put("orderProcessCode", "default-order-process");
+        request.put("returnProcessCode", "default-return-process");
+        request.put("codEnabled", false);
+        request.put("codSurcharge", 25);
+        request.put("codMaxOrderValue", 5000);
+        request.put("customerAllowedToIgnoreSuggestions", true);
+        request.put("captchaCheckEnabled", true);
+        request.put("expressCheckoutEnabled", true);
+        request.put("checkoutFlowGroup", null);
+        request.put("pickupInStoreMode", "ENABLED");
+        request.put("requestedRetrievalDateEnabled", true);
+        request.put("expectedVersion", version);
+
+        mvc.perform(as(put("/admin/v1/stores/IN-WEB-MGMT/configuration"), admin, request))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.configuration.codEnabled").value(false))
+            .andExpect(jsonPath("$.configuration.pickupInStoreMode").value("ENABLED"))
+            .andExpect(jsonPath("$.configuration.requestedRetrievalDateEnabled").value(true));
+    }
+
     private UUID createWebsite(String manager, String code, String domain) throws Exception {
         String createResponse = mvc.perform(as(post("/admin/v1/stores/" + storeId + "/websites"), manager,
                 websiteRequest(code, domain)))
