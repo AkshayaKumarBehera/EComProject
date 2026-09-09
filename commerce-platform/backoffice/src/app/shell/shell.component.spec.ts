@@ -140,7 +140,7 @@ describe('backoffice shell navigation tree', () => {
       .toEqual(['Products', 'Categories', 'Catalog tools', 'Publications', 'Search index']);
   });
 
-  it('groups Base Store, Warehouses, Stock, Tax, Prices, Reports and Audit Logging under Base Commerce', async () => {
+  it('groups Base Store, Warehouses, Stock, Tax, Prices, Reports and Audit trail under Base Commerce', async () => {
     auth.has.mockReturnValue(true);
     const fixture = await build();
     const component = fixture.componentInstance as unknown as {
@@ -150,7 +150,7 @@ describe('backoffice shell navigation tree', () => {
 
     const baseCommerce = component.visibleNav().find(i => i.label === 'Base Commerce')!;
     expect(component.visibleChildren(baseCommerce).map(c => c.label))
-      .toEqual(['Base Store', 'Warehouses', 'Stock', 'Tax', 'Prices', 'Reports', 'Audit Logging']);
+      .toEqual(['Base Store', 'Warehouses', 'Stock', 'Tax', 'Prices', 'Reports', 'Audit trail']);
   });
 
   it('groups Orders, Carts and Returns under Sales', async () => {

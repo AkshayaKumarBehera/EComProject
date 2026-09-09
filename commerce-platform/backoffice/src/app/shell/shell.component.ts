@@ -106,7 +106,7 @@ export class BackofficeShellComponent {
         { path: 'tax', label: 'Tax', roles: ['ADMIN', 'MERCHANDISER'] },
         { path: 'prices', label: 'Prices', roles: ['ADMIN', 'MERCHANDISER'] },
         { path: 'reports', label: 'Reports', roles: ['ADMIN', 'MERCHANDISER', 'FINANCE_MANAGER', 'REPORT_VIEWER'] },
-        { path: 'audit', label: 'Audit Logging', roles: ['ADMIN'] },
+        { path: 'audit', label: 'Audit trail', roles: ['ADMIN'] },
       ],
     },
   ];
