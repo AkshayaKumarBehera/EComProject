@@ -13,12 +13,18 @@ import { TopBarComponent } from '../shared/top-bar/top-bar';
  * sidebar). A node's own `roles` gates a leaf directly; a group's visibility
  * is derived from which children survive that same filter, never checked on
  * the group itself — see {@link visibleNav}.
+ *
+ * <p>{@link comingSoon} is a third kind of leaf: no {@code path} because
+ * there is genuinely nowhere to send anyone yet (no backend, no screen) —
+ * shown, disabled, so the tree's shape communicates what's planned without
+ * a dead link that 404s or silently does nothing when clicked.
  */
 interface NavItem {
   readonly path?: string;
   readonly label: string;
   readonly roles: readonly StaffRole[];
   readonly children?: readonly NavItem[];
+  readonly comingSoon?: boolean;
 }
 
 /**
@@ -43,16 +49,31 @@ export class BackofficeShellComponent {
   protected readonly nav: readonly NavItem[] = [
     { path: 'dashboard', label: 'Dashboard', roles: [] },
     { path: 'orders', label: 'Orders', roles: ['ADMIN', 'CUSTOMER_SERVICE'] },
-    { path: 'customers', label: 'Customers', roles: ['ADMIN', 'CUSTOMER_SERVICE'] },
+    {
+      label: 'Customers',
+      roles: ['ADMIN', 'CUSTOMER_SERVICE'],
+      children: [
+        { label: 'B2B Customer', roles: [], comingSoon: true },
+        { path: 'customers', label: 'B2C Customer', roles: ['ADMIN', 'CUSTOMER_SERVICE'] },
+        { path: 'operators', label: 'Employee', roles: ['ADMIN'] },
+      ],
+    },
     { path: 'carts', label: 'Abandoned carts', roles: ['ADMIN', 'MERCHANDISER', 'CUSTOMER_SERVICE'] },
     { path: 'promotions', label: 'Promotions', roles: ['ADMIN', 'MERCHANDISER', 'MARKETING_MANAGER'] },
     { path: 'coupons', label: 'Coupons', roles: ['ADMIN', 'MERCHANDISER', 'MARKETING_MANAGER'] },
     { path: 'returns', label: 'Returns', roles: ['ADMIN', 'CUSTOMER_SERVICE', 'INVENTORY'] },
     { path: 'reviews', label: 'Reviews', roles: ['ADMIN', 'MERCHANDISER', 'CUSTOMER_SERVICE'] },
-    { path: 'products', label: 'Products', roles: ['ADMIN', 'MERCHANDISER'] },
-    { path: 'categories', label: 'Categories', roles: ['ADMIN', 'MERCHANDISER'] },
-    { path: 'publications', label: 'Publications', roles: ['ADMIN', 'MERCHANDISER'] },
-    { path: 'catalog', label: 'Catalog tools', roles: ['ADMIN', 'MERCHANDISER'] },
+    {
+      label: 'Catalog',
+      roles: ['ADMIN', 'MERCHANDISER'],
+      children: [
+        { path: 'products', label: 'Products', roles: ['ADMIN', 'MERCHANDISER'] },
+        { path: 'categories', label: 'Categories', roles: ['ADMIN', 'MERCHANDISER'] },
+        { path: 'catalog', label: 'Catalog tools', roles: ['ADMIN', 'MERCHANDISER'] },
+        { path: 'publications', label: 'Publications', roles: ['ADMIN', 'MERCHANDISER'] },
+        { path: 'search', label: 'Search index', roles: ['ADMIN', 'MERCHANDISER'] },
+      ],
+    },
     {
       label: 'Media',
       roles: ['ADMIN', 'SUPER_ADMIN', 'MEDIA_MANAGER', 'CATALOG_MANAGER', 'CONTENT_MANAGER', 'MERCHANDISER'],
@@ -62,13 +83,17 @@ export class BackofficeShellComponent {
         { path: 'media/configuration', label: 'Media Settings', roles: ['ADMIN', 'SUPER_ADMIN', 'MEDIA_MANAGER'] },
       ],
     },
-    { path: 'stores', label: 'Stores', roles: ['ADMIN'] },
-    { path: 'prices', label: 'Prices', roles: ['ADMIN', 'MERCHANDISER'] },
-    { path: 'tax', label: 'Tax', roles: ['ADMIN', 'MERCHANDISER'] },
-    { path: 'stock', label: 'Stock', roles: ['ADMIN', 'INVENTORY'] },
-    { path: 'warehouses', label: 'Warehouses', roles: ['ADMIN', 'INVENTORY'] },
-    { path: 'search', label: 'Search index', roles: ['ADMIN', 'MERCHANDISER'] },
-    { path: 'operators', label: 'Operators', roles: ['ADMIN'] },
+    {
+      label: 'Base Commerce',
+      roles: ['ADMIN', 'MERCHANDISER', 'INVENTORY'],
+      children: [
+        { path: 'stores', label: 'Base Store', roles: ['ADMIN'] },
+        { path: 'warehouses', label: 'Warehouses', roles: ['ADMIN', 'INVENTORY'] },
+        { path: 'stock', label: 'Stock', roles: ['ADMIN', 'INVENTORY'] },
+        { path: 'tax', label: 'Tax', roles: ['ADMIN', 'MERCHANDISER'] },
+        { path: 'prices', label: 'Prices', roles: ['ADMIN', 'MERCHANDISER'] },
+      ],
+    },
     { path: 'audit', label: 'Audit trail', roles: ['ADMIN'] },
     { path: 'reports', label: 'Reports', roles: ['ADMIN', 'MERCHANDISER', 'FINANCE_MANAGER', 'REPORT_VIEWER'] },
   ];

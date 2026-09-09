@@ -37,6 +37,18 @@ nav ul.tree.children { padding-left: var(--s-4); border-left: 1px solid rgb(255 
                        margin-left: calc(var(--s-3) + 0.65em / 2); }
 nav ul.tree.children .node.leaf { font-size: var(--t-sm); padding-top: var(--s-1); padding-bottom: var(--s-1); }
 
+// A planned-but-unbuilt leaf: shown so the tree's shape communicates what's
+// coming, never clickable, never mistakable for a real link.
+nav .node.leaf.disabled {
+  cursor: default; color: rgb(255 255 255 / 0.35); justify-content: space-between;
+}
+nav .node.leaf.disabled:hover { background: none; }
+nav .node.leaf.disabled .badge {
+  font-size: var(--t-xs); text-transform: uppercase; letter-spacing: var(--track-wide);
+  padding: 0.1em 0.5em; border-radius: var(--radius-pill); border: 1px solid rgb(255 255 255 / 0.2);
+  color: rgb(255 255 255 / 0.45);
+}
+
 .main { display: flex; flex-direction: column; min-width: 0; }
 
 .content { padding: var(--s-8); overflow-x: auto; }

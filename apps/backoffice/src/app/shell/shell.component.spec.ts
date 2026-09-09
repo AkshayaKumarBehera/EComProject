@@ -110,4 +110,46 @@ describe('backoffice shell navigation tree', () => {
     component.toggle('Media');
     expect(component.isExpanded('Media')).toBe(false);
   });
+
+  it('always includes the coming-soon B2B Customer placeholder in the Customers group', async () => {
+    auth.has.mockReturnValue(true);
+    const fixture = await build();
+    const component = fixture.componentInstance as unknown as {
+      visibleNav(): { label: string }[];
+      visibleChildren(item: unknown): { label: string; comingSoon?: boolean; path?: string }[];
+    };
+
+    const customers = component.visibleNav().find(i => i.label === 'Customers')!;
+    const children = component.visibleChildren(customers);
+    expect(children.map(c => c.label)).toEqual(['B2B Customer', 'B2C Customer', 'Employee']);
+    const b2b = children.find(c => c.label === 'B2B Customer')!;
+    expect(b2b.comingSoon).toBe(true);
+    expect(b2b.path).toBeUndefined();
+  });
+
+  it('groups Products, Categories, Catalog tools, Publications and Search index under Catalog', async () => {
+    auth.has.mockReturnValue(true);
+    const fixture = await build();
+    const component = fixture.componentInstance as unknown as {
+      visibleNav(): { label: string }[];
+      visibleChildren(item: unknown): { label: string }[];
+    };
+
+    const catalog = component.visibleNav().find(i => i.label === 'Catalog')!;
+    expect(component.visibleChildren(catalog).map(c => c.label))
+      .toEqual(['Products', 'Categories', 'Catalog tools', 'Publications', 'Search index']);
+  });
+
+  it('groups Base Store, Warehouses, Stock, Tax and Prices under Base Commerce', async () => {
+    auth.has.mockReturnValue(true);
+    const fixture = await build();
+    const component = fixture.componentInstance as unknown as {
+      visibleNav(): { label: string }[];
+      visibleChildren(item: unknown): { label: string }[];
+    };
+
+    const baseCommerce = component.visibleNav().find(i => i.label === 'Base Commerce')!;
+    expect(component.visibleChildren(baseCommerce).map(c => c.label))
+      .toEqual(['Base Store', 'Warehouses', 'Stock', 'Tax', 'Prices']);
+  });
 });

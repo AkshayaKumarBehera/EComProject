@@ -14,12 +14,19 @@
               </button>
               @if (isExpanded(item.label)) {
                 <ul class="tree children">
-                  @for (child of visibleChildren(item); track child.path) {
+                  @for (child of visibleChildren(item); track child.label) {
                     <li>
-                      <a class="node leaf" [routerLink]="child.path" routerLinkActive="on"
-                         [routerLinkActiveOptions]="{ exact: true }">
-                        <span class="label">{{ child.label }}</span>
-                      </a>
+                      @if (child.comingSoon) {
+                        <span class="node leaf disabled" title="Coming soon">
+                          <span class="label">{{ child.label }}</span>
+                          <span class="badge">Soon</span>
+                        </span>
+                      } @else {
+                        <a class="node leaf" [routerLink]="child.path" routerLinkActive="on"
+                           [routerLinkActiveOptions]="{ exact: true }">
+                          <span class="label">{{ child.label }}</span>
+                        </a>
+                      }
                     </li>
                   }
                 </ul>
