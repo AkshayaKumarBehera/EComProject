@@ -1,5 +1,6 @@
 dependencies {
     implementation(project(":shared"))
+    implementation(project(":store"))
     // Everything the document is built from, through published api packages.
     implementation(project(":catalog"))
     implementation(project(":pricing"))

@@ -10,7 +10,7 @@ import com.fashion.commerce.pricing.api.PriceRangeService;
 import com.fashion.commerce.review.api.*;
 import com.fashion.commerce.search.api.ProductSearchService;
 import com.fashion.commerce.shared.error.BusinessException;
-import com.fashion.commerce.shared.store.StoreDirectory;
+import com.fashion.commerce.store.api.StoreDirectory;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.http.HttpStatus;

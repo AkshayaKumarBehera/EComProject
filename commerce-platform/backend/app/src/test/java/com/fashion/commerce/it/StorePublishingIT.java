@@ -2,7 +2,7 @@ package com.fashion.commerce.it;
 
 import com.fashion.commerce.catalog.api.ProductPublishingService;
 import com.fashion.commerce.catalog.api.ProductQueryService;
-import com.fashion.commerce.shared.store.StoreDirectory;
+import com.fashion.commerce.store.api.StoreDirectory;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 

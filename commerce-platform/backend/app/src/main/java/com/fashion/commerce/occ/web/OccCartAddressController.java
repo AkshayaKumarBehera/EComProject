@@ -4,7 +4,7 @@ import com.fashion.commerce.occ.OccCartResolver;
 import com.fashion.commerce.sales.api.CartDirectory;
 import com.fashion.commerce.sales.api.CartService;
 import com.fashion.commerce.shared.error.BusinessException;
-import com.fashion.commerce.shared.store.StoreDirectory;
+import com.fashion.commerce.store.api.StoreDirectory;
 import com.fashion.commerce.user.api.AccountService;
 import com.fashion.commerce.user.api.AddressCommand;
 import com.fashion.commerce.user.api.AddressLookup;

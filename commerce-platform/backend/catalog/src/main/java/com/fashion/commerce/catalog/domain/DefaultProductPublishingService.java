@@ -5,7 +5,7 @@ import com.fashion.commerce.catalog.api.ProductPublishingService;
 import com.fashion.commerce.catalog.persistence.ProductRepository;
 import com.fashion.commerce.catalog.persistence.ProductStoreRepository;
 import com.fashion.commerce.shared.error.BusinessException;
-import com.fashion.commerce.shared.store.StoreDirectory;
+import com.fashion.commerce.store.api.StoreDirectory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

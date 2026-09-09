@@ -6,7 +6,7 @@ import com.fashion.commerce.catalog.api.ProductSummary;
 import com.fashion.commerce.shared.context.StoreContext;
 import com.fashion.commerce.shared.context.StoreContextHolder;
 import com.fashion.commerce.shared.error.BusinessException;
-import com.fashion.commerce.shared.store.StoreDirectory;
+import com.fashion.commerce.store.api.StoreDirectory;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;

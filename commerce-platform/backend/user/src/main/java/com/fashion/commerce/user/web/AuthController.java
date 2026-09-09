@@ -4,7 +4,7 @@ import com.fashion.commerce.user.api.*;
 import com.fashion.commerce.shared.context.StoreContext;
 import com.fashion.commerce.shared.context.StoreContextHolder;
 import com.fashion.commerce.shared.error.BusinessException;
-import com.fashion.commerce.shared.store.StoreDirectory;
+import com.fashion.commerce.store.api.StoreDirectory;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;

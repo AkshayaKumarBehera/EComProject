@@ -1,4 +1,4 @@
-package com.fashion.commerce.shared.store;
+package com.fashion.commerce.store.api;
 
 import java.util.List;
 import java.util.Optional;

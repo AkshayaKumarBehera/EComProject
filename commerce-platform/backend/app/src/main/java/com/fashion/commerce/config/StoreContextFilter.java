@@ -1,6 +1,8 @@
-package com.fashion.commerce.shared.context;
+package com.fashion.commerce.config;
 
-import com.fashion.commerce.shared.store.StoreDirectory;
+import com.fashion.commerce.shared.context.StoreContext;
+import com.fashion.commerce.shared.context.StoreContextHolder;
+import com.fashion.commerce.store.api.StoreDirectory;
 import jakarta.servlet.*;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.core.Ordered;
@@ -14,6 +16,14 @@ import java.util.Locale;
 /**
  * Resolves the store from the {@code X-Store} header (subdomain resolution is a
  * later refinement) and binds it for the duration of the request.
+ *
+ * <p>Lives in {@code app}, not {@code shared}, because it depends on
+ * {@link StoreDirectory} (the {@code store} module's own read API) — and
+ * {@code shared} must depend on nobody (see {@code ModuleBoundaryTest}'s
+ * {@code shared_depends_on_no_business_module} rule). {@link StoreContextHolder}/
+ * {@link StoreContext} themselves have no such dependency and stay in
+ * {@code shared}, since the nine other call sites across the codebase that read
+ * them have no reason to know a store module exists at all.
  *
  * <p>Locale and currency come from the <em>store record</em>, not from the
  * request. A browser's {@code Accept-Language} is honoured only when the store

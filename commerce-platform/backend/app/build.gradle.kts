@@ -2,6 +2,7 @@ plugins { id("org.springframework.boot") }
 
 dependencies {
     implementation(project(":shared"))
+    implementation(project(":store"))
     implementation(project(":media"))
     implementation(project(":catalog"))
     implementation(project(":pricing"))

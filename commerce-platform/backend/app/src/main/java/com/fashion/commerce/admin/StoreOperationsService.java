@@ -1,7 +1,7 @@
 package com.fashion.commerce.admin;
 
-import com.fashion.commerce.shared.store.StoreAdminService;
-import com.fashion.commerce.shared.store.StoreAdminService.StoreView;
+import com.fashion.commerce.store.api.StoreAdminService;
+import com.fashion.commerce.store.api.StoreAdminService.StoreView;
 import com.fashion.commerce.user.api.StaffAudit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

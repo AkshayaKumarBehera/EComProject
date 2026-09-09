@@ -1,4 +1,4 @@
-package com.fashion.commerce.shared.store.domain;
+package com.fashion.commerce.store.domain;
 
 import com.fashion.commerce.shared.domain.BaseEntity;
 import jakarta.persistence.Column;
@@ -9,7 +9,7 @@ import jakarta.persistence.Table;
  * A sales channel / storefront brand — never a physical location, which is
  * {@code warehouse}'s job (see the V1 migration's own note on that split).
  *
- * <p>{@link com.fashion.commerce.shared.store.StoreDirectory} stays the
+ * <p>{@link com.fashion.commerce.store.api.StoreDirectory} stays the
  * read path every request-serving module uses; this entity exists only for
  * the admin write path (see {@code StoreAdminService}), which is why it is
  * not the thing {@code StoreDirectory} itself exposes. Only the fields an

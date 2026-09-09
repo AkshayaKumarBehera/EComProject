@@ -2,8 +2,8 @@ package com.fashion.commerce.admin.web;
 
 import com.fashion.commerce.admin.StoreOperationsService;
 import com.fashion.commerce.shared.error.BusinessException;
-import com.fashion.commerce.shared.store.StoreAdminService;
-import com.fashion.commerce.shared.store.StoreAdminService.StoreView;
+import com.fashion.commerce.store.api.StoreAdminService;
+import com.fashion.commerce.store.api.StoreAdminService.StoreView;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.web.bind.annotation.*;

@@ -8,7 +8,7 @@ import com.fashion.commerce.sales.api.CartView;
 import com.fashion.commerce.sales.api.CheckoutOptionsService;
 import com.fashion.commerce.sales.api.DeliveryOption;
 import com.fashion.commerce.shared.error.BusinessException;
-import com.fashion.commerce.shared.store.StoreDirectory;
+import com.fashion.commerce.store.api.StoreDirectory;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;

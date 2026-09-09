@@ -1,5 +1,6 @@
 dependencies {
     implementation(project(":shared"))
+    implementation(project(":store"))
     implementation(project(":catalog"))
     implementation(project(":pricing"))
     implementation(project(":promotion"))

@@ -16,7 +16,7 @@ import java.util.UUID;
  * <p>Separate from {@link CartService} because these are the questions asked
  * <em>before</em> a caller is allowed to touch a cart, not operations on one.
  * Read-only and JDBC by design, mirroring
- * {@link com.fashion.commerce.shared.store.StoreDirectory}: an authorisation
+ * {@link com.fashion.commerce.store.api.StoreDirectory}: an authorisation
  * check that can mutate what it is checking is not a check.
  */
 @Component

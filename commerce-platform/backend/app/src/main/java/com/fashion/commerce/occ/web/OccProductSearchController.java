@@ -3,7 +3,7 @@ package com.fashion.commerce.occ.web;
 import com.fashion.commerce.occ.OccSearchQueryCodec;
 import com.fashion.commerce.search.api.*;
 import com.fashion.commerce.shared.error.BusinessException;
-import com.fashion.commerce.shared.store.StoreDirectory;
+import com.fashion.commerce.store.api.StoreDirectory;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.*;

@@ -15,7 +15,7 @@ import com.fashion.commerce.catalog.api.ProductSummary;
 import com.fashion.commerce.catalog.api.VariantAdminService;
 import com.fashion.commerce.catalog.api.VariantOption;
 import com.fashion.commerce.shared.error.BusinessException;
-import com.fashion.commerce.shared.store.StoreDirectory;
+import com.fashion.commerce.store.api.StoreDirectory;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.http.MediaType;

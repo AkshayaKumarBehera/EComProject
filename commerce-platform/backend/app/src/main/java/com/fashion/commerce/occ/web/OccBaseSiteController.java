@@ -5,7 +5,7 @@ import com.fashion.commerce.inventory.api.StockLocation;
 import com.fashion.commerce.occ.OccProductMapper;
 import com.fashion.commerce.sales.api.CheckoutOptionsService;
 import com.fashion.commerce.shared.error.BusinessException;
-import com.fashion.commerce.shared.store.StoreDirectory;
+import com.fashion.commerce.store.api.StoreDirectory;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.*;

@@ -1,4 +1,4 @@
-package com.fashion.commerce.shared.store;
+package com.fashion.commerce.store.api;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -8,9 +8,10 @@ import java.util.*;
 /**
  * Resolves a store code to the store's identity and its locale/currency defaults.
  *
- * <p>Lives in {@code shared} rather than in a module because every context needs
- * it and none of them owns it: {@link com.fashion.commerce.shared.context.StoreContext}
- * carries a code (it comes off the request), while every foreign key wants an id.
+ * <p>Lives in the {@code store} module — every context needs it, but nothing
+ * outside this module owns the {@code store} table itself:
+ * {@link com.fashion.commerce.shared.context.StoreContext} carries a code (it
+ * comes off the request), while every foreign key wants an id.
  *
  * <p>Deliberately JDBC and read-only: exposing a Store entity here would let any
  * module mutate store configuration as a side effect of serving a request.

@@ -3,7 +3,7 @@ package com.fashion.commerce.catalog.domain;
 import com.fashion.commerce.catalog.api.ProductIndexProjection;
 import com.fashion.commerce.catalog.api.ProductIndexService;
 import com.fashion.commerce.catalog.persistence.ProductIndexRepository;
-import com.fashion.commerce.shared.store.StoreDirectory;
+import com.fashion.commerce.store.api.StoreDirectory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

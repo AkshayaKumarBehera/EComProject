@@ -1,8 +1,8 @@
-package com.fashion.commerce.shared.store.domain;
+package com.fashion.commerce.store.domain;
 
 import com.fashion.commerce.shared.error.BusinessException;
-import com.fashion.commerce.shared.store.StoreAdminService;
-import com.fashion.commerce.shared.store.persistence.StoreRepository;
+import com.fashion.commerce.store.api.StoreAdminService;
+import com.fashion.commerce.store.persistence.StoreRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
