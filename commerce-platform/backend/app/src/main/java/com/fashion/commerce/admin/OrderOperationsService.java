@@ -3,6 +3,9 @@ package com.fashion.commerce.admin;
 import com.fashion.commerce.inventory.api.InventoryService;
 import com.fashion.commerce.payment.api.PaymentService;
 import com.fashion.commerce.payment.api.PaymentView;
+import com.fashion.commerce.sales.api.ConsignmentDispatchService;
+import com.fashion.commerce.sales.api.ConsignmentDispatchService.DispatchCommand;
+import com.fashion.commerce.sales.api.ConsignmentDispatchService.DispatchView;
 import com.fashion.commerce.sales.api.OrderAdminService;
 import com.fashion.commerce.sales.api.OrderQueryService;
 import com.fashion.commerce.sales.api.OrderView;
@@ -31,10 +34,13 @@ public class OrderOperationsService {
     private final OrderAdminService orderAdmin;
     private final PaymentService payments;
     private final InventoryService inventory;
+    private final ConsignmentDispatchService dispatch;
     private final StaffAudit audit;
 
     OrderOperationsService(OrderQueryService orders, OrderAdminService orderAdmin,
-                           PaymentService payments, InventoryService inventory, StaffAudit audit) {
+                           PaymentService payments, InventoryService inventory,
+                           ConsignmentDispatchService dispatch, StaffAudit audit) {
+        this.dispatch = dispatch;
         this.orders = orders;
         this.orderAdmin = orderAdmin;
         this.payments = payments;
@@ -95,5 +101,33 @@ public class OrderOperationsService {
             .ifPresent(p -> payments.voidAuthorization(p.transactionId()));
 
         audit.record("ORDER_CANCELLED", "ORDER", orderNumber, Map.of());
+    }
+
+    /**
+     * Hands one parcel to its fulfilment source — an owned DC, a 3PL operator
+     * or a drop-ship vendor, decided by the warehouse rather than by the
+     * operator (see {@code ConsignmentDispatchService}).
+     *
+     * <p>Audited with the mode and the partner's own reference, because "who
+     * did we actually give this to" is the first question asked when a parcel
+     * goes missing, and the warehouse it was sourced from may have been
+     * re-contracted since.
+     */
+    @Transactional
+    public DispatchView dispatchConsignment(String orderNumber, String consignmentCode,
+                                            String carrier, String trackingId) {
+        DispatchView view = dispatch.dispatch(
+            new DispatchCommand(orderNumber, consignmentCode, carrier, trackingId));
+
+        Map<String, String> detail = new java.util.HashMap<>();
+        detail.put("consignment", view.consignmentCode());
+        detail.put("fulfilmentMode", view.fulfilmentMode());
+        if (view.partnerCode() != null) detail.put("partner", view.partnerCode());
+        if (view.partnerReference() != null) detail.put("partnerReference", view.partnerReference());
+        if (view.carrier() != null) detail.put("carrier", view.carrier());
+        if (view.trackingId() != null) detail.put("tracking", view.trackingId());
+        audit.record("CONSIGNMENT_DISPATCHED", "ORDER", orderNumber, detail);
+
+        return view;
     }
 }

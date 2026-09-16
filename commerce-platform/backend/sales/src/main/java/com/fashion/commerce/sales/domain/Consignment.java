@@ -32,6 +32,15 @@ public class Consignment extends BaseEntity {
     @Column(name = "invoice_number", length = 40)               private String invoiceNumber;
     @Column(name = "invoice_issued_at")                         private Instant invoiceIssuedAt;
 
+    // Stamped at dispatch rather than read back through the warehouse: a site
+    // can be re-contracted from one 3PL to another, and a parcel that has
+    // already shipped must keep saying who really shipped it — the same
+    // reasoning the GST fields above are stamped rather than re-derived.
+    @Column(name = "fulfilment_mode", length = 20)     private String fulfilmentMode;
+    @Column(name = "fulfilment_partner_id")            private UUID fulfilmentPartnerId;
+    @Column(name = "partner_reference", length = 120)  private String partnerReference;
+    @Column(name = "dispatched_at")                    private Instant dispatchedAt;
+
     @Column(name = "carrier", length = 80)      private String carrier;
     @Column(name = "tracking_id", length = 120) private String trackingId;
     @Column(name = "shipped_at")   private Instant shippedAt;
@@ -78,6 +87,43 @@ public class Consignment extends BaseEntity {
     public Instant getShippedAt() { return shippedAt; }
     public String getCarrier() { return carrier; }
     public String getTrackingId() { return trackingId; }
+    public String getFulfilmentMode() { return fulfilmentMode; }
+    public UUID getFulfilmentPartnerId() { return fulfilmentPartnerId; }
+    public String getPartnerReference() { return partnerReference; }
+    public Instant getDispatchedAt() { return dispatchedAt; }
+    public boolean isDispatched() { return dispatchedAt != null; }
+
+    /**
+     * Records that a fulfilment source accepted this parcel.
+     *
+     * <p>Until this existed, {@code carrier} and {@code tracking_id} were
+     * columns nothing ever wrote: the schema described a tracked shipment and
+     * the code never produced one, so no customer could be told where their
+     * parcel was. Returns already captured both at pickup — this is the
+     * outbound half that was missing.
+     *
+     * <p>A drop-ship vendor commonly accepts without labelling, so carrier and
+     * tracking stay null here and arrive later by callback ({@link #track}).
+     * The parcel is still dispatched: the vendor has it.
+     */
+    void recordDispatch(String fulfilmentMode, UUID fulfilmentPartnerId, String partnerReference,
+                        String carrier, String trackingId, Instant at) {
+        this.fulfilmentMode = fulfilmentMode;
+        this.fulfilmentPartnerId = fulfilmentPartnerId;
+        this.partnerReference = partnerReference;
+        if (carrier != null) this.carrier = carrier;
+        if (trackingId != null) this.trackingId = trackingId;
+        this.dispatchedAt = at;
+    }
+
+    /**
+     * Fills in a carrier booking that arrived after dispatch — the drop-ship
+     * case, where the vendor labels the parcel on its own schedule.
+     */
+    void track(String carrier, String trackingId) {
+        if (carrier != null) this.carrier = carrier;
+        if (trackingId != null) this.trackingId = trackingId;
+    }
     public List<ConsignmentEntry> getEntries() { return Collections.unmodifiableList(entries); }
 
     void addEntry(OrderEntry orderEntry, int quantity) {

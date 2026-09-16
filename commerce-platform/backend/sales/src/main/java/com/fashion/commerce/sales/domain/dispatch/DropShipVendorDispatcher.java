@@ -1,0 +1,94 @@
+package com.fashion.commerce.sales.domain.dispatch;
+
+import com.fashion.commerce.sales.api.DispatchRequest;
+import com.fashion.commerce.sales.api.DispatchResult;
+import com.fashion.commerce.sales.api.FulfilmentDispatcher;
+import com.fashion.commerce.sales.api.FulfilmentSourceModes;
+import com.fasterxml.jackson.databind.JsonNode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpEntity;
+import org.springframework.web.client.HttpStatusCodeException;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestTemplate;
+
+import java.util.HashMap;
+import java.util.Map;
+
+import static com.fashion.commerce.sales.domain.dispatch.ThirdPartyLogisticsDispatcher.*;
+
+/**
+ * A vendor holding its own stock and shipping direct to the customer.
+ *
+ * <p>The difference from a 3PL is not the transport but the ownership: we
+ * never hold this stock, so the vendor is being sent a purchase order, not a
+ * pick instruction. That is why this posts to {@code /orders} rather than
+ * {@code /shipments}, and why the usual answer is
+ * {@link DispatchResult.Outcome#ACCEPTED_PENDING} — a vendor acknowledges the
+ * order immediately but labels it on its own schedule, so the tracking number
+ * arrives later by callback rather than on this call.
+ *
+ * <p>Because we do not hold the stock, the vendor is also the only authority
+ * on whether it can be filled: a rejection here is a normal business outcome
+ * ("out of stock at vendor"), not an integration failure, and it has to reach
+ * the operator as such so the line can be re-sourced elsewhere.
+ */
+class DropShipVendorDispatcher implements FulfilmentDispatcher {
+
+    private static final Logger log = LoggerFactory.getLogger(DropShipVendorDispatcher.class);
+
+    private final RestTemplate http;
+
+    DropShipVendorDispatcher(RestTemplate http) { this.http = http; }
+
+    @Override
+    public String mode() { return FulfilmentSourceModes.DROP_SHIP_VENDOR; }
+
+    @Override
+    public DispatchResult dispatch(DispatchRequest request) {
+        DispatchRequest.PartnerEndpoint vendor = request.partner();
+        if (vendor == null) {
+            return DispatchResult.error("vendor_missing",
+                "A drop-ship warehouse must name the vendor that fulfils it");
+        }
+        try {
+            JsonNode response = http.postForObject(vendor.endpointUrl() + "/orders",
+                new HttpEntity<>(body(request), headers(vendor)), JsonNode.class);
+            if (response == null) {
+                return DispatchResult.error("empty_response", "Vendor returned no body");
+            }
+            String status = text(response, "status");
+            if ("REJECTED".equals(status)) {
+                return DispatchResult.rejected(text(response, "reasonCode"), text(response, "reason"));
+            }
+            String vendorOrderId = text(response, "vendorOrderId");
+            String tracking = text(response, "trackingId");
+            // A vendor that already had it labelled is a genuine ACCEPTED; the
+            // common case is an acknowledgement with tracking still to come.
+            return tracking == null
+                ? DispatchResult.acceptedPending(vendorOrderId)
+                : DispatchResult.accepted(vendorOrderId, text(response, "carrier"), tracking);
+        } catch (HttpStatusCodeException e) {
+            log.warn("Vendor {} refused consignment {}: {}", vendor.code(), request.consignmentCode(),
+                e.getStatusCode());
+            return e.getStatusCode().is4xxClientError()
+                ? DispatchResult.rejected("vendor_refused", e.getResponseBodyAsString())
+                : DispatchResult.error("vendor_unavailable", e.getStatusCode().toString());
+        } catch (ResourceAccessException e) {
+            log.warn("Vendor {} unreachable for consignment {}", vendor.code(), request.consignmentCode());
+            return DispatchResult.error("vendor_unreachable", e.getMessage());
+        }
+    }
+
+    private static Map<String, Object> body(DispatchRequest request) {
+        Map<String, Object> body = new HashMap<>();
+        // The vendor's own reference for the purchase order it is being sent.
+        body.put("purchaseOrderReference", request.consignmentCode());
+        body.put("orderNumber", request.orderNumber());
+        body.put("idempotencyKey", request.idempotencyKey());
+        // Ship-to is the customer, not us — that is what makes it drop-shipping.
+        body.put("shipTo", shipTo(request));
+        body.put("lines", lines(request));
+        return body;
+    }
+}

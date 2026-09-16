@@ -66,8 +66,15 @@ class SecurityConfig {
                 // The webhook authenticates by HMAC signature rather than a bearer
                 // token — the provider has no way to hold one — and an unsigned
                 // request is rejected with 401 inside the service.
+                //
+                // /simulator/** is the stand-in 3PL and vendor (see
+                // DispatchSimulatorController). It is open for the same reason
+                // the webhooks are: the caller is our own dispatcher acting as
+                // a client of somebody else's API, holding no staff token. It
+                // exposes nothing real — it invents shipment ids — and the
+                // whole controller is absent unless the simulator is enabled.
                 .requestMatchers("/storefront/**", "/auth/**", "/webhooks/**",
-                                 "/actuator/health").permitAll()
+                                 "/simulator/**", "/actuator/health").permitAll()
 
                 // The OAuth2 token endpoint is how a client obtains the token
                 // every OCC route requires, so it cannot itself require one.
@@ -127,6 +134,13 @@ class SecurityConfig {
                     .hasAnyRole("ADMIN", "MERCHANDISER", "CUSTOMER_SERVICE")
                 .requestMatchers("/admin/v1/stock/**").hasAnyRole("ADMIN", "INVENTORY")
                 .requestMatchers("/admin/v1/warehouses/**").hasAnyRole("ADMIN", "INVENTORY")
+
+                // Which 3PL or vendor a site dispatches through, and the
+                // endpoint it is reached at — the same operational ownership
+                // as the warehouses above, and repointing one redirects every
+                // future parcel, so it is held to the same roles rather than
+                // being left under a broader admin rule.
+                .requestMatchers("/admin/v1/fulfilment-partners/**").hasAnyRole("ADMIN", "INVENTORY")
                 .requestMatchers("/admin/v1/search/**").hasAnyRole("ADMIN", "MERCHANDISER")
 
                 // Currency, locale and checkout policy are load-bearing for every
@@ -196,6 +210,15 @@ class SecurityConfig {
                 // money moving on staff say-so alone, so ADMIN-only. Must be
                 // matched before the broader /admin/v1/orders/** rule below.
                 .requestMatchers("/admin/v1/orders/*/refund").hasRole("ADMIN")
+
+                // Dispatching a parcel is warehouse work, not customer-service
+                // work: it hands real goods to a 3PL or a vendor and captures
+                // the customer's payment on the way out (see
+                // PaymentCaptureOnDispatch). Customer service can read every
+                // order under the rule below but must not be able to ship one.
+                // Matched before that broader rule.
+                .requestMatchers("/admin/v1/orders/*/consignments/*/dispatch")
+                    .hasAnyRole("ADMIN", "INVENTORY")
 
                 // Every order across every customer — the back-office view
                 // customer service needs for triage, not the storefront's

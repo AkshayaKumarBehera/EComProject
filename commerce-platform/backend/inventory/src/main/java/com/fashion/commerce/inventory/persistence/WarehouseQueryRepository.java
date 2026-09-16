@@ -48,11 +48,24 @@ public class WarehouseQueryRepository {
     }
 
     /**
-     * DC-first, then retail stores, each group by configured priority.
+     * Owned stock first, then 3PL, then drop-ship — and within each, DC before
+     * dark store before retail store, each group by configured priority.
      *
-     * <p>The ordering is the tier policy in SQL: distribution centres are
-     * exhausted before a retail store is considered, rather than being blended
-     * into one score where a nearby store could outrank a DC unpredictably.
+     * <p>The ordering is the tier policy in SQL: a tier is exhausted before the
+     * next is considered, rather than being blended into one score where a
+     * nearby store could outrank a DC unpredictably.
+     *
+     * <p>Fulfilment mode leads warehouse type because it is the more expensive
+     * distinction. Shipping from our own site costs a pick; shipping from a 3PL
+     * costs a pick plus a per-parcel fee; drop-shipping surrenders the margin,
+     * the delivery estimate and the packaging to someone else, and is the only
+     * tier that can refuse an order outright after we have accepted it. Those
+     * are ordered by cost of use, so the cheapest source that can fill an order
+     * does.
+     *
+     * <p>Before this the ordering enumerated warehouse types alone and swept
+     * everything else into {@code ELSE 3} — which is where 3PL sites landed, by
+     * fallthrough rather than by anyone deciding they should be last.
      */
     public List<Row> sourcingCandidates(UUID storeId) {
         return jdbc.query("""
@@ -64,7 +77,12 @@ public class WarehouseQueryRepository {
                AND w.sourcing_enabled
                AND w.ships_orders
                AND (w.sourcing_banned_until IS NULL OR w.sourcing_banned_until < now())
-             ORDER BY CASE w.warehouse_type
+             ORDER BY CASE w.fulfilment_mode
+                        WHEN 'OWNED_DC'         THEN 0
+                        WHEN 'THIRD_PARTY_3PL'  THEN 1
+                        WHEN 'DROP_SHIP_VENDOR' THEN 2
+                        ELSE 3 END,
+                      CASE w.warehouse_type
                         WHEN 'DISTRIBUTION_CENTER' THEN 0
                         WHEN 'DARK_STORE'          THEN 1
                         WHEN 'RETAIL_STORE'        THEN 2

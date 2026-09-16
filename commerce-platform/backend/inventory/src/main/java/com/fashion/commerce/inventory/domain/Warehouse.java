@@ -81,6 +81,15 @@ public class Warehouse {
     @Column(name = "sourcing_priority", nullable = false)
     private int sourcingPriority;
 
+    // Who dispatches from here, and over what interface — distinct from
+    // warehouseType, which is what kind of building it is. An owned DC and a
+    // 3PL-run DC are both DISTRIBUTION_CENTER; only the second needs a call.
+    @Column(name = "fulfilment_mode", nullable = false, length = 20)
+    private String fulfilmentMode = "OWNED_DC";
+
+    @Column(name = "fulfilment_partner_id")
+    private UUID fulfilmentPartnerId;
+
     @Column(name = "active", nullable = false)
     private boolean active = true;
 
@@ -97,6 +106,19 @@ public class Warehouse {
     public String getName() { return name; }
     public String getDisplayName() { return displayName; }
     public String getWarehouseType() { return warehouseType; }
+    public String getFulfilmentMode() { return fulfilmentMode; }
+    public UUID getFulfilmentPartnerId() { return fulfilmentPartnerId; }
+
+    /**
+     * Points this site at a fulfilment source. An owned site has no partner;
+     * a 3PL or vendor site must have one — the database enforces that pairing
+     * (V27's warehouse_partner_matches_mode), so the two always move together
+     * rather than as separate setters that could be called half-way.
+     */
+    public void assignFulfilmentSource(String fulfilmentMode, UUID fulfilmentPartnerId) {
+        this.fulfilmentMode = fulfilmentMode;
+        this.fulfilmentPartnerId = fulfilmentPartnerId;
+    }
     public boolean isPickupEnabled() { return pickupEnabled; }
     public boolean isShipsOrders() { return shipsOrders; }
     public String getLine1() { return line1; }
