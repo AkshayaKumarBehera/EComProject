@@ -80,6 +80,23 @@ class DispatchSimulatorController {
         return response;
     }
 
+    /**
+     * Pick and pack without releasing. The parcel is staged on the operator's
+     * dock and carries their handle for it, but has no carrier or AWB — those
+     * are assigned when it is actually released.
+     */
+    @PostMapping("/3pl/shipments/prepare")
+    Map<String, Object> prepareShipment(@RequestBody Map<String, Object> request) {
+        String postcode = postcodeOf(request);
+        if (postcode.endsWith("99")) {
+            return refusal("unserviceable_pincode", "No 3PL service to pincode " + postcode);
+        }
+        Map<String, Object> response = new HashMap<>();
+        response.put("status", "ACCEPTED");
+        response.put("shipmentId", "3PL-PREP-" + shortId());
+        return response;
+    }
+
     // --------------------------------------------------------------- vendor
 
     /**

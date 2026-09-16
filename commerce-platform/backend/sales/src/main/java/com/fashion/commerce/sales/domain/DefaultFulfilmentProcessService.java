@@ -50,6 +50,14 @@ class DefaultFulfilmentProcessService implements FulfilmentProcessService {
 
     @Override
     @Transactional
+    public void park(UUID processId) {
+        processes.findForUpdate(processId)
+            .orElseThrow(() -> BusinessException.notFound("FulfilmentProcess", processId))
+            .park();
+    }
+
+    @Override
+    @Transactional
     public FulfilmentState signal(UUID processId, FulfilmentSignal signal) {
         FulfilmentProcess process = processes.findForUpdate(processId)
             .orElseThrow(() -> BusinessException.notFound("FulfilmentProcess", processId));

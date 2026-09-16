@@ -37,4 +37,22 @@ class ConsignmentDispatchController {
             request == null ? null : request.carrier(),
             request == null ? null : request.trackingId());
     }
+
+    /**
+     * Pick and pack without releasing — only a 3PL supports it; the other two
+     * sources answer 422 rather than pretending to stage something.
+     */
+    @PostMapping("/{consignmentCode}/prepare")
+    DispatchView prepare(@PathVariable String orderNumber, @PathVariable String consignmentCode) {
+        return operations.prepareConsignment(orderNumber, consignmentCode);
+    }
+
+    record SourceRequestBody(String warehouseCode) {}
+
+    /** Points a back order at a warehouse so it can be dispatched. */
+    @PutMapping("/{consignmentCode}/source")
+    DispatchView source(@PathVariable String orderNumber, @PathVariable String consignmentCode,
+                        @RequestBody SourceRequestBody request) {
+        return operations.sourceConsignment(orderNumber, consignmentCode, request.warehouseCode());
+    }
 }

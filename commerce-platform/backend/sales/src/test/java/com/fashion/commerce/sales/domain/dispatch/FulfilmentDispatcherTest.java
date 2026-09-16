@@ -182,6 +182,50 @@ class FulfilmentDispatcherTest {
         assertThat(result.errorCode()).isEqualTo("out_of_stock");
     }
 
+    // ------------------------------------------------- two-phase capability
+
+    @Test
+    @DisplayName("only a 3PL advertises two-phase dispatch — for the others the split is not real")
+    void only_3pl_supports_two_phase() {
+        assertThat(new OwnedDcDispatcher().supportsTwoPhaseDispatch()).isFalse();
+        assertThat(new DropShipVendorDispatcher(new RestTemplate()).supportsTwoPhaseDispatch()).isFalse();
+        assertThat(new ThirdPartyLogisticsDispatcher(new RestTemplate()).supportsTwoPhaseDispatch()).isTrue();
+    }
+
+    @Test
+    @DisplayName("a single-step source refuses to prepare rather than pretending to stage something")
+    void single_step_sources_refuse_prepare() {
+        DispatchRequest request = request(null, null);
+
+        org.assertj.core.api.Assertions
+            .assertThatThrownBy(() -> new OwnedDcDispatcher().prepare(request))
+            .isInstanceOf(UnsupportedOperationException.class)
+            .hasMessageContaining("single step");
+        org.assertj.core.api.Assertions
+            .assertThatThrownBy(() -> new DropShipVendorDispatcher(new RestTemplate()).prepare(request))
+            .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    @DisplayName("a prepared 3PL parcel is staged, not gone — no carrier or AWB yet")
+    void third_party_prepare_stages_without_labelling() {
+        RestTemplate http = new RestTemplate();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(http).build();
+        server.expect(requestTo(ENDPOINT + "/shipments/prepare"))
+            .andExpect(method(org.springframework.http.HttpMethod.POST))
+            .andRespond(withSuccess(
+                "{\"status\":\"ACCEPTED\",\"shipmentId\":\"3PL-PREP-1\"}",
+                MediaType.APPLICATION_JSON));
+
+        DispatchResult result = new ThirdPartyLogisticsDispatcher(http).prepare(request(null, null));
+
+        assertThat(result.outcome()).isEqualTo(DispatchResult.Outcome.ACCEPTED_PENDING);
+        assertThat(result.partnerReference()).isEqualTo("3PL-PREP-1");
+        assertThat(result.carrier()).isNull();
+        assertThat(result.trackingId()).isNull();
+        server.verify();
+    }
+
     // ------------------------------------------------------------ registry
 
     @Test

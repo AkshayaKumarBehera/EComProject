@@ -19,4 +19,14 @@ public interface FulfilmentProcessService {
     FulfilmentState signal(UUID processId, FulfilmentSignal signal);
 
     Optional<FulfilmentState> currentState(UUID orderId);
+
+    /**
+     * Parks the process pending an external party's report, without changing
+     * its state — the order is still CONFIRMED, it is simply not ours to move
+     * until a 3PL or vendor reports back. The next accepted signal resumes it
+     * automatically.
+     *
+     * <p>Idempotent, and a no-op on a finished process.
+     */
+    void park(UUID processId);
 }

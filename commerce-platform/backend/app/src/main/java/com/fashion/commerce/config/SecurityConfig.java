@@ -211,13 +211,16 @@ class SecurityConfig {
                 // matched before the broader /admin/v1/orders/** rule below.
                 .requestMatchers("/admin/v1/orders/*/refund").hasRole("ADMIN")
 
-                // Dispatching a parcel is warehouse work, not customer-service
-                // work: it hands real goods to a 3PL or a vendor and captures
-                // the customer's payment on the way out (see
-                // PaymentCaptureOnDispatch). Customer service can read every
-                // order under the rule below but must not be able to ship one.
-                // Matched before that broader rule.
-                .requestMatchers("/admin/v1/orders/*/consignments/*/dispatch")
+                // Every consignment action — dispatch, prepare, re-source — is
+                // warehouse work, not customer-service work: it hands real goods
+                // to a 3PL or a vendor and captures the customer's payment on the
+                // way out (see PaymentCaptureOnDispatch). Customer service can
+                // read every order under the rule below but must not move one.
+                // Matched before that broader rule, and deliberately the whole
+                // consignments subtree rather than one verb: a rule naming only
+                // /dispatch left prepare and source falling through to the
+                // customer-service rule, where warehouse staff were refused.
+                .requestMatchers("/admin/v1/orders/*/consignments/**")
                     .hasAnyRole("ADMIN", "INVENTORY")
 
                 // Every order across every customer — the back-office view

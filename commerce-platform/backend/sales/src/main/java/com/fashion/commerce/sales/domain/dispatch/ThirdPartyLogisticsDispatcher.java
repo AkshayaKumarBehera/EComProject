@@ -50,6 +50,44 @@ class ThirdPartyLogisticsDispatcher implements FulfilmentDispatcher {
     @Override
     public String mode() { return FulfilmentSourceModes.THIRD_PARTY_3PL; }
 
+    /**
+     * A 3PL holds stock we already own and has staff who can stage a parcel on
+     * the dock, so "pick it now, release it later" is a real instruction here —
+     * unlike an owned DC (one act) or a vendor (its own schedule).
+     */
+    @Override
+    public boolean supportsTwoPhaseDispatch() { return true; }
+
+    @Override
+    public DispatchResult prepare(DispatchRequest request) {
+        DispatchRequest.PartnerEndpoint partner = request.partner();
+        if (partner == null) {
+            return DispatchResult.error("partner_missing",
+                "A 3PL warehouse must name the operator that runs it");
+        }
+        try {
+            JsonNode response = http.postForObject(partner.endpointUrl() + "/shipments/prepare",
+                new HttpEntity<>(body(request), headers(partner)), JsonNode.class);
+            if (response == null) {
+                return DispatchResult.error("empty_response", "3PL returned no body");
+            }
+            if ("REJECTED".equals(text(response, "status"))) {
+                return DispatchResult.rejected(text(response, "reasonCode"), text(response, "reason"));
+            }
+            // Prepared, not gone: the parcel is staged and carries the operator's
+            // own handle for it, but has no carrier or AWB until it is released.
+            return DispatchResult.acceptedPending(text(response, "shipmentId"));
+        } catch (HttpStatusCodeException e) {
+            log.warn("3PL {} refused to prepare consignment {}: {}", partner.code(),
+                request.consignmentCode(), e.getStatusCode());
+            return e.getStatusCode().is4xxClientError()
+                ? DispatchResult.rejected("partner_refused", e.getResponseBodyAsString())
+                : DispatchResult.error("partner_unavailable", e.getStatusCode().toString());
+        } catch (ResourceAccessException e) {
+            return DispatchResult.error("partner_unreachable", e.getMessage());
+        }
+    }
+
     @Override
     public DispatchResult dispatch(DispatchRequest request) {
         DispatchRequest.PartnerEndpoint partner = request.partner();

@@ -18,6 +18,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -236,6 +237,142 @@ class FulfilmentDispatchIT extends AbstractIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(
                     Map.of("consignmentCode", consignmentCode, "carrier", "Ghost"))))
+            .andExpect(status().isUnprocessableEntity());
+    }
+
+    // --------------------------------- SAP-parity: PARTIAL / CANCEL / WAITING
+
+    private String processStatus() {
+        return jdbc.queryForObject(
+            "SELECT status FROM fulfilment_process WHERE order_id = ?", String.class, orderId);
+    }
+
+    private String backOrderCode() {
+        return jdbc.queryForObject(
+            "SELECT code FROM consignment WHERE order_id = ? AND code <> ?",
+            String.class, orderId, consignmentCode);
+    }
+
+    private void dispatchOriginal(String operator, String tracking) throws Exception {
+        mvc.perform(as(post(dispatchUrl()), operator, Map.of("carrier", "BlueDart", "trackingId", tracking)))
+            .andExpect(status().isOk());
+    }
+
+    /**
+     * Reproduces the window a PARTIAL or CANCEL actually arrives in: the source
+     * has the parcel but has not reported it out. An owned-DC dispatch reaches
+     * SHIPPED immediately (it is one act), so the window has to be re-created
+     * rather than waited for — a 3PL or vendor sits here on its own.
+     */
+    private void rewindToInFlight() {
+        jdbc.update("UPDATE consignment SET status = 'SENT_TO_WAREHOUSE', shipped_at = NULL"
+            + " WHERE code = ?", consignmentCode);
+        jdbc.update("UPDATE fulfilment_process SET current_state = 'CONFIRMED', status = 'RUNNING'"
+            + " WHERE order_id = ?", orderId);
+    }
+
+    private void reportPartial(int shortfall) throws Exception {
+        mvc.perform(post("/webhooks/fulfilment/partial")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of(
+                    "consignmentCode", consignmentCode,
+                    "carrier", "BlueDart",
+                    "shortfalls", List.of(Map.of("sku", "KURTA-001-NAVY-M", "shortfall", shortfall))))))
+            .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("a partial fulfilment back-orders the shortfall and does not ship the order")
+    void partial_creates_a_back_order() throws Exception {
+        dispatchOriginal(token("wh-partial@example.com", StaffRoles.INVENTORY), "BD9");
+        rewindToInFlight();
+        reportPartial(1);
+
+        Map<String, Object> backOrder = jdbc.queryForMap(
+            "SELECT warehouse_id, status FROM consignment WHERE order_id = ? AND code <> ?",
+            orderId, consignmentCode);
+        assertThat(backOrder.get("warehouse_id")).isNull();
+        assertThat(backOrder.get("status")).isEqualTo("PENDING");
+
+        // Part of this order is still owed, so it has not shipped — and the
+        // process is parked rather than looking like nobody has touched it.
+        assertThat(processes.currentState(orderId)).contains(FulfilmentState.CONFIRMED);
+        assertThat(processStatus()).isEqualTo("WAITING");
+    }
+
+    @Test
+    @DisplayName("a back order must be re-sourced before it can be dispatched, then the order ships")
+    void back_order_must_be_sourced_first() throws Exception {
+        String operator = token("wh-backorder@example.com", StaffRoles.INVENTORY);
+        dispatchOriginal(operator, "BD10");
+        rewindToInFlight();
+        reportPartial(1);
+
+        String url = "/admin/v1/orders/" + orderNumber + "/consignments/" + backOrderCode();
+
+        mvc.perform(as(post(url + "/dispatch"), operator, Map.of("carrier", "BlueDart")))
+            .andExpect(status().isUnprocessableEntity());
+
+        mvc.perform(as(put(url + "/source"), operator, Map.of("warehouseCode", "KOL-DC")))
+            .andExpect(status().isOk());
+
+        mvc.perform(as(post(url + "/dispatch"), operator,
+                Map.of("carrier", "BlueDart", "trackingId", "BD11")))
+            .andExpect(status().isOk());
+
+        assertThat(processes.currentState(orderId)).contains(FulfilmentState.SHIPPED);
+        assertThat(processStatus()).isNotEqualTo("WAITING");
+    }
+
+    @Test
+    @DisplayName("a shortfall naming a SKU the parcel never carried is refused")
+    void unknown_shortfall_sku_is_refused() throws Exception {
+        dispatchOriginal(token("wh-badsku@example.com", StaffRoles.INVENTORY), "BD12");
+
+        mvc.perform(post("/webhooks/fulfilment/partial")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("consignmentCode", consignmentCode,
+                    "shortfalls", List.of(Map.of("sku", "NOT-ON-THIS-PARCEL", "shortfall", 1))))))
+            .andExpect(status().isUnprocessableEntity());
+    }
+
+    @Test
+    @DisplayName("a warehouse cancelling its only parcel cancels the order")
+    void cancel_callback_cancels_the_order() throws Exception {
+        dispatchOriginal(token("wh-cancel@example.com", StaffRoles.INVENTORY), "BD13");
+        rewindToInFlight();
+
+        mvc.perform(post("/webhooks/fulfilment/cancelled")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of(
+                    "consignmentCode", consignmentCode, "reason", "Stock damaged in the aisle"))))
+            .andExpect(status().isOk());
+
+        assertThat(processes.currentState(orderId)).contains(FulfilmentState.CANCELLED);
+        Map<String, Object> row = jdbc.queryForMap(
+            "SELECT status, decline_reason FROM consignment WHERE code = ?", consignmentCode);
+        assertThat(row.get("status")).isEqualTo("CANCELLED");
+        assertThat(row.get("decline_reason")).isEqualTo("Stock damaged in the aisle");
+    }
+
+    @Test
+    @DisplayName("a warehouse cannot cancel a parcel that has already shipped — that is a return")
+    void cancelling_a_shipped_parcel_is_refused() throws Exception {
+        dispatchOriginal(token("wh-latecancel@example.com", StaffRoles.INVENTORY), "BD14");
+
+        mvc.perform(post("/webhooks/fulfilment/cancelled")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("consignmentCode", consignmentCode))))
+            .andExpect(status().isConflict());
+    }
+
+    @Test
+    @DisplayName("an owned DC has nothing to prepare separately — it is a single-step source")
+    void owned_dc_rejects_two_phase_dispatch() throws Exception {
+        String operator = token("wh-prepare@example.com", StaffRoles.INVENTORY);
+
+        mvc.perform(as(post("/admin/v1/orders/" + orderNumber + "/consignments/"
+                + consignmentCode + "/prepare"), operator, Map.of()))
             .andExpect(status().isUnprocessableEntity());
     }
 

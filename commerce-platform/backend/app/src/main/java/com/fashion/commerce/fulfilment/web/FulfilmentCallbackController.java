@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -37,6 +38,13 @@ class FulfilmentCallbackController {
 
     record DeliveredCallback(@NotBlank String consignmentCode) {}
 
+    record ShortfallLine(@NotBlank String sku, int shortfall) {}
+
+    record PartialCallback(@NotBlank String consignmentCode, String carrier, String trackingId,
+                           List<ShortfallLine> shortfalls) {}
+
+    record CancelledCallback(@NotBlank String consignmentCode, String reason) {}
+
     @PostMapping("/shipped")
     Map<String, String> shipped(@Valid @RequestBody ShippedCallback callback) {
         tracking.shipped(callback.consignmentCode(), callback.carrier(), callback.trackingId());
@@ -46,6 +54,30 @@ class FulfilmentCallbackController {
     @PostMapping("/delivered")
     Map<String, String> delivered(@Valid @RequestBody DeliveredCallback callback) {
         tracking.delivered(callback.consignmentCode());
+        return Map.of("result", "APPLIED");
+    }
+
+    /**
+     * Part of the parcel went; the rest is on back order — SAP's
+     * {@code PARTIAL}. The short units move to a new consignment rather than
+     * being dropped: the customer paid for them and is still owed them.
+     */
+    @PostMapping("/partial")
+    Map<String, String> partial(@Valid @RequestBody PartialCallback callback) {
+        List<ConsignmentTrackingService.Shortfall> shortfalls =
+            callback.shortfalls() == null ? List.of()
+                : callback.shortfalls().stream()
+                    .map(line -> new ConsignmentTrackingService.Shortfall(line.sku(), line.shortfall()))
+                    .toList();
+        tracking.partiallyFulfilled(callback.consignmentCode(), shortfalls,
+            callback.carrier(), callback.trackingId());
+        return Map.of("result", "APPLIED");
+    }
+
+    /** None of it went and none of it will — SAP's {@code CANCEL}. */
+    @PostMapping("/cancelled")
+    Map<String, String> cancelled(@Valid @RequestBody CancelledCallback callback) {
+        tracking.cancelled(callback.consignmentCode(), callback.reason());
         return Map.of("result", "APPLIED");
     }
 }

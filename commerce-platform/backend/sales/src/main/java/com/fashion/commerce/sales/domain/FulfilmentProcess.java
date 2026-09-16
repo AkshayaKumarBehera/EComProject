@@ -49,11 +49,37 @@ public class FulfilmentProcess extends BaseEntity {
     public Instant getCompletedAt() { return completedAt; }
     public FulfilmentState getCurrentState() { return FulfilmentState.valueOf(currentState); }
 
+    public boolean isWaiting() { return "WAITING".equals(status); }
+
     void moveTo(FulfilmentState next) {
         this.currentState = next.name();
         if (next.isTerminal()) {
             this.status = next == FulfilmentState.CANCELLED ? "CANCELLED" : "COMPLETED";
             this.completedAt = Instant.now();
+        } else {
+            // Any accepted transition means the thing we were parked on has
+            // reported: resume rather than requiring a separate un-park call
+            // that a caller could forget, leaving a moving order marked stuck.
+            this.status = "RUNNING";
+        }
+    }
+
+    /**
+     * Parks the process pending an outside party's report — a 3PL that has
+     * taken a parcel but not scanned it out, a vendor that has acknowledged a
+     * purchase order but not labelled it.
+     *
+     * <p>The distinction that matters operationally is between an order nobody
+     * has acted on and one that is waiting on somebody else. Both sat at
+     * RUNNING before this, so a stuck vendor order was indistinguishable from
+     * a fresh one on any queue an operator looks at.
+     *
+     * <p>Idempotent, and never applied to a finished process: a terminal
+     * status is the outcome, not something to park over.
+     */
+    void park() {
+        if (!"COMPLETED".equals(status) && !"CANCELLED".equals(status)) {
+            this.status = "WAITING";
         }
     }
 }

@@ -117,6 +117,30 @@ public class Consignment extends BaseEntity {
     }
 
     /**
+     * Sources a back order — the one parcel that starts without a warehouse,
+     * because it was created out of another warehouse's shortfall and nobody
+     * has found stock for it yet.
+     */
+    void assignWarehouse(UUID warehouseId) {
+        this.warehouseId = warehouseId;
+    }
+
+    /**
+     * Records that a source has picked and packed this parcel but not released
+     * it — the two-phase 3PL path. Deliberately does not set
+     * {@code dispatchedAt}: the parcel is on their dock, not on the road, and
+     * treating staged as dispatched would let it be reported shipped.
+     */
+    void recordPreparation(String fulfilmentMode, UUID fulfilmentPartnerId, String partnerReference) {
+        this.fulfilmentMode = fulfilmentMode;
+        this.fulfilmentPartnerId = fulfilmentPartnerId;
+        this.partnerReference = partnerReference;
+        this.status = "PACKED";
+    }
+
+    public boolean isPrepared() { return "PACKED".equals(status); }
+
+    /**
      * Fills in a carrier booking that arrived after dispatch — the drop-ship
      * case, where the vendor labels the parcel on its own schedule.
      */
@@ -128,6 +152,16 @@ public class Consignment extends BaseEntity {
 
     void addEntry(OrderEntry orderEntry, int quantity) {
         entries.add(new ConsignmentEntry(this, orderEntry, quantity));
+    }
+
+    /**
+     * Drops a line this parcel no longer carries — a line the warehouse could
+     * not fill at all, whose units have moved to a back order. orphanRemoval
+     * deletes the row; leaving it at zero would put a phantom line on the
+     * invoice this parcel raises.
+     */
+    void removeEntry(ConsignmentEntry entry) {
+        entries.remove(entry);
     }
 
     /**

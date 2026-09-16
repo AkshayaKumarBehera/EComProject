@@ -34,4 +34,18 @@ public class ConsignmentEntry {
     public UUID getId() { return id; }
     public OrderEntry getOrderEntry() { return orderEntry; }
     public int getQuantity() { return quantity; }
+
+    /**
+     * Reduces what this parcel actually carries, after a warehouse reports it
+     * could only fill part of the line. The remainder does not vanish — the
+     * caller moves it onto a back-order consignment — so this never runs on
+     * its own.
+     */
+    void reduceTo(int remaining) {
+        if (remaining < 1) {
+            throw new IllegalArgumentException("A parcelled line cannot drop below one unit; "
+                + "remove the line instead");
+        }
+        this.quantity = remaining;
+    }
 }

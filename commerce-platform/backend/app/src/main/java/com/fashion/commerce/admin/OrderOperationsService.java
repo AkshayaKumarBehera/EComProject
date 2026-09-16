@@ -130,4 +130,28 @@ public class OrderOperationsService {
 
         return view;
     }
+
+    /** Stages a parcel at a 3PL without releasing it — see {@code ConsignmentDispatchService.prepare}. */
+    @Transactional
+    public DispatchView prepareConsignment(String orderNumber, String consignmentCode) {
+        DispatchView view = dispatch.prepare(orderNumber, consignmentCode);
+        audit.record("CONSIGNMENT_PREPARED", "ORDER", orderNumber, Map.of(
+            "consignment", view.consignmentCode(),
+            "partnerReference", String.valueOf(view.partnerReference())));
+        return view;
+    }
+
+    /**
+     * Points a back order at a warehouse. Audited because it is a human
+     * re-sourcing decision after a warehouse proved it could not fill the
+     * units — not something the sourcing tiers chose.
+     */
+    @Transactional
+    public DispatchView sourceConsignment(String orderNumber, String consignmentCode,
+                                          String warehouseCode) {
+        DispatchView view = dispatch.source(orderNumber, consignmentCode, warehouseCode);
+        audit.record("CONSIGNMENT_SOURCED", "ORDER", orderNumber, Map.of(
+            "consignment", consignmentCode, "warehouse", warehouseCode));
+        return view;
+    }
 }

@@ -2,6 +2,7 @@ package com.fashion.commerce.sales.domain;
 
 import com.fashion.commerce.inventory.api.FulfilmentSource;
 import com.fashion.commerce.inventory.api.FulfilmentSourceService;
+import com.fashion.commerce.inventory.api.WarehouseDirectory;
 import com.fashion.commerce.sales.api.*;
 import com.fashion.commerce.sales.domain.dispatch.FulfilmentDispatcherRegistry;
 import com.fashion.commerce.sales.persistence.CustomerOrderRepository;
@@ -34,26 +35,81 @@ class DefaultConsignmentDispatchService implements ConsignmentDispatchService {
     private final FulfilmentSourceService sources;
     private final FulfilmentDispatcherRegistry dispatchers;
     private final FulfilmentProcessService processes;
+    private final WarehouseDirectory warehouses;
 
     DefaultConsignmentDispatchService(CustomerOrderRepository orders, FulfilmentSourceService sources,
                                       FulfilmentDispatcherRegistry dispatchers,
-                                      FulfilmentProcessService processes) {
+                                      FulfilmentProcessService processes,
+                                      WarehouseDirectory warehouses) {
         this.orders = orders;
         this.sources = sources;
         this.dispatchers = dispatchers;
         this.processes = processes;
+        this.warehouses = warehouses;
+    }
+
+    @Override
+    @Transactional
+    public DispatchView source(String orderNumber, String consignmentCode, String warehouseCode) {
+        CustomerOrder order = requireOrder(orderNumber);
+        Consignment consignment = requireConsignment(order, consignmentCode);
+        if (consignment.getWarehouseId() != null) {
+            throw BusinessException.conflict("fulfilment.already_sourced",
+                "Consignment " + consignmentCode + " is already sourced");
+        }
+        var warehouse = warehouses.byCode(warehouseCode)
+            .orElseThrow(() -> BusinessException.notFound("Warehouse", warehouseCode));
+        consignment.assignWarehouse(warehouse.id());
+        return new DispatchView(consignment.getCode(), consignment.getStatus(),
+            null, null, null, consignment.getCarrier(), consignment.getTrackingId());
+    }
+
+    @Override
+    @Transactional
+    public DispatchView prepare(String orderNumber, String consignmentCode) {
+        CustomerOrder order = requireOrder(orderNumber);
+        Consignment consignment = requireConsignment(order, consignmentCode);
+        requireSourced(consignment);
+        if (consignment.isDispatched()) {
+            throw BusinessException.conflict("fulfilment.already_dispatched",
+                "Consignment " + consignmentCode + " has already gone");
+        }
+        requireDispatchableState(order);
+
+        FulfilmentSource source = sources.forWarehouse(consignment.getWarehouseId());
+        var dispatcher = dispatchers.resolve(source.fulfilmentMode());
+        if (!dispatcher.supportsTwoPhaseDispatch()) {
+            throw BusinessException.unprocessable("fulfilment.single_phase_source",
+                "%s dispatches in a single step — dispatch it rather than preparing it"
+                    .formatted(source.fulfilmentMode()));
+        }
+
+        DispatchResult result = dispatcher.prepare(toRequest(order, consignment, source,
+            new DispatchCommand(orderNumber, consignmentCode, null, null),
+            "prepare:" + consignment.getCode()));
+        if (!result.isAccepted()) {
+            throw BusinessException.unprocessable("fulfilment.prepare_refused",
+                describe(source, result));
+        }
+
+        consignment.recordPreparation(source.fulfilmentMode(),
+            source.partner() == null ? null : source.partner().id(), result.partnerReference());
+        // Staged at the operator, waiting on our own release — not on theirs.
+        processes.park(processes.startFor(order.getId()));
+        return view(consignment, source);
     }
 
     @Override
     @Transactional
     public DispatchView dispatch(DispatchCommand command) {
-        CustomerOrder order = orders.findByOrderNumber(command.orderNumber())
-            .orElseThrow(() -> BusinessException.notFound("Order", command.orderNumber()));
-        Consignment consignment = order.getConsignments().stream()
-            .filter(c -> c.getCode().equals(command.consignmentCode()))
-            .findFirst()
-            .orElseThrow(() -> BusinessException.notFound("Consignment", command.consignmentCode()));
+        CustomerOrder order = requireOrder(command.orderNumber());
+        Consignment consignment = requireConsignment(order, command.consignmentCode());
 
+        requireSourced(consignment);
+        if ("CANCELLED".equals(consignment.getStatus())) {
+            throw BusinessException.conflict("fulfilment.cancelled",
+                "Consignment " + consignment.getCode() + " was cancelled");
+        }
         if (consignment.isDispatched()) {
             throw BusinessException.conflict("fulfilment.already_dispatched",
                 "Consignment " + consignment.getCode() + " was already dispatched");
@@ -85,9 +141,37 @@ class DefaultConsignmentDispatchService implements ConsignmentDispatchService {
         // ConsignmentTrackingService).
         if (result.outcome() == DispatchResult.Outcome.ACCEPTED) {
             advanceToShipped(order, idempotencyKey);
+        } else {
+            // ACCEPTED_PENDING: the vendor has it but has not labelled it.
+            // Parked rather than left at RUNNING so an order waiting on someone
+            // else is distinguishable from one nobody has picked up — they were
+            // identical on every operator queue before this.
+            processes.park(processes.startFor(order.getId()));
         }
 
         return view(consignment, source);
+    }
+
+    private void requireSourced(Consignment consignment) {
+        if (consignment.getWarehouseId() == null) {
+            // A back order, created when a warehouse short-shipped. Nobody has
+            // found stock for these units yet, so there is no source to call.
+            throw BusinessException.unprocessable("fulfilment.not_sourced",
+                "Consignment " + consignment.getCode()
+                    + " has no warehouse — source it before dispatching");
+        }
+    }
+
+    private CustomerOrder requireOrder(String orderNumber) {
+        return orders.findByOrderNumber(orderNumber)
+            .orElseThrow(() -> BusinessException.notFound("Order", orderNumber));
+    }
+
+    private Consignment requireConsignment(CustomerOrder order, String consignmentCode) {
+        return order.getConsignments().stream()
+            .filter(c -> c.getCode().equals(consignmentCode))
+            .findFirst()
+            .orElseThrow(() -> BusinessException.notFound("Consignment", consignmentCode));
     }
 
     private void requireDispatchableState(CustomerOrder order) {
@@ -108,6 +192,19 @@ class DefaultConsignmentDispatchService implements ConsignmentDispatchService {
      */
     private void advanceToShipped(CustomerOrder order, String idempotencyKey) {
         UUID processId = processes.startFor(order.getId());   // idempotent: returns the existing one
+
+        // An order ships when all of it ships. A back order created by a
+        // short-shipping warehouse leaves a second parcel still owed, and
+        // reporting the order shipped on the strength of the first would both
+        // mislead the customer and capture payment for goods nobody has sourced.
+        boolean everyParcelDispatched = order.getConsignments().stream()
+            .filter(c -> !"CANCELLED".equals(c.getStatus()))
+            .allMatch(Consignment::isDispatched);
+        if (!everyParcelDispatched) {
+            processes.park(processId);
+            return;
+        }
+
         for (String event : TO_SHIPPED) {
             FulfilmentState current = processes.currentState(order.getId()).orElseThrow();
             if (current.on(event).isPresent()) {
