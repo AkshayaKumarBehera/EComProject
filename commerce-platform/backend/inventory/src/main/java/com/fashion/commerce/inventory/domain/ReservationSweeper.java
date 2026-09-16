@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
 
 /**
  * Releases HELD reservations whose TTL has elapsed. Without this, an abandoned
@@ -25,9 +26,26 @@ class ReservationSweeper {
     @Scheduled(fixedDelayString = "${inventory.reservation.sweep-interval-ms:60000}")
     @Transactional
     public void sweep() {
-        for (StockReservation r : reservations.findExpired(Instant.now())) {
-            stock.release(r.getStockLevelId(), r.getQuantity());
-            r.expire();
-        }
+        List<StockReservation> expired = reservations.findExpired(Instant.now());
+        if (expired.isEmpty()) return;
+
+        // Every status change first, then one flush, then the bulk stock
+        // updates. stock.release is @Modifying(clearAutomatically = true), so
+        // it detaches the whole list — marking afterwards wrote nothing, and
+        // because findExpired selects on status = 'HELD' the same rows matched
+        // on every subsequent sweep and had their quantity released again and
+        // again. The >= guard on the update kept the column from going
+        // negative, so this surfaced as other reservations' held stock
+        // quietly evaporating rather than as an error.
+        List<Expired> pending = expired.stream()
+            .map(r -> new Expired(r.getStockLevelId(), r.getQuantity()))
+            .toList();
+        expired.forEach(StockReservation::expire);
+        reservations.flush();
+
+        pending.forEach(p -> stock.release(p.stockLevelId(), p.quantity()));
     }
+
+    /** What an expired reservation was holding, captured before the context is cleared. */
+    private record Expired(java.util.UUID stockLevelId, int quantity) {}
 }

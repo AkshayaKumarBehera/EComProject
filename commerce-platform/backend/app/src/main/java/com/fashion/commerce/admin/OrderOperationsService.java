@@ -77,16 +77,14 @@ public class OrderOperationsService {
      * so a payment found here is always still AUTHORIZED, never CAPTURED, by
      * construction.
      *
-     * <p>Also asks inventory to release whatever this order was holding, but
-     * that call is a known no-op today: {@code DefaultOrderPlacementService}
-     * reserves stock against the order's id before the order has been
-     * persisted, so {@code order.getId()} is still null at that point and
-     * every reservation's {@code ReservationRef} ends up carrying a random,
-     * unrelated UUID instead — there is currently no way to find an order's
-     * reservations back by its real id. Left in rather than removed: it is
-     * the correct call, and fixing the reservation-linking bug (a change to
-     * the order-placement path, not to cancellation) makes this work with no
-     * change needed here.
+     * <p>Also releases whatever stock this order was holding. That call was a
+     * no-op for a long time, for two independent reasons since fixed:
+     * placement reserved against the order's id before the order existed (so
+     * the reference was a random UUID nothing could look up), and
+     * {@code releaseAllFor} mutated reservation entities after a bulk stock
+     * update had already detached them (so the status change was dropped).
+     * Both are covered by tests now — see {@code StockKeepingIT} and this
+     * class's own cancellation test.
      */
     @Transactional
     public void cancel(String orderNumber) {

@@ -224,12 +224,15 @@ class OrderAdminIT extends AbstractIntegrationTest {
             .andExpect(jsonPath("$.order.status").value("CANCELLED"))
             .andExpect(jsonPath("$.payment.status").value("VOIDED"));
 
-        // Not asserting the reservation was released: DefaultOrderPlacementService
-        // reserves stock before the order is persisted, so its ReservationRef
-        // carries a random id, not the order's real one — see
-        // OrderOperationsService.cancel's own note. releaseAllFor is still
-        // called (and is exercised, harmlessly, above); there is just nothing
-        // it can find yet.
+        // The reservation is genuinely released now. This used to be
+        // unassertable: placement reserved stock before the order was
+        // persisted, so every ReservationRef carried a random id nothing could
+        // look up, and cancelling released nothing until the TTL sweeper ran.
+        assertThat(jdbc.queryForList(
+                "SELECT status FROM stock_reservation WHERE reference_type = 'ORDER'"
+                + " AND reference_id = ?", order.id()))
+            .isNotEmpty()
+            .allSatisfy(row -> assertThat(row).containsEntry("status", "RELEASED"));
 
         assertThat(jdbc.queryForList(
                 "SELECT staff_email FROM staff_audit WHERE action = 'ORDER_CANCELLED'"))

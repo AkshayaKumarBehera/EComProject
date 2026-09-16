@@ -103,21 +103,6 @@ class DefaultOrderPlacementService implements OrderPlacementService {
             VariantSummary variant = products.findVariant(line.getVariantId())
                 .orElseThrow(() -> BusinessException.notFound("Variant", line.getVariantId()));
 
-            // Reserve before writing the line: an order that cannot be fulfilled
-            // must not exist at all, and failing here rolls the whole thing back.
-            // order.getId() is still null here (not persisted until below) —
-            // known, separate gap: this reservation ref is a throwaway random
-            // id, not the order's real one, so nothing can find it back by
-            // order id later (see OrderOperationsService.cancel's own note).
-            boolean reserved = inventory.reserve(variant.id(), origin.id(), line.getQuantity(),
-                new InventoryService.ReservationRef("ORDER", order.getId() == null
-                    ? UUID.randomUUID() : order.getId()),
-                RESERVATION_TTL);
-            if (!reserved) {
-                throw BusinessException.conflict("order.out_of_stock",
-                    "%s is no longer available in the requested quantity".formatted(variant.sku()));
-            }
-
             OrderEntry entry = order.addEntry(variant.id(), variant.sku(), variant.productName(),
                 line.getQuantity(), line.getBaseUnitPrice(), line.getTaxAmount(), null,
                 line.getLineTotal());
@@ -128,6 +113,31 @@ class DefaultOrderPlacementService implements OrderPlacementService {
 
         cart.markOrdered();
         CustomerOrder saved = orders.save(order);
+
+        // Reserved after the order is persisted, so every reservation carries
+        // the order's real id and can be found back by it. Previously this ran
+        // before the save, when getId() was still null, and had to invent a
+        // random reference — which nothing could ever look up. That silently
+        // broke every release path keyed on the order: cancelling one released
+        // nothing, and the stock stayed held until the TTL sweeper expired it.
+        //
+        // Ordering is safe because the whole method is one transaction: a line
+        // that cannot be reserved throws here and rolls the order back with it,
+        // so an unfulfillable order still never exists. It is done as a second
+        // pass rather than inline above because ConsignmentEntry references
+        // OrderEntry without cascading it — persisting the graph halfway
+        // through building it makes Hibernate flush a consignment line whose
+        // order line does not exist yet.
+        for (OrderEntry entry : saved.getEntries()) {
+            boolean reserved = inventory.reserve(entry.getVariantId(), origin.id(),
+                entry.getQuantity(),
+                new InventoryService.ReservationRef("ORDER", saved.getId()),
+                RESERVATION_TTL);
+            if (!reserved) {
+                throw BusinessException.conflict("order.out_of_stock",
+                    "%s is no longer available in the requested quantity".formatted(entry.getSku()));
+            }
+        }
 
         // Written in this same transaction. If anything above fails, no consumer
         // ever learns of an order that does not exist.

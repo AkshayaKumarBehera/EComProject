@@ -25,6 +25,7 @@ class StockKeepingIT extends AbstractIntegrationTest {
     @Autowired InventoryService inventory;
     @Autowired TransactionTemplate tx;
     @Autowired JdbcTemplate jdbc;
+    @Autowired org.springframework.context.ApplicationContext context;
 
     UUID storeId, product, small, warehouse;
 
@@ -50,6 +51,81 @@ class StockKeepingIT extends AbstractIntegrationTest {
     private int onHand() {
         return jdbc.queryForObject(
             "SELECT quantity_on_hand FROM stock_level WHERE variant_id = ?", Integer.class, small);
+    }
+
+    // ------------------------------------------------- reservation release
+
+    private int reservedQty() {
+        return jdbc.queryForObject(
+            "SELECT quantity_reserved FROM stock_level WHERE variant_id = ?", Integer.class, small);
+    }
+
+    private List<String> reservationStatuses() {
+        return jdbc.queryForList(
+            "SELECT status FROM stock_reservation ORDER BY created_at", String.class);
+    }
+
+    /**
+     * The sweeper is a package-private scheduled component, so it is reached by
+     * bean name rather than by type. Worth the reflection: the bug this guards
+     * was invisible from outside — the stock came back, so nothing looked wrong
+     * until the same row was swept again.
+     */
+    private void sweep() throws Exception {
+        Object sweeper = context.getBean("reservationSweeper");
+        var method = sweeper.getClass().getDeclaredMethod("sweep");
+        method.setAccessible(true);
+        method.invoke(sweeper);
+    }
+
+    @Test
+    @DisplayName("the TTL sweeper expires a reservation once, and never releases the same one twice")
+    void sweeper_releases_each_reservation_once() throws Exception {
+        tx.executeWithoutResult(s -> inventory.receive(small, warehouse, 20));
+        tx.executeWithoutResult(s -> inventory.reserve(small, warehouse, 5,
+            new InventoryService.ReservationRef("ORDER", UUID.randomUUID()), Duration.ofMinutes(15)));
+        // Backdated rather than waited out.
+        jdbc.update("UPDATE stock_reservation SET expires_at = now() - interval '1 minute'");
+
+        sweep();
+
+        assertThat(reservedQty()).isZero();
+        assertThat(reservationStatuses()).containsExactly("EXPIRED");
+
+        // A live reservation taken afterwards must survive the next sweep. Until
+        // the status change was made durable, findExpired — which selects on
+        // status = 'HELD' — matched the swept row forever and released its five
+        // units again on every run, eating into whatever was legitimately held.
+        tx.executeWithoutResult(s -> inventory.reserve(small, warehouse, 6,
+            new InventoryService.ReservationRef("ORDER", UUID.randomUUID()), Duration.ofMinutes(15)));
+
+        sweep();
+
+        assertThat(reservedQty()).isEqualTo(6);
+    }
+
+    @Test
+    @DisplayName("releasing by reference releases every line held against it, not just the first")
+    void release_all_for_releases_every_line() {
+        UUID orderRef = UUID.randomUUID();
+        UUID large = fixtures.variant(product, "KURTA-001-L");
+        tx.executeWithoutResult(s -> inventory.receive(small, warehouse, 20));
+        tx.executeWithoutResult(s -> inventory.receive(large, warehouse, 20));
+        tx.executeWithoutResult(s -> inventory.reserve(small, warehouse, 5,
+            new InventoryService.ReservationRef("ORDER", orderRef), Duration.ofMinutes(15)));
+        tx.executeWithoutResult(s -> inventory.reserve(large, warehouse, 4,
+            new InventoryService.ReservationRef("ORDER", orderRef), Duration.ofMinutes(15)));
+
+        tx.executeWithoutResult(s -> inventory.releaseAllFor("ORDER", orderRef));
+
+        // Both, not just the first: the bulk stock update detaches the whole
+        // list it is looping over, so every line after the first used to lose
+        // its status change.
+        assertThat(reservationStatuses()).containsExactly("RELEASED", "RELEASED");
+        assertThat(reservedQty()).isZero();
+        assertThat(jdbc.queryForObject(
+            "SELECT quantity_reserved FROM stock_level WHERE variant_id = ?", Integer.class, large))
+            .isZero();
     }
 
     private List<String> stockEvents() {

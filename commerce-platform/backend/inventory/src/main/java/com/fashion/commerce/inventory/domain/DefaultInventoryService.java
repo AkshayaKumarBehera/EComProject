@@ -95,19 +95,41 @@ class DefaultInventoryService implements InventoryService {
         StockReservation r = reservations.findById(reservationId)
             .orElseThrow(() -> BusinessException.notFound("StockReservation", reservationId));
         if (!r.isActive()) return;                 // idempotent
-        stock.release(r.getStockLevelId(), r.getQuantity());
+
+        // Marked before the stock update, never after. stock.release is a
+        // @Modifying(clearAutomatically = true) bulk query: it detaches every
+        // managed entity in the persistence context, so a status change applied
+        // afterwards is silently dropped — the stock came back but the
+        // reservation stayed HELD. flushAutomatically = true on that same query
+        // is what writes this change out.
         r.release();
+        stock.release(r.getStockLevelId(), r.getQuantity());
     }
 
     @Override
     @Transactional
     public void releaseAllFor(String referenceType, UUID referenceId) {
-        for (StockReservation r : reservations.findByReferenceTypeAndReferenceId(referenceType, referenceId)) {
-            if (!r.isActive()) continue;            // idempotent, same as release(UUID)
-            stock.release(r.getStockLevelId(), r.getQuantity());
-            r.release();
-        }
+        List<StockReservation> active =
+            reservations.findByReferenceTypeAndReferenceId(referenceType, referenceId).stream()
+                .filter(StockReservation::isActive)   // idempotent, same as release(UUID)
+                .toList();
+        if (active.isEmpty()) return;
+
+        // Every status change first, then a single flush, then the bulk stock
+        // updates — see release(UUID) for why the order matters. It is worse in
+        // a loop: the first stock.release detaches the whole list, so even a
+        // mutate-then-update pairing would lose every iteration after the first.
+        List<Released> pending = active.stream()
+            .map(r -> new Released(r.getStockLevelId(), r.getQuantity()))
+            .toList();
+        active.forEach(StockReservation::release);
+        reservations.flush();
+
+        pending.forEach(p -> stock.release(p.stockLevelId(), p.quantity()));
     }
+
+    /** What a released reservation was holding, captured before the context is cleared. */
+    private record Released(UUID stockLevelId, int quantity) {}
 
     @Override
     @Transactional(readOnly = true)
