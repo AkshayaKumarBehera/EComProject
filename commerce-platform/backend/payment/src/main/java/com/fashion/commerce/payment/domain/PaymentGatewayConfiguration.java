@@ -1,6 +1,7 @@
 package com.fashion.commerce.payment.domain;
 
 import com.fashion.commerce.payment.api.PaymentGateway;
+import com.fashion.commerce.shared.integration.ExternalApiEndpointResolver;
 import com.fashion.commerce.shared.resilience.ResilientHttpExecutor;
 import com.fashion.commerce.payment.domain.razorpay.RazorpayGateway;
 import com.fashion.commerce.payment.domain.razorpay.RazorpayProperties;
@@ -33,18 +34,22 @@ class PaymentGatewayConfiguration {
     @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
         prefix = "commerce.payment.razorpay", name = "enabled", havingValue = "true")
     PaymentGateway razorpayGateway(RazorpayProperties properties, RestTemplateBuilder builder,
-                                   ResilientHttpExecutor resilience) {
+                                   ResilientHttpExecutor resilience,
+                                   ExternalApiEndpointResolver endpoints) {
         return new RazorpayGateway(properties,
-            boundedClient(builder, properties.connectTimeout(), properties.readTimeout()), resilience);
+            boundedClient(builder, properties.connectTimeout(), properties.readTimeout()),
+            resilience, endpoints);
     }
 
     @Bean
     @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
         prefix = "commerce.payment.stripe", name = "enabled", havingValue = "true")
     PaymentGateway stripeGateway(StripeProperties properties, RestTemplateBuilder builder,
-                                 ResilientHttpExecutor resilience) {
+                                 ResilientHttpExecutor resilience,
+                                 ExternalApiEndpointResolver endpoints) {
         return new StripeGateway(properties,
-            boundedClient(builder, properties.connectTimeout(), properties.readTimeout()), resilience);
+            boundedClient(builder, properties.connectTimeout(), properties.readTimeout()),
+            resilience, endpoints);
     }
 
     @Bean

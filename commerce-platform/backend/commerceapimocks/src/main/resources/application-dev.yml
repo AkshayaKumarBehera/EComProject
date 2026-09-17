@@ -1,0 +1,9 @@
+# Shared dev environment: override still on, since driving a failure is the
+# point of having this deployed at all.
+mock:
+  allow-request-scenario-override: true
+  integrations:
+    payment:
+      delay-ms: 150
+    logistics:
+      delay-ms: 250

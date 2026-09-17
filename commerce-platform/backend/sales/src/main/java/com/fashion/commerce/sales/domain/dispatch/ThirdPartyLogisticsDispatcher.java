@@ -4,6 +4,7 @@ import com.fashion.commerce.sales.api.DispatchRequest;
 import com.fashion.commerce.sales.api.DispatchResult;
 import com.fashion.commerce.sales.api.FulfilmentDispatcher;
 import com.fashion.commerce.sales.api.FulfilmentSourceModes;
+import com.fashion.commerce.shared.integration.ExternalApiEndpointResolver;
 import com.fashion.commerce.shared.resilience.OutboundCall;
 import com.fashion.commerce.shared.resilience.ResilientHttpExecutor;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -47,10 +48,33 @@ class ThirdPartyLogisticsDispatcher implements FulfilmentDispatcher {
 
     private final RestTemplate http;
     private final ResilientHttpExecutor resilience;
+    private final ExternalApiEndpointResolver endpoints;
 
-    ThirdPartyLogisticsDispatcher(RestTemplate http, ResilientHttpExecutor resilience) {
+    ThirdPartyLogisticsDispatcher(RestTemplate http, ResilientHttpExecutor resilience,
+                            ExternalApiEndpointResolver endpoints) {
         this.http = http;
         this.resilience = resilience;
+        this.endpoints = endpoints;
+    }
+
+    /**
+     * Where this partner's calls actually go.
+     *
+     * <p>Unlike the payment gateways, a partner's endpoint is <em>data</em> —
+     * it lives on the {@code fulfilment_partner} row, because one deployment
+     * uses several operators at once and an endpoint is per-partner, not per
+     * environment. So the row wins by default.
+     *
+     * <p>The mock override still takes precedence when this integration is in
+     * MOCK mode, and that ordering is deliberate: a database copied down from
+     * production carries real partner URLs, and a sandbox must be able to
+     * redirect all of them without editing rows. The safety switch has to be
+     * able to win, or a test box quietly books real parcels.
+     */
+    private String baseUrlFor(DispatchRequest.PartnerEndpoint partner) {
+        return endpoints.isMocked("logistics")
+            ? endpoints.resolveBaseUrl("logistics")
+            : partner.endpointUrl();
     }
 
     /**
@@ -89,7 +113,7 @@ class ThirdPartyLogisticsDispatcher implements FulfilmentDispatcher {
         }
         return resilience.execute(call(request, "prepare"),
             () -> {
-                JsonNode response = http.postForObject(partner.endpointUrl() + "/shipments/prepare",
+                JsonNode response = http.postForObject(baseUrlFor(partner) + "/shipments/prepare",
                     new HttpEntity<>(body(request), headers(partner)), JsonNode.class);
                 if (response == null) {
                     return DispatchResult.error("empty_response", "3PL returned no body");
@@ -113,7 +137,7 @@ class ThirdPartyLogisticsDispatcher implements FulfilmentDispatcher {
         }
         return resilience.execute(call(request, "dispatch"),
             () -> {
-                JsonNode response = http.postForObject(partner.endpointUrl() + "/shipments",
+                JsonNode response = http.postForObject(baseUrlFor(partner) + "/shipments",
                     new HttpEntity<>(body(request), headers(partner)), JsonNode.class);
                 if (response == null) {
                     return DispatchResult.error("empty_response", "3PL returned no body");

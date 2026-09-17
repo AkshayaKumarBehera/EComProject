@@ -41,6 +41,20 @@ class FulfilmentDispatcherTest {
      * requests against a MockRestServiceServer expecting one. Retry has its own
      * tests in {@code ResilientHttpExecutorTest}, where it is the subject.
      */
+    /**
+     * Resolver that always reports "not mocked", so these tests exercise the
+     * partner's own endpoint from the request — the production path. Mock
+     * redirection has its own test in ExternalApiEndpointResolverTest.
+     */
+    static com.fashion.commerce.shared.integration.ExternalApiEndpointResolver realEndpoints() {
+        return new com.fashion.commerce.shared.integration.ExternalApiEndpointResolver() {
+            @Override public java.net.URI resolve(String integration) {
+                throw new UnsupportedOperationException("not mocked in this test");
+            }
+            @Override public boolean isMocked(String integration) { return false; }
+        };
+    }
+
     static ResilientHttpExecutor executor() {
         var policy = new ExternalApiResilienceProperties();
         policy.getDefaults().setRetryEnabled(false);
@@ -116,7 +130,7 @@ class FulfilmentDispatcherTest {
                 {"status":"ACCEPTED","shipmentId":"3PL-abc","carrier":"SimuEx","awb":"AWB77"}
                 """, MediaType.APPLICATION_JSON));
 
-        DispatchResult result = new ThirdPartyLogisticsDispatcher(http, executor()).dispatch(request(null, null));
+        DispatchResult result = new ThirdPartyLogisticsDispatcher(http, executor(), realEndpoints()).dispatch(request(null, null));
 
         assertThat(result.outcome()).isEqualTo(DispatchResult.Outcome.ACCEPTED);
         assertThat(result.partnerReference()).isEqualTo("3PL-abc");
@@ -135,7 +149,7 @@ class FulfilmentDispatcherTest {
                 {"status":"REJECTED","reasonCode":"unserviceable_pincode","reason":"No service"}
                 """, MediaType.APPLICATION_JSON));
 
-        DispatchResult result = new ThirdPartyLogisticsDispatcher(http, executor()).dispatch(request(null, null));
+        DispatchResult result = new ThirdPartyLogisticsDispatcher(http, executor(), realEndpoints()).dispatch(request(null, null));
 
         assertThat(result.outcome()).isEqualTo(DispatchResult.Outcome.REJECTED);
         assertThat(result.errorCode()).isEqualTo("unserviceable_pincode");
@@ -148,7 +162,7 @@ class FulfilmentDispatcherTest {
         MockRestServiceServer server = MockRestServiceServer.bindTo(http).build();
         server.expect(requestTo(ENDPOINT + "/shipments")).andRespond(withServerError());
 
-        DispatchResult result = new ThirdPartyLogisticsDispatcher(http, executor()).dispatch(request(null, null));
+        DispatchResult result = new ThirdPartyLogisticsDispatcher(http, executor(), realEndpoints()).dispatch(request(null, null));
 
         assertThat(result.outcome()).isEqualTo(DispatchResult.Outcome.ERROR);
         assertThat(result.errorCode()).isEqualTo("partner_unavailable");
@@ -169,7 +183,7 @@ class FulfilmentDispatcherTest {
                 {"status":"ACCEPTED","vendorOrderId":"VND-xyz"}
                 """, MediaType.APPLICATION_JSON));
 
-        DispatchResult result = new DropShipVendorDispatcher(http, executor()).dispatch(request(null, null));
+        DispatchResult result = new DropShipVendorDispatcher(http, executor(), realEndpoints()).dispatch(request(null, null));
 
         assertThat(result.outcome()).isEqualTo(DispatchResult.Outcome.ACCEPTED_PENDING);
         assertThat(result.partnerReference()).isEqualTo("VND-xyz");
@@ -186,7 +200,7 @@ class FulfilmentDispatcherTest {
             {"status":"ACCEPTED","vendorOrderId":"VND-1","carrier":"VendorShip","trackingId":"VS9"}
             """, MediaType.APPLICATION_JSON));
 
-        DispatchResult result = new DropShipVendorDispatcher(http, executor()).dispatch(request(null, null));
+        DispatchResult result = new DropShipVendorDispatcher(http, executor(), realEndpoints()).dispatch(request(null, null));
 
         assertThat(result.outcome()).isEqualTo(DispatchResult.Outcome.ACCEPTED);
         assertThat(result.trackingId()).isEqualTo("VS9");
@@ -201,7 +215,7 @@ class FulfilmentDispatcherTest {
             {"status":"REJECTED","reasonCode":"out_of_stock","reason":"Vendor cannot fill this order"}
             """, MediaType.APPLICATION_JSON));
 
-        DispatchResult result = new DropShipVendorDispatcher(http, executor()).dispatch(request(null, null));
+        DispatchResult result = new DropShipVendorDispatcher(http, executor(), realEndpoints()).dispatch(request(null, null));
 
         assertThat(result.outcome()).isEqualTo(DispatchResult.Outcome.REJECTED);
         assertThat(result.errorCode()).isEqualTo("out_of_stock");
@@ -213,8 +227,8 @@ class FulfilmentDispatcherTest {
     @DisplayName("only a 3PL advertises two-phase dispatch — for the others the split is not real")
     void only_3pl_supports_two_phase() {
         assertThat(new OwnedDcDispatcher().supportsTwoPhaseDispatch()).isFalse();
-        assertThat(new DropShipVendorDispatcher(new RestTemplate(), executor()).supportsTwoPhaseDispatch()).isFalse();
-        assertThat(new ThirdPartyLogisticsDispatcher(new RestTemplate(), executor()).supportsTwoPhaseDispatch()).isTrue();
+        assertThat(new DropShipVendorDispatcher(new RestTemplate(), executor(), realEndpoints()).supportsTwoPhaseDispatch()).isFalse();
+        assertThat(new ThirdPartyLogisticsDispatcher(new RestTemplate(), executor(), realEndpoints()).supportsTwoPhaseDispatch()).isTrue();
     }
 
     @Test
@@ -227,7 +241,7 @@ class FulfilmentDispatcherTest {
             .isInstanceOf(UnsupportedOperationException.class)
             .hasMessageContaining("single step");
         org.assertj.core.api.Assertions
-            .assertThatThrownBy(() -> new DropShipVendorDispatcher(new RestTemplate(), executor()).prepare(request))
+            .assertThatThrownBy(() -> new DropShipVendorDispatcher(new RestTemplate(), executor(), realEndpoints()).prepare(request))
             .isInstanceOf(UnsupportedOperationException.class);
     }
 
@@ -242,7 +256,7 @@ class FulfilmentDispatcherTest {
                 "{\"status\":\"ACCEPTED\",\"shipmentId\":\"3PL-PREP-1\"}",
                 MediaType.APPLICATION_JSON));
 
-        DispatchResult result = new ThirdPartyLogisticsDispatcher(http, executor()).prepare(request(null, null));
+        DispatchResult result = new ThirdPartyLogisticsDispatcher(http, executor(), realEndpoints()).prepare(request(null, null));
 
         assertThat(result.outcome()).isEqualTo(DispatchResult.Outcome.ACCEPTED_PENDING);
         assertThat(result.partnerReference()).isEqualTo("3PL-PREP-1");
@@ -258,8 +272,8 @@ class FulfilmentDispatcherTest {
     void registry_resolves_by_mode() {
         FulfilmentDispatcherRegistry registry = new FulfilmentDispatcherRegistry(List.of(
             new OwnedDcDispatcher(),
-            new ThirdPartyLogisticsDispatcher(new RestTemplate(), executor()),
-            new DropShipVendorDispatcher(new RestTemplate(), executor())));
+            new ThirdPartyLogisticsDispatcher(new RestTemplate(), executor(), realEndpoints()),
+            new DropShipVendorDispatcher(new RestTemplate(), executor(), realEndpoints())));
 
         assertThat(registry.resolve("OWNED_DC")).isInstanceOf(OwnedDcDispatcher.class);
         assertThat(registry.resolve("THIRD_PARTY_3PL")).isInstanceOf(ThirdPartyLogisticsDispatcher.class);

@@ -4,6 +4,7 @@ import com.fashion.commerce.sales.api.DispatchRequest;
 import com.fashion.commerce.sales.api.DispatchResult;
 import com.fashion.commerce.sales.api.FulfilmentDispatcher;
 import com.fashion.commerce.sales.api.FulfilmentSourceModes;
+import com.fashion.commerce.shared.integration.ExternalApiEndpointResolver;
 import com.fashion.commerce.shared.resilience.OutboundCall;
 import com.fashion.commerce.shared.resilience.ResilientHttpExecutor;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -41,10 +42,33 @@ class DropShipVendorDispatcher implements FulfilmentDispatcher {
 
     private final RestTemplate http;
     private final ResilientHttpExecutor resilience;
+    private final ExternalApiEndpointResolver endpoints;
 
-    DropShipVendorDispatcher(RestTemplate http, ResilientHttpExecutor resilience) {
+    DropShipVendorDispatcher(RestTemplate http, ResilientHttpExecutor resilience,
+                            ExternalApiEndpointResolver endpoints) {
         this.http = http;
         this.resilience = resilience;
+        this.endpoints = endpoints;
+    }
+
+    /**
+     * Where this partner's calls actually go.
+     *
+     * <p>Unlike the payment gateways, a partner's endpoint is <em>data</em> —
+     * it lives on the {@code fulfilment_partner} row, because one deployment
+     * uses several operators at once and an endpoint is per-partner, not per
+     * environment. So the row wins by default.
+     *
+     * <p>The mock override still takes precedence when this integration is in
+     * MOCK mode, and that ordering is deliberate: a database copied down from
+     * production carries real partner URLs, and a sandbox must be able to
+     * redirect all of them without editing rows. The safety switch has to be
+     * able to win, or a test box quietly books real parcels.
+     */
+    private String baseUrlFor(DispatchRequest.PartnerEndpoint vendor) {
+        return endpoints.isMocked("vendor")
+            ? endpoints.resolveBaseUrl("vendor")
+            : vendor.endpointUrl();
     }
 
     @Override
@@ -64,7 +88,7 @@ class DropShipVendorDispatcher implements FulfilmentDispatcher {
         return resilience.execute(
             OutboundCall.idempotent("vendor", vendor.code(), "dispatch"),
             () -> {
-                JsonNode response = http.postForObject(vendor.endpointUrl() + "/orders",
+                JsonNode response = http.postForObject(baseUrlFor(vendor) + "/orders",
                     new HttpEntity<>(body(request), headers(vendor)), JsonNode.class);
                 if (response == null) {
                     return DispatchResult.error("empty_response", "Vendor returned no body");

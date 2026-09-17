@@ -194,6 +194,50 @@ resilience4j:
         timeout-duration: 12s
         cancel-running-future: true
 
+# ---------------------------------------------------------------------------
+# Where each external integration's calls go. The only place in the platform
+# that knows commerceapimocks exists: adapters ask ExternalApiEndpointResolver
+# for a base URL and never learn which mode produced it, so switching needs no
+# code change. A production profile refuses to start if anything here is MOCK.
+# ---------------------------------------------------------------------------
+external-apis:
+  # REAL by default, so a deployment that configures nothing talks to providers
+  # rather than silently to a mock. Lower environments set MOCK explicitly.
+  default-mode: ${EXTERNAL_APIS_DEFAULT_MODE:REAL}
+  integrations:
+    razorpay:
+      mode: ${EXTERNAL_APIS_RAZORPAY_MODE:}
+      real:
+        base-url: ${EXTERNAL_APIS_RAZORPAY_REAL_BASE_URL:https://api.razorpay.com/v1}
+      mock:
+        base-url: ${EXTERNAL_APIS_RAZORPAY_MOCK_BASE_URL:http://localhost:9090/mock/razorpay/v1}
+    stripe:
+      mode: ${EXTERNAL_APIS_STRIPE_MODE:}
+      real:
+        base-url: ${EXTERNAL_APIS_STRIPE_REAL_BASE_URL:https://api.stripe.com/v1}
+      mock:
+        base-url: ${EXTERNAL_APIS_STRIPE_MOCK_BASE_URL:http://localhost:9090/mock/stripe/v1}
+    logistics:
+      mode: ${EXTERNAL_APIS_LOGISTICS_MODE:}
+      # Blank on purpose: a 3PL's real endpoint is per-partner and lives on the
+      # fulfilment_partner row, not here. Only the mock override is global.
+      real:
+        base-url: ""
+      mock:
+        base-url: ${EXTERNAL_APIS_LOGISTICS_MOCK_BASE_URL:http://localhost:9090/mock/logistics/v1}
+    vendor:
+      mode: ${EXTERNAL_APIS_VENDOR_MODE:}
+      real:
+        base-url: ""
+      mock:
+        base-url: ${EXTERNAL_APIS_VENDOR_MOCK_BASE_URL:http://localhost:9090/mock/vendor/v1}
+    notification:
+      mode: ${EXTERNAL_APIS_NOTIFICATION_MODE:}
+      real:
+        base-url: ${EXTERNAL_APIS_NOTIFICATION_REAL_BASE_URL:}
+      mock:
+        base-url: ${EXTERNAL_APIS_NOTIFICATION_MOCK_BASE_URL:http://localhost:9090/mock/notification/v1}
+
 # Policy Resilience4j itself cannot express: whether an operation may be
 # retried at all. That is a property of the provider's contract, not of our
 # backoff settings.

@@ -1,0 +1,57 @@
+spring:
+  application.name: commerceapimocks
+
+server:
+  port: ${COMMERCE_API_MOCKS_PORT:9090}
+
+management:
+  endpoints.web.exposure.include: health,info
+  endpoint.health.probes.enabled: true
+  info.env.enabled: true
+
+info:
+  app:
+    name: commerceapimocks
+    description: Stand-in for every external API the commerce platform calls
+
+springdoc:
+  api-docs.path: /v3/api-docs
+  swagger-ui.path: /swagger-ui.html
+
+mock:
+  enabled: true
+  version: 1.0.0
+
+  # Applied to any integration without an entry of its own.
+  default-scenario: SUCCESS
+
+  # Off by default, and on only in the lower-environment profiles below. With
+  # this enabled any caller can make a payment provider return 500 on demand,
+  # which is useful in a test and unacceptable anywhere else.
+  allow-request-scenario-override: false
+
+  response:
+    delay-ms: 0
+    # Longer than any client timeout in the platform (payment reads at 20s),
+    # so a TIMEOUT scenario is the caller giving up rather than the mock.
+    timeout-ms: 60000
+    # Slow enough to trip a slow-call threshold, but it does answer.
+    slow-ms: 5000
+
+  integrations:
+    payment:
+      scenario: SUCCESS
+      delay-ms: 0
+    logistics:
+      scenario: SUCCESS
+      delay-ms: 0
+    vendor:
+      scenario: SUCCESS
+      delay-ms: 0
+    notification:
+      scenario: SUCCESS
+      delay-ms: 0
+
+logging:
+  level:
+    com.fashion.commerceapimocks: INFO

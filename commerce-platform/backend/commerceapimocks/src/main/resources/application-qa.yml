@@ -1,0 +1,9 @@
+# QA: scenarios are pinned by configuration so a run is reproducible, and
+# override is off so one tester cannot change behaviour under another.
+mock:
+  allow-request-scenario-override: false
+  integrations:
+    payment:
+      delay-ms: 200
+    logistics:
+      delay-ms: 300

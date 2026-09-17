@@ -1,6 +1,7 @@
 package com.fashion.commerce.payment.domain.stripe;
 
 import com.fashion.commerce.payment.api.*;
+import com.fashion.commerce.shared.integration.ExternalApiEndpointResolver;
 import com.fashion.commerce.shared.resilience.OutboundCall;
 import com.fashion.commerce.shared.resilience.ResilientHttpExecutor;
 import com.fashion.commerce.payment.domain.Paise;
@@ -55,6 +56,7 @@ public class StripeGateway implements PaymentGateway {
     private final StripeProperties properties;
     private final RestTemplate http;
     private final ResilientHttpExecutor resilience;
+    private final ExternalApiEndpointResolver endpoints;
 
     /**
      * Unlike Razorpay, every call here carries an {@code Idempotency-Key}, and
@@ -67,10 +69,12 @@ public class StripeGateway implements PaymentGateway {
     private static final String INSTANCE = "stripe";
 
     public StripeGateway(StripeProperties properties, RestTemplate http,
-                         ResilientHttpExecutor resilience) {
+                         ResilientHttpExecutor resilience,
+                         ExternalApiEndpointResolver endpoints) {
         this.properties = properties;
         this.http = http;
         this.resilience = resilience;
+        this.endpoints = endpoints;
     }
 
     @Override
@@ -153,7 +157,7 @@ public class StripeGateway implements PaymentGateway {
                                Function<JsonNode, GatewayResult> onSuccess) {
         return resilience.execute(meta,
             () -> {
-                JsonNode json = http.postForObject(properties.baseUrl() + path,
+                JsonNode json = http.postForObject(endpoints.resolveBaseUrl(INSTANCE) + path,
                     new HttpEntity<>(body, headers(idempotencyKey)), JsonNode.class);
                 return json == null
                     ? GatewayResult.error("empty_response", "Stripe returned no body")

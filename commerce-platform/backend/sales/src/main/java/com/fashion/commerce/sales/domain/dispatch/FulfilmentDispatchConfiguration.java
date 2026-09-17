@@ -1,6 +1,7 @@
 package com.fashion.commerce.sales.domain.dispatch;
 
 import com.fashion.commerce.sales.api.FulfilmentDispatcher;
+import com.fashion.commerce.shared.integration.ExternalApiEndpointResolver;
 import com.fashion.commerce.shared.resilience.ResilientHttpExecutor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.client.RestTemplateBuilder;
@@ -23,19 +24,21 @@ class FulfilmentDispatchConfiguration {
     @Bean
     FulfilmentDispatcher thirdPartyLogisticsDispatcher(
             RestTemplateBuilder builder, ResilientHttpExecutor resilience,
+            ExternalApiEndpointResolver endpoints,
             @Value("${commerce.fulfilment.connect-timeout:5s}") Duration connectTimeout,
             @Value("${commerce.fulfilment.read-timeout:15s}") Duration readTimeout) {
         return new ThirdPartyLogisticsDispatcher(
-            boundedClient(builder, connectTimeout, readTimeout), resilience);
+            boundedClient(builder, connectTimeout, readTimeout), resilience, endpoints);
     }
 
     @Bean
     FulfilmentDispatcher dropShipVendorDispatcher(
             RestTemplateBuilder builder, ResilientHttpExecutor resilience,
+            ExternalApiEndpointResolver endpoints,
             @Value("${commerce.fulfilment.connect-timeout:5s}") Duration connectTimeout,
             @Value("${commerce.fulfilment.read-timeout:15s}") Duration readTimeout) {
         return new DropShipVendorDispatcher(
-            boundedClient(builder, connectTimeout, readTimeout), resilience);
+            boundedClient(builder, connectTimeout, readTimeout), resilience, endpoints);
     }
 
     /**

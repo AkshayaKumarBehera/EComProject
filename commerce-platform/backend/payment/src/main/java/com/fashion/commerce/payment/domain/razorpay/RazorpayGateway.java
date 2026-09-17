@@ -1,6 +1,7 @@
 package com.fashion.commerce.payment.domain.razorpay;
 
 import com.fashion.commerce.payment.api.*;
+import com.fashion.commerce.shared.integration.ExternalApiEndpointResolver;
 import com.fashion.commerce.shared.resilience.OutboundCall;
 import com.fashion.commerce.shared.resilience.ResilientHttpExecutor;
 import com.fashion.commerce.payment.domain.Paise;
@@ -45,6 +46,7 @@ public class RazorpayGateway implements PaymentGateway {
     private final RazorpayProperties properties;
     private final RestTemplate http;
     private final ResilientHttpExecutor resilience;
+    private final ExternalApiEndpointResolver endpoints;
 
     /**
      * Razorpay sends no idempotency key on any of these calls, so none of them
@@ -56,10 +58,12 @@ public class RazorpayGateway implements PaymentGateway {
     private static final String INSTANCE = "razorpay";
 
     public RazorpayGateway(RazorpayProperties properties, RestTemplate http,
-                           ResilientHttpExecutor resilience) {
+                           ResilientHttpExecutor resilience,
+                           ExternalApiEndpointResolver endpoints) {
         this.properties = properties;
         this.http = http;
         this.resilience = resilience;
+        this.endpoints = endpoints;
     }
 
     @Override
@@ -138,7 +142,7 @@ public class RazorpayGateway implements PaymentGateway {
                                java.util.function.Function<JsonNode, GatewayResult> onSuccess) {
         return resilience.execute(meta,
             () -> {
-                JsonNode json = http.postForObject(properties.baseUrl() + path,
+                JsonNode json = http.postForObject(endpoints.resolveBaseUrl(INSTANCE) + path,
                     new org.springframework.http.HttpEntity<>(body, headers()), JsonNode.class);
                 return json == null
                     ? GatewayResult.error("empty_response", "Razorpay returned no body")

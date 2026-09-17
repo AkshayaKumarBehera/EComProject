@@ -1,0 +1,10 @@
+# Automated tests: override on, zero delay. A test that needs latency asks for
+# SLOW_RESPONSE explicitly rather than paying for it on every call.
+mock:
+  allow-request-scenario-override: true
+  response:
+    delay-ms: 0
+    # Short enough that a timeout test finishes quickly, still longer than the
+    # client timeouts a test configures.
+    timeout-ms: 5000
+    slow-ms: 1500

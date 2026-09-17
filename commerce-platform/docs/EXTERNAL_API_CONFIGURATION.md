@@ -3,6 +3,16 @@
 How the platform decides, per provider, whether to call the real API or
 `commerceapimocks` — without any branch in business code.
 
+**Status: implemented.** `ExternalApiProperties` + `ExternalApiEndpointResolver`
+live in `shared/integration`, and the Razorpay, Stripe, 3PL and vendor adapters
+all resolve their base URL through them. Switching is configuration only, proven
+by `ExternalApiEndpointResolverTest`.
+
+> The property names below differ in one way from the original sketch:
+> integrations are nested under `external-apis.integrations.<name>` rather than
+> directly under `external-apis`. Without that wrapper an integration named
+> `default-mode` would be indistinguishable from the setting of the same name.
+
 ## 1. The mechanism
 
 One property block, one resolver, one decision point:
@@ -17,51 +27,69 @@ which mode produced it. Nothing else in the platform reads these properties.
 ## 2. Properties
 
 ```yaml
-commerce:
-  external-api:
-    # Global default. REAL | MOCK
-    mode: ${EXTERNAL_API_MODE:REAL}
-
-    # Where commerceapimocks is reachable. Only consulted in MOCK mode.
-    mock-base-url: ${MOCK_BASE_URL:http://localhost:9090/mock}
-
-    # Optional shared token for the mock control plane.
-    mock-control-token: ${MOCK_CONTROL_TOKEN:}
-
-    providers:
-      razorpay:
-        mode: ${RAZORPAY_MODE:}                       # blank = inherit global
-        real-base-url: ${RAZORPAY_BASE_URL:https://api.razorpay.com/v1}
-        mock-path: /razorpay/v1
-      stripe:
-        mode: ${STRIPE_MODE:}
-        real-base-url: ${STRIPE_BASE_URL:https://api.stripe.com/v1}
-        mock-path: /stripe/v1
-      notification:
-        mode: ${NOTIFICATION_MODE:}
-        real-base-url: ${NOTIFICATION_BASE_URL:}
-        mock-path: /notification/v1
-      logistics:
-        mode: ${LOGISTICS_MODE:}
-        real-base-url: ""                             # per-partner, from the database
-        mock-path: /logistics/v1
-      vendor:
-        mode: ${VENDOR_MODE:}
-        real-base-url: ""                             # per-partner, from the database
-        mock-path: /vendor/v1
+external-apis:
+  # REAL by default, so a deployment that configures nothing talks to providers
+  # rather than silently to a mock.
+  default-mode: ${EXTERNAL_APIS_DEFAULT_MODE:REAL}
+  integrations:
+    razorpay:
+      mode: ${EXTERNAL_APIS_RAZORPAY_MODE:}          # blank = inherit the default
+      real:
+        base-url: ${EXTERNAL_APIS_RAZORPAY_REAL_BASE_URL:https://api.razorpay.com/v1}
+      mock:
+        base-url: ${EXTERNAL_APIS_RAZORPAY_MOCK_BASE_URL:http://localhost:9090/mock/razorpay/v1}
+    stripe:
+      mode: ${EXTERNAL_APIS_STRIPE_MODE:}
+      real:
+        base-url: ${EXTERNAL_APIS_STRIPE_REAL_BASE_URL:https://api.stripe.com/v1}
+      mock:
+        base-url: ${EXTERNAL_APIS_STRIPE_MOCK_BASE_URL:http://localhost:9090/mock/stripe/v1}
+    logistics:
+      mode: ${EXTERNAL_APIS_LOGISTICS_MODE:}
+      real:
+        base-url: ""      # per-partner, from fulfilment_partner.endpoint_url
+      mock:
+        base-url: ${EXTERNAL_APIS_LOGISTICS_MOCK_BASE_URL:http://localhost:9090/mock/logistics/v1}
+    vendor:
+      mode: ${EXTERNAL_APIS_VENDOR_MODE:}
+      real:
+        base-url: ""      # per-partner, from fulfilment_partner.endpoint_url
+      mock:
+        base-url: ${EXTERNAL_APIS_VENDOR_MOCK_BASE_URL:http://localhost:9090/mock/vendor/v1}
+    notification:
+      mode: ${EXTERNAL_APIS_NOTIFICATION_MODE:}
+      real:
+        base-url: ${EXTERNAL_APIS_NOTIFICATION_REAL_BASE_URL:}
+      mock:
+        base-url: ${EXTERNAL_APIS_NOTIFICATION_MOCK_BASE_URL:http://localhost:9090/mock/notification/v1}
 ```
 
 ### Resolution order
 
-For provider `p`:
+For integration `i`:
 
-1. `providers.p.mode` if set
-2. otherwise `mode` (global)
+1. `integrations.i.mode` if set
+2. otherwise `default-mode`
 
 Then:
 
-- `REAL` → `providers.p.real-base-url`
-- `MOCK` → `mock-base-url` + `providers.p.mock-path`
+- `REAL` → `integrations.i.real.base-url`
+- `MOCK` → `integrations.i.mock.base-url`
+
+A resolved mode with no base URL **throws at resolution** rather than sending a
+request to `null/orders` and reading the resulting 404 as the provider rejecting
+the payment.
+
+### Environment variables
+
+Spring's relaxed binding means every property has an environment-variable form:
+
+```bash
+EXTERNAL_APIS_DEFAULT_MODE=MOCK
+EXTERNAL_APIS_RAZORPAY_MODE=REAL
+EXTERNAL_APIS_RAZORPAY_REAL_BASE_URL=https://api.razorpay.com/v1
+EXTERNAL_APIS_RAZORPAY_MOCK_BASE_URL=http://localhost:9090/mock/razorpay/v1
+```
 
 One variable (`EXTERNAL_API_MODE=MOCK`) flips everything. A single provider can be
 pinned back to `REAL` to exercise one integration for real without also pointing
