@@ -35,7 +35,7 @@ class PaymentCaptureIT extends AbstractIntegrationTest {
     @Autowired OutboxEventRepository outbox;
     @Autowired TransactionTemplate tx;
     @Autowired JdbcTemplate jdbc;
-    @Autowired com.fashion.commerce.pricing.persistence.TaxRateRepository taxRates;
+    @Autowired com.fashion.commerce.tax.persistence.TaxRateRepository taxRates;
     @Autowired com.fashion.commerce.pricing.persistence.PriceRowRepository prices;
 
     UUID storeId, variant, warehouse;
@@ -51,7 +51,7 @@ class PaymentCaptureIT extends AbstractIntegrationTest {
         tx.executeWithoutResult(s -> {
             java.time.Instant from = java.time.Instant.now()
                 .minus(365, java.time.temporal.ChronoUnit.DAYS);
-            taxRates.save(new com.fashion.commerce.pricing.domain.TaxRate(
+            taxRates.save(new com.fashion.commerce.tax.domain.TaxRate(
                 taxClass, new BigDecimal("0.1200"), BigDecimal.ZERO, from));
             prices.save(com.fashion.commerce.pricing.domain.PriceRow.forVariant(
                 variant, "INR", new BigDecimal("1500")));

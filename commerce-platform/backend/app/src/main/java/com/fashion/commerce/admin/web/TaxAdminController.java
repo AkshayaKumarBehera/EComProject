@@ -1,9 +1,9 @@
 package com.fashion.commerce.admin.web;
 
 import com.fashion.commerce.admin.MerchandisingService;
-import com.fashion.commerce.pricing.api.TaxAdminService;
-import com.fashion.commerce.pricing.api.TaxAdminService.TaxClassView;
-import com.fashion.commerce.pricing.api.TaxAdminService.TaxRateView;
+import com.fashion.commerce.tax.api.TaxAdminService;
+import com.fashion.commerce.tax.api.TaxAdminService.TaxClassView;
+import com.fashion.commerce.tax.api.TaxAdminService.TaxRateView;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;

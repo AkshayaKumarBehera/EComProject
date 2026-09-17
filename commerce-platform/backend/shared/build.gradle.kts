@@ -9,4 +9,6 @@ dependencies {
     // Resilience4j publishes its metrics through Micrometer, which arrives with
     // actuator — shared needs it on the classpath to register them.
     implementation("org.springframework.boot:spring-boot-starter-actuator")
+    implementation(rootProject.libs.aws.sns)
+    implementation(rootProject.libs.aws.sqs)
 }

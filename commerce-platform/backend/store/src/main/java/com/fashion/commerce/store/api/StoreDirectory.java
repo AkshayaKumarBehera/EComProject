@@ -46,6 +46,71 @@ public class StoreDirectory {
             storeId).stream().findFirst();
     }
 
+    /**
+     * The store a URL's first path segment names, or the default store when the
+     * segment names nothing.
+     *
+     * <p>Falling back rather than 404-ing is deliberate: the segment is also a
+     * page path on the default store ({@code /cart}, {@code /search}), so an
+     * unrecognised one is far more often an ordinary page than a wrong site.
+     * Routing decides whether the rest of the URL exists; this only decides
+     * whose catalogue it is read against.
+     */
+    public Optional<StoreRef> resolveByUrlPath(String urlPath) {
+        if (urlPath == null || urlPath.isBlank()) return defaultSite();
+        return jdbc.query("""
+            SELECT id, code, default_locale, default_currency
+              FROM store WHERE lower(url_path) = lower(?) AND active
+            """,
+            (rs, n) -> new StoreRef(rs.getObject("id", UUID.class), rs.getString("code"),
+                rs.getString("default_locale"), rs.getString("default_currency")),
+            urlPath.trim()).stream().findFirst()
+            .or(this::defaultSite);
+    }
+
+    /** One reachable storefront: what the site switcher offers. */
+    public record SiteRef(String storeCode, String name, String urlPath,
+                          String defaultCurrency, boolean isDefault) {}
+
+    /**
+     * Every store a shopper can actually reach by URL.
+     *
+     * <p>Stores without a {@code url_path} are excluded rather than listed with
+     * a dead link — a marketplace-only or call-centre store has no storefront to
+     * send anyone to.
+     */
+    public List<SiteRef> sites() {
+        return jdbc.query("""
+            SELECT code, name, url_path, default_currency, is_default
+              FROM store WHERE active AND url_path IS NOT NULL ORDER BY name
+            """,
+            (rs, n) -> new SiteRef(rs.getString("code"), rs.getString("name"),
+                rs.getString("url_path"), rs.getString("default_currency"),
+                rs.getBoolean("is_default")));
+    }
+
+    /**
+     * What a bare "/" resolves to.
+     *
+     * <p>Falls back to the first active store by code when nothing is flagged,
+     * rather than returning empty. A fresh installation has no default flag set
+     * — the flag is configuration an operator supplies later — and an empty
+     * answer here makes the root URL unanswerable, which presents as a dead
+     * storefront rather than as the missing setting it actually is. The ordering
+     * is deterministic so the fallback cannot change between two requests.
+     */
+    public Optional<StoreRef> defaultSite() {
+        return jdbc.query("""
+            SELECT id, code, default_locale, default_currency
+              FROM store WHERE active
+             ORDER BY is_default DESC, code ASC
+             LIMIT 1
+            """,
+            (rs, n) -> new StoreRef(rs.getObject("id", UUID.class), rs.getString("code"),
+                rs.getString("default_locale"), rs.getString("default_currency")))
+            .stream().findFirst();
+    }
+
     public Optional<StoreRef> resolve(String storeCode) {
         return jdbc.query("""
             SELECT id, code, default_locale, default_currency
@@ -86,6 +151,7 @@ public class StoreDirectory {
                                String timezone, boolean netPricing,
                                String orderProcessCode, String marketCode,
                                String defaultLocale, String defaultCurrency,
+                               String themeCode, String urlPath,
                                List<Language> locales, List<Currency> currencies,
                                String paymentGateway) {}
 
@@ -99,7 +165,7 @@ public class StoreDirectory {
         return jdbc.query("""
             SELECT s.id, s.code, s.name, s.country, s.timezone, s.net_pricing,
                    s.order_process_code, s.market_code,
-                   s.default_locale, s.default_currency, ma.gateway
+                   s.default_locale, s.default_currency, s.theme_code, s.url_path, ma.gateway
               FROM store s
               LEFT JOIN LATERAL (
                   SELECT merchant_account_id FROM store_merchant_account
@@ -113,7 +179,8 @@ public class StoreDirectory {
                 rs.getString("name"), rs.getString("country"), rs.getString("timezone"),
                 rs.getBoolean("net_pricing"), rs.getString("order_process_code"),
                 rs.getString("market_code"), rs.getString("default_locale"),
-                rs.getString("default_currency"),
+                rs.getString("default_currency"), rs.getString("theme_code"),
+                rs.getString("url_path"),
                 // The default is folded in rather than assumed present. A store
                 // necessarily supports what it defaults to, and returning an
                 // empty language list beside a named defaultLanguage is a

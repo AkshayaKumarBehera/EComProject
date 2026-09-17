@@ -23,3 +23,20 @@
 }
 
 .card { @include ui.card; }
+
+.filters {
+  display: grid;
+  grid-template-columns: minmax(16rem, 2fr) repeat(2, minmax(8rem, 1fr)) auto;
+  gap: var(--s-4);
+  align-items: end;
+  padding: var(--s-4);
+  border-bottom: 1px solid var(--c-border);
+
+  label { @include ui.field; }
+  span { font-size: var(--t-xs); font-weight: var(--w-semibold); color: var(--c-ink-muted); }
+  .filter-button { @include ui.btn(primary); }
+}
+
+@media (max-width: 760px) {
+  .filters { grid-template-columns: 1fr; }
+}

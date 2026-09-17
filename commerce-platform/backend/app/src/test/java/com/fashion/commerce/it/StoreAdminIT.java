@@ -54,7 +54,7 @@ class StoreAdminIT extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("an admin creates a store, edits it, and can take it offline")
+    @DisplayName("an admin creates and edits a draft, but cannot activate an incomplete store")
     void admin_manages_a_store_lifecycle() throws Exception {
         String admin = token("admin@example.com", StaffRoles.ADMIN);
 
@@ -64,7 +64,8 @@ class StoreAdminIT extends AbstractIntegrationTest {
                 "returnWindowDays", 14)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.code").value("IN-SMOKE"))
-            .andExpect(jsonPath("$.active").value(true));
+            .andExpect(jsonPath("$.status").value("DRAFT"))
+            .andExpect(jsonPath("$.active").value(false));
 
         mvc.perform(as(put("/admin/v1/stores/IN-SMOKE"), admin, Map.of(
                 "name", "Smoke Store Renamed", "country", "IN", "timezone", "Asia/Kolkata",
@@ -76,18 +77,68 @@ class StoreAdminIT extends AbstractIntegrationTest {
             .andExpect(jsonPath("$.name").value("Smoke Store Renamed"))
             .andExpect(jsonPath("$.returnWindowDays").value(30));
 
-        mvc.perform(post("/admin/v1/stores/IN-SMOKE/deactivate")
-                .header("Authorization", "Bearer " + admin))
-            .andExpect(status().isOk());
-
-        assertThat(jdbc.queryForObject(
-            "SELECT active FROM store WHERE code = ?", Boolean.class, "IN-SMOKE")).isFalse();
-
         mvc.perform(post("/admin/v1/stores/IN-SMOKE/activate")
                 .header("Authorization", "Bearer " + admin))
-            .andExpect(status().isOk());
+            .andExpect(status().isUnprocessableEntity());
         assertThat(jdbc.queryForObject(
-            "SELECT active FROM store WHERE code = ?", Boolean.class, "IN-SMOKE")).isTrue();
+            "SELECT active FROM store WHERE code = ?", Boolean.class, "IN-SMOKE")).isFalse();
+    }
+
+    @Test
+    @DisplayName("store list search, filtering and paging are server-side")
+    void store_list_is_searchable_and_paged() throws Exception {
+        String admin = token("list-admin@example.com", StaffRoles.ADMIN);
+        mvc.perform(as(post("/admin/v1/stores"), admin, Map.of(
+                "code", "IN-LIST-ONE", "name", "List Search One", "defaultLocale", "en-IN",
+                "defaultCurrency", "INR", "country", "IN", "timezone", "Asia/Kolkata",
+                "returnWindowDays", 7)))
+            .andExpect(status().isOk());
+
+        mvc.perform(get("/admin/v1/stores")
+                .param("q", "LIST-ONE")
+                .param("status", "DRAFT")
+                .param("country", "IN")
+                .param("page", "0")
+                .param("size", "1")
+                .header("Authorization", "Bearer " + admin))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.length()").value(1))
+            .andExpect(jsonPath("$.data[0].code").value("IN-LIST-ONE"))
+            .andExpect(jsonPath("$.page.number").value(0))
+            .andExpect(jsonPath("$.page.size").value(1))
+            .andExpect(jsonPath("$.page.totalElements").value(1));
+    }
+
+    @Test
+    @DisplayName("draft stores can be duplicated and deleted while archived stores are terminal")
+    void lifecycle_rules_are_enforced() throws Exception {
+        String admin = token("lifecycle-admin@example.com", StaffRoles.ADMIN);
+        mvc.perform(as(post("/admin/v1/stores"), admin, Map.of(
+                "code", "IN-LIFE", "name", "Lifecycle Source", "defaultLocale", "en-IN",
+                "defaultCurrency", "INR", "country", "IN", "timezone", "Asia/Kolkata",
+                "returnWindowDays", 7)))
+            .andExpect(status().isOk());
+
+        mvc.perform(as(post("/admin/v1/stores/IN-LIFE/duplicate"), admin,
+                Map.of("code", "IN-LIFE-COPY", "name", "Lifecycle Copy")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("DRAFT"));
+
+        mvc.perform(delete("/admin/v1/stores/IN-LIFE-COPY")
+                .header("Authorization", "Bearer " + admin))
+            .andExpect(status().isOk());
+
+        mvc.perform(as(patch("/admin/v1/stores/IN-LIFE/status"), admin,
+                Map.of("status", "ARCHIVED")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("ARCHIVED"));
+
+        mvc.perform(as(patch("/admin/v1/stores/IN-LIFE/status"), admin,
+                Map.of("status", "ACTIVE")))
+            .andExpect(status().isConflict());
+        mvc.perform(delete("/admin/v1/stores/IN-LIFE")
+                .header("Authorization", "Bearer " + admin))
+            .andExpect(status().isConflict());
     }
 
     @Test

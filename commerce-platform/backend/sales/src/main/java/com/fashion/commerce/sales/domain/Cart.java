@@ -21,6 +21,36 @@ import java.util.*;
 public class Cart extends BaseEntity {
 
     @Column(name = "store_id", nullable = false)   private UUID storeId;
+
+    /**
+     * A reference a person can read out.
+     *
+     * <p>Assigned at creation and never changed, so the number a shopper quotes
+     * to support still finds the same basket an hour later.
+     */
+    @Column(name = "cart_number", nullable = false, length = 30) private String cartNumber;
+
+    /**
+     * The B2B account this basket is being built for.
+     *
+     * <p>Copied from the customer, never accepted from the request: a client that
+     * could name its own organization could name somebody else's, and contract
+     * pricing and budget checks both read this.
+     */
+    @Column(name = "organization_id")              private UUID organizationId;
+
+    /**
+     * The commercial context this cart was priced against.
+     *
+     * <p>Nullable because a cart created on the legacy {@code X-Store} path has
+     * no market, and because carts that predate markets must stay loadable.
+     * Recorded so a market change can be <em>detected</em> — without it there is
+     * nothing to compare against and the cart is silently reused.
+     */
+    @Column(name = "website_id")        private UUID websiteId;
+    @Column(name = "market_id")         private UUID marketId;
+    @Column(name = "website_market_id") private UUID websiteMarketId;
+    @Column(name = "country", length = 2) private String country;
     @Column(name = "customer_id")                  private UUID customerId;
     @Column(name = "guest_token", length = 64)     private String guestToken;
     @Column(name = "guest_email", length = 255)    private String guestEmail;
@@ -74,6 +104,38 @@ public class Cart extends BaseEntity {
     }
 
     public UUID getStoreId() { return storeId; }
+    public String getCartNumber() { return cartNumber; }
+    public UUID getOrganizationId() { return organizationId; }
+
+    /** Set once at creation; a cart's identity does not move. */
+    void assignNumber(String cartNumber) { this.cartNumber = cartNumber; }
+    void assignOrganization(UUID organizationId) { this.organizationId = organizationId; }
+    public UUID getWebsiteId() { return websiteId; }
+    public UUID getMarketId() { return marketId; }
+    public UUID getWebsiteMarketId() { return websiteMarketId; }
+    public String getCountry() { return country; }
+
+    /** Records which market priced this cart. */
+    public void bindContext(UUID websiteId, UUID marketId, UUID websiteMarketId, String country) {
+        this.websiteId = websiteId;
+        this.marketId = marketId;
+        this.websiteMarketId = websiteMarketId;
+        this.country = country;
+    }
+
+    /**
+     * Moves the cart to a new market and currency.
+     *
+     * <p>Deliberately not a plain setter: changing the market invalidates every
+     * line's price, so callers go through {@code CartMarketChangeService}, which
+     * revalidates and reprices. This exists for that service to call.
+     */
+    public void moveToMarket(UUID websiteId, UUID marketId, UUID websiteMarketId,
+                             String country, String currency) {
+        bindContext(websiteId, marketId, websiteMarketId, country);
+        this.currency = currency;
+        this.calculated = false;
+    }
     public UUID getCustomerId() { return customerId; }
     public String getGuestToken() { return guestToken; }
     public UUID getDeliveryAddressId() { return deliveryAddressId; }

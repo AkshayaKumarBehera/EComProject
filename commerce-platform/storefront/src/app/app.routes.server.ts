@@ -1,28 +1,23 @@
 import { RenderMode, ServerRoute } from '@angular/ssr';
-import { MARKETS } from './core/store-context';
 
 /**
  * Server rendering strategy.
  *
- * <p>The market set is small, known and changes rarely, so every market's home
- * page is prerendered at build time rather than rendered per request. That gives
- * the fastest possible first paint on the page most organic traffic lands on —
- * which matters more here than anywhere else, because this storefront is browsed
- * on mid-range Android over patchy mobile data.
+ * <p>Home pages were prerendered per market while the market set was a constant
+ * in this bundle. It is now a table an operator writes to: a store gets its URL
+ * in the Backoffice, and the build has no way to know the set — so the home page
+ * renders per request instead. The first paint costs a server render that it did
+ * not before, which is the price of not needing a deploy to launch a store.
  *
- * <p>Product and category pages will be `RenderMode.Server` instead: their
- * content changes with price and stock, and prerendering would serve a figure
- * the customer cannot be charged.
+ * <p>Product and category pages are `RenderMode.Server` for a different reason:
+ * their content changes with price and stock, and prerendering would serve a
+ * figure the customer cannot be charged.
  */
 export const serverRoutes: ServerRoute[] = [
   // Operator-only and behind its own auth; nothing here should ever be
   // server-rendered or crawled.
   { path: 'backoffice/**', renderMode: RenderMode.Client },
-  {
-    path: ':market',
-    renderMode: RenderMode.Prerender,
-    getPrerenderParams: async () => MARKETS.map(market => ({ market: market.urlPrefix })),
-  },
+  { path: ':market', renderMode: RenderMode.Server },
   // Category pages are rendered per request, not prerendered: their contents
   // change with price, stock and publication, and a prerendered grid would show
   // figures the customer cannot be charged.

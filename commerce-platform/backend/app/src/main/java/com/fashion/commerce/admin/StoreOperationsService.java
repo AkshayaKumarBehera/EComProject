@@ -6,6 +6,7 @@ import com.fashion.commerce.store.api.StoreAdminService;
 import com.fashion.commerce.store.api.StoreAdminService.CheckoutConfiguration;
 import com.fashion.commerce.store.api.StoreAdminService.StoreView;
 import com.fashion.commerce.store.api.StoreAdminService.TaxConfiguration;
+import com.fashion.commerce.store.api.StoreStatus;
 import com.fashion.commerce.store.api.StoreChannelService;
 import com.fashion.commerce.store.api.StoreChannelService.ChannelCommand;
 import com.fashion.commerce.store.api.StoreChannelService.ChannelView;
@@ -94,9 +95,16 @@ public class StoreOperationsService {
 
     @Transactional
     public void updateStore(String code, String name, String country, String timezone,
-                            int returnWindowDays, long expectedVersion) {
-        stores.update(code, name, country, timezone, returnWindowDays, expectedVersion);
-        audit.record("STORE_UPDATED", "STORE", code, Map.of("name", name));
+                            int returnWindowDays, String themeCode, String urlPath,
+                            long expectedVersion) {
+        stores.update(code, name, country, timezone, returnWindowDays, themeCode, urlPath,
+            expectedVersion);
+        // The theme is audited when it was actually supplied, because it changes
+        // what every shopper sees and "the site looked wrong on Tuesday" needs an
+        // answer. An omitted theme changed nothing, so it records nothing.
+        audit.record("STORE_UPDATED", "STORE", code, themeCode == null || themeCode.isBlank()
+            ? Map.of("name", name)
+            : Map.of("name", name, "themeCode", themeCode));
     }
 
     @Transactional
@@ -123,6 +131,26 @@ public class StoreOperationsService {
     public void deactivateStore(String code) {
         stores.deactivate(code);
         audit.record("STORE_DEACTIVATED", "STORE", code, Map.of());
+    }
+
+    @Transactional
+    public StoreView changeStoreStatus(String code, StoreStatus status) {
+        StoreView updated = stores.changeStatus(code, status);
+        audit.record("STORE_STATUS_CHANGED", "STORE", code, Map.of("status", status.name()));
+        return updated;
+    }
+
+    @Transactional
+    public StoreView duplicateStore(String code, String newCode, String newName) {
+        StoreView duplicate = stores.duplicate(code, newCode, newName);
+        audit.record("STORE_DUPLICATED", "STORE", duplicate.code(), Map.of("source", code));
+        return duplicate;
+    }
+
+    @Transactional
+    public void deleteStore(String code) {
+        stores.delete(code);
+        audit.record("STORE_DELETED", "STORE", code, Map.of());
     }
 
     @Transactional

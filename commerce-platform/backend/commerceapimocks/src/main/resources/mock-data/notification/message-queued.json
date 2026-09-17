@@ -1,0 +1,6 @@
+{
+  "messageId": "{{messageId}}",
+  "channel": "{{channel}}",
+  "status": "QUEUED",
+  "acceptedAt": "{{acceptedAt}}"
+}

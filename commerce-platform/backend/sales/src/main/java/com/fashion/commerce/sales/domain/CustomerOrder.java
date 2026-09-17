@@ -48,6 +48,27 @@ public class CustomerOrder extends BaseEntity {
     @Column(name = "fulfilment_type", nullable = false, length = 20)
     private String fulfilmentType = "DELIVERY";
 
+    @Column(name = "pickup_warehouse_id") private UUID pickupWarehouseId;
+
+    /**
+     * The commercial context as it stood when the order was placed.
+     *
+     * <p>Frozen. Never recomputed from current website configuration: an order's
+     * market decided its prices, its tax and its delivery options, and deriving
+     * it later from a configuration that has since changed would rewrite history
+     * — a year-old invoice would stop matching the order beside it.
+     *
+     * <p>The codes are stored alongside the ids on purpose. An id answers "which
+     * row"; a code answers "which market" to a human reading the order later, and
+     * survives the market being archived or renamed.
+     */
+    @Column(name = "website_id")        private UUID websiteId;
+    @Column(name = "market_id")         private UUID marketId;
+    @Column(name = "website_market_id") private UUID websiteMarketId;
+    @Column(name = "channel_id")        private UUID channelId;
+    @Column(name = "market_code", length = 60)  private String marketCode;
+    @Column(name = "website_code", length = 60) private String websiteCode;
+
     @Column(name = "subtotal",       nullable = false) private BigDecimal subtotal;
     @Column(name = "discount_total", nullable = false) private BigDecimal discountTotal = BigDecimal.ZERO;
     @Column(name = "tax_total",      nullable = false) private BigDecimal taxTotal = BigDecimal.ZERO;
@@ -79,6 +100,31 @@ public class CustomerOrder extends BaseEntity {
     public String getOrderNumber() { return orderNumber; }
     public UUID getStoreId() { return storeId; }
     public String getStatus() { return status; }
+    public String getFulfilmentType() { return fulfilmentType; }
+    public UUID getPickupWarehouseId() { return pickupWarehouseId; }
+    public UUID getWebsiteId() { return websiteId; }
+    public UUID getMarketId() { return marketId; }
+    public UUID getWebsiteMarketId() { return websiteMarketId; }
+    public UUID getChannelId() { return channelId; }
+    public String getMarketCode() { return marketCode; }
+    public String getWebsiteCode() { return websiteCode; }
+
+    /**
+     * Copies the cart's context onto the order, once.
+     *
+     * <p>Package-private and write-once by convention: nothing outside placement
+     * should ever change an order's market, because the money has already been
+     * calculated against it.
+     */
+    void freezeContext(UUID websiteId, UUID marketId, UUID websiteMarketId, UUID channelId,
+                       String websiteCode, String marketCode) {
+        this.websiteId = websiteId;
+        this.marketId = marketId;
+        this.websiteMarketId = websiteMarketId;
+        this.channelId = channelId;
+        this.websiteCode = websiteCode;
+        this.marketCode = marketCode;
+    }
 
     /**
      * Called only after {@code FulfilmentProcessService.signal} has already
@@ -134,6 +180,11 @@ public class CustomerOrder extends BaseEntity {
     }
 
     void setSourceCart(UUID cartId) { this.sourceCartId = cartId; }
+
+    void setFulfilment(String fulfilmentType, UUID pickupWarehouseId) {
+        this.fulfilmentType = fulfilmentType;
+        this.pickupWarehouseId = pickupWarehouseId;
+    }
 
     void setPayment(String paymentMethod, BigDecimal codSurcharge) {
         this.paymentMethod = paymentMethod;

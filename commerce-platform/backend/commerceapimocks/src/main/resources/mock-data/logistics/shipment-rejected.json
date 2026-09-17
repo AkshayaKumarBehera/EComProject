@@ -1,0 +1,5 @@
+{
+  "status": "REJECTED",
+  "reasonCode": "{{reasonCode}}",
+  "reason": "{{reason}}"
+}

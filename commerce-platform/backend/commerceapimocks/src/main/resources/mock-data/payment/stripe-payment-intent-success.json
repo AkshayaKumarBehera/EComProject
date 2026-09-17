@@ -1,0 +1,10 @@
+{
+  "id": "{{intentId}}",
+  "object": "payment_intent",
+  "amount": {{amount}},
+  "currency": "{{currency}}",
+  "status": "{{status}}",
+  "capture_method": "manual",
+  "client_secret": "{{intentId}}_secret_mock",
+  "livemode": false
+}

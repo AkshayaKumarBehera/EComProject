@@ -41,6 +41,33 @@ public interface StockLevelRepository extends JpaRepository<StockLevel, UUID> {
         """, nativeQuery = true)
     int availableInStore(@Param("variantId") UUID variantId, @Param("storeId") UUID storeId);
 
+    /**
+     * The same sum, counting only warehouses this market sources from.
+     *
+     * <p>Availability has to agree with sourcing or the storefront lies: stock
+     * sitting in a warehouse the market does not source from is not stock the
+     * shopper can be sold, and showing it produces an order that cannot be
+     * allocated.
+     *
+     * <p>A null market, or a market with no override rows, counts every store
+     * warehouse — the inherit case.
+     */
+    @Query(value = """
+        SELECT COALESCE(SUM(GREATEST(s.quantity_on_hand - s.quantity_reserved - s.safety_stock, 0)), 0)
+          FROM stock_level s
+          JOIN store_warehouse sw ON sw.warehouse_id = s.warehouse_id
+          JOIN warehouse w        ON w.id = s.warehouse_id AND w.active
+         WHERE s.variant_id = :variantId AND sw.store_id = :storeId
+           AND ( CAST(:websiteMarketId AS uuid) IS NULL
+              OR NOT EXISTS (SELECT 1 FROM website_market_warehouse any_row
+                              WHERE any_row.website_market_id = CAST(:websiteMarketId AS uuid))
+              OR EXISTS (SELECT 1 FROM website_market_warehouse pick
+                          WHERE pick.website_market_id = CAST(:websiteMarketId AS uuid)
+                            AND pick.warehouse_id = w.id AND pick.enabled) )
+        """, nativeQuery = true)
+    int availableInMarket(@Param("variantId") UUID variantId, @Param("storeId") UUID storeId,
+                          @Param("websiteMarketId") UUID websiteMarketId);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
         update StockLevel s
@@ -57,6 +84,18 @@ public interface StockLevelRepository extends JpaRepository<StockLevel, UUID> {
          where s.id = :id and s.quantityReserved >= :qty
         """)
     int release(@Param("id") UUID id, @Param("qty") int qty);
+
+    /** Atomically turns a reservation into a completed sale. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+        update StockLevel s
+           set s.quantityOnHand = s.quantityOnHand - :qty,
+               s.quantityReserved = s.quantityReserved - :qty
+         where s.id = :id
+           and s.quantityOnHand >= :qty
+           and s.quantityReserved >= :qty
+        """)
+    int consumeReserved(@Param("id") UUID id, @Param("qty") int qty);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from StockLevel s where s.id = :id")
@@ -95,9 +134,44 @@ public interface StockLevelRepository extends JpaRepository<StockLevel, UUID> {
                                         @Param("storeId") UUID storeId);
 
     default Map<UUID, Integer> availableInStoreBatch(Collection<UUID> variantIds, UUID storeId) {
+        return availableInMarketBatch(variantIds, storeId, null);
+    }
+
+    /**
+     * The bulk read, counting only warehouses this market sources from.
+     *
+     * <p>Exists so a grid's in-stock badges cannot disagree with the product
+     * page's number. The single-variant read was market-aware first, which left
+     * a listing claiming stock the market could not source — the same figure,
+     * two answers, depending only on which page a shopper was looking at.
+     */
+    @Query(value = """
+        SELECT s.variant_id,
+               COALESCE(SUM(GREATEST(s.quantity_on_hand - s.quantity_reserved
+                                     - s.safety_stock, 0)), 0) AS available
+          FROM stock_level s
+          JOIN store_warehouse sw ON sw.warehouse_id = s.warehouse_id
+          JOIN warehouse w ON w.id = s.warehouse_id
+         WHERE s.variant_id = ANY(:variantIds) AND sw.store_id = :storeId
+           AND w.active AND w.sourcing_enabled
+           AND ( CAST(:websiteMarketId AS uuid) IS NULL
+              OR NOT EXISTS (SELECT 1 FROM website_market_warehouse any_row
+                              WHERE any_row.website_market_id = CAST(:websiteMarketId AS uuid))
+              OR EXISTS (SELECT 1 FROM website_market_warehouse pick
+                          WHERE pick.website_market_id = CAST(:websiteMarketId AS uuid)
+                            AND pick.warehouse_id = w.id AND pick.enabled) )
+         GROUP BY s.variant_id
+        """, nativeQuery = true)
+    List<Object[]> availableInMarketRows(@Param("variantIds") UUID[] variantIds,
+                                         @Param("storeId") UUID storeId,
+                                         @Param("websiteMarketId") UUID websiteMarketId);
+
+    default Map<UUID, Integer> availableInMarketBatch(Collection<UUID> variantIds, UUID storeId,
+                                                      UUID websiteMarketId) {
         if (variantIds.isEmpty()) return Map.of();
         Map<UUID, Integer> available = new HashMap<>();
-        for (Object[] row : availableInStoreRows(variantIds.toArray(UUID[]::new), storeId)) {
+        for (Object[] row : availableInMarketRows(variantIds.toArray(UUID[]::new),
+                                                  storeId, websiteMarketId)) {
             available.put((UUID) row[0], ((Number) row[1]).intValue());
         }
         return available;

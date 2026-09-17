@@ -19,7 +19,7 @@ import java.util.UUID;
  * exactly the moment the next begins with no gap and no overlap.
  */
 public record PriceCommand(BigDecimal amount, BigDecimal mrp, String currency,
-                           UUID storeId, UUID segmentId, int minQty,
+                           UUID storeId, UUID marketId, UUID segmentId, int minQty,
                            Instant validFrom, Instant validTo) {
 
     public PriceCommand {
@@ -28,22 +28,28 @@ public record PriceCommand(BigDecimal amount, BigDecimal mrp, String currency,
 
     /** The common case: a base price in one currency, no window, no targeting. */
     public static PriceCommand of(String currency, BigDecimal amount, BigDecimal mrp) {
-        return new PriceCommand(amount, mrp, currency, null, null, 1, null, null);
+        return new PriceCommand(amount, mrp, currency, null, null, null, 1, null, null);
+    }
+
+    /** Targets this price at one market; a market price outranks a store-wide one. */
+    public PriceCommand inMarket(UUID marketId) {
+        return new PriceCommand(amount, mrp, currency, storeId, marketId, segmentId, minQty,
+                                validFrom, validTo);
     }
 
     public PriceCommand inStore(UUID storeId) {
-        return new PriceCommand(amount, mrp, currency, storeId, segmentId, minQty, validFrom, validTo);
+        return new PriceCommand(amount, mrp, currency, storeId, marketId, segmentId, minQty, validFrom, validTo);
     }
 
     public PriceCommand forSegment(UUID segmentId) {
-        return new PriceCommand(amount, mrp, currency, storeId, segmentId, minQty, validFrom, validTo);
+        return new PriceCommand(amount, mrp, currency, storeId, marketId, segmentId, minQty, validFrom, validTo);
     }
 
     public PriceCommand between(Instant from, Instant to) {
-        return new PriceCommand(amount, mrp, currency, storeId, segmentId, minQty, from, to);
+        return new PriceCommand(amount, mrp, currency, storeId, marketId, segmentId, minQty, from, to);
     }
 
     public PriceCommand fromQuantity(int minQty) {
-        return new PriceCommand(amount, mrp, currency, storeId, segmentId, minQty, validFrom, validTo);
+        return new PriceCommand(amount, mrp, currency, storeId, marketId, segmentId, minQty, validFrom, validTo);
     }
 }

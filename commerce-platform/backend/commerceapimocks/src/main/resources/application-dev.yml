@@ -4,6 +4,12 @@ mock:
   allow-request-scenario-override: true
   integrations:
     payment:
+      enabled: true
       delay-ms: 150
     logistics:
+      enabled: true
       delay-ms: 250
+    vendor:
+      enabled: true
+    notification:
+      enabled: true

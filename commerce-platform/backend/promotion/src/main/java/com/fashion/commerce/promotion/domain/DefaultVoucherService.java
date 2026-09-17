@@ -253,7 +253,26 @@ class DefaultVoucherService implements VoucherService {
         return null;
     }
 
+    /**
+     * Same three states as the offers list: no market is unchanged, a market
+     * with no override rows inherits the store's promotions, and a market with
+     * rows runs only those. A coupon whose promotion this market does not run
+     * must not discount a cart placed in it.
+     */
+    private static final String IN_MARKET = """
+           AND ( CAST(? AS uuid) IS NULL
+              OR NOT EXISTS (SELECT 1 FROM website_market_promotion any_row
+                              WHERE any_row.website_market_id = CAST(? AS uuid))
+              OR EXISTS (SELECT 1 FROM website_market_promotion wmp
+                          WHERE wmp.website_market_id = CAST(? AS uuid)
+                            AND wmp.promotion_id = p.id AND wmp.enabled) )
+        """;
+
     private List<CouponRow> load(UUID storeId, String code) {
+        return load(storeId, null, code);
+    }
+
+    private List<CouponRow> load(UUID storeId, UUID websiteMarketId, String code) {
         return jdbc.query("""
             SELECT c.id, c.code, c.name, c.active, c.max_total_redemptions,
                    c.max_redemptions_per_customer,
@@ -265,7 +284,8 @@ class DefaultVoucherService implements VoucherService {
               JOIN promotion p ON p.id = cp.promotion_id
               JOIN promotion_store ps ON ps.promotion_id = p.id AND ps.store_id = ?
              WHERE lower(c.code) = lower(?) AND p.status = 'PUBLISHED'
-            """, this::map, storeId, code);
+            """ + IN_MARKET, this::map, storeId, code,
+            websiteMarketId, websiteMarketId, websiteMarketId);
     }
 
     private List<CouponRow> loadByCode(String code) {

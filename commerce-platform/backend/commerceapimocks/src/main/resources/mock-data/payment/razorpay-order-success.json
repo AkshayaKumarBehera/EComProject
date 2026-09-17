@@ -1,0 +1,12 @@
+{
+  "id": "{{orderId}}",
+  "entity": "order",
+  "amount": {{amount}},
+  "amount_paid": 0,
+  "amount_due": {{amount}},
+  "currency": "{{currency}}",
+  "receipt": "{{receipt}}",
+  "status": "created",
+  "attempts": 0,
+  "created_at": {{createdAt}}
+}

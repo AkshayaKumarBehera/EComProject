@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.time.Instant;
 
 /**
  * Creates and edits a store. {@link StoreDirectory} stays the one every
@@ -30,9 +31,17 @@ public interface StoreAdminService {
                                  String pickupInStoreMode, boolean requestedRetrievalDateEnabled) {}
 
     record StoreView(UUID id, String code, String name, String defaultLocale, String defaultCurrency,
-                     String country, String timezone, int returnWindowDays, boolean active,
+                     String country, String timezone, int returnWindowDays, StoreStatus status, boolean active,
+                     String themeCode, String urlPath, boolean defaultSite,
+                     long websiteCount, Instant createdAt, Instant updatedAt,
                      TaxConfiguration taxConfiguration, CheckoutConfiguration configuration,
                      long rowVersion) {}
+
+    record StorePage(List<StoreView> data, PageMetadata page) {}
+    record PageMetadata(int number, int size, long totalElements, int totalPages) {}
+
+    StorePage search(String query, StoreStatus status, String country,
+                     int page, int size, String sort, String direction);
 
     List<StoreView> listAll();
 
@@ -51,6 +60,7 @@ public interface StoreAdminService {
      *         shape {@code MediaConfigurationService.update} already uses.
      */
     void update(String code, String name, String country, String timezone, int returnWindowDays,
+                String themeCode, String urlPath,
                long expectedVersion);
 
     /**
@@ -66,4 +76,10 @@ public interface StoreAdminService {
 
     /** Never refused — taking a store offline is always allowed. */
     void deactivate(String code);
+
+    StoreView changeStatus(String code, StoreStatus status);
+
+    StoreView duplicate(String code, String newCode, String newName);
+
+    void delete(String code);
 }

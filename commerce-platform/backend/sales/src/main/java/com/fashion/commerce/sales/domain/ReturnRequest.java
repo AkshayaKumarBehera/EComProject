@@ -47,6 +47,7 @@ public class ReturnRequest extends BaseEntity {
     @Column(name = "pickup_tracking_id", length = 120) private String pickupTrackingId;
     @Column(name = "pickup_scheduled_at") private Instant pickupScheduledAt;
     @Column(name = "received_at")         private Instant receivedAt;
+    @Column(name = "received_warehouse_id") private UUID receivedWarehouseId;
 
     @Column(name = "qc_outcome_note", length = 500) private String qcOutcomeNote;
     @Column(name = "qc_by", length = 120)           private String qcBy;
@@ -107,9 +108,10 @@ public class ReturnRequest extends BaseEntity {
 
     public void markInTransit() { moveTo("IN_TRANSIT"); }
 
-    public void markReceived(Instant at) {
+    public void markReceived(Instant at, UUID receivedWarehouseId) {
         moveTo("RECEIVED");
         this.receivedAt = at;
+        this.receivedWarehouseId = receivedWarehouseId;
     }
 
     /** Passes only if every line passed; one damaged garment fails the request. */
@@ -157,6 +159,7 @@ public class ReturnRequest extends BaseEntity {
     public BigDecimal getRefundTotal() { return refundTotal; }
     public Instant getRefundedAt() { return refundedAt; }
     public Instant getReceivedAt() { return receivedAt; }
+    public UUID getReceivedWarehouseId() { return receivedWarehouseId; }
     public String getPickupTrackingId() { return pickupTrackingId; }
     public List<ReturnEntry> getEntries() { return Collections.unmodifiableList(entries); }
 

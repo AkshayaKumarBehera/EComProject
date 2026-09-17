@@ -33,6 +33,7 @@ public class StockReservation {
     public Instant getExpiresAt() { return expiresAt; }
 
     public void confirm() { this.status = "CONFIRMED"; }
+    public void consume() { this.status = "CONSUMED"; }
     public void release() { this.status = "RELEASED"; }
     public void expire()  { this.status = "EXPIRED"; }
     public boolean isActive() { return "HELD".equals(status) || "CONFIRMED".equals(status); }

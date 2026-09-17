@@ -83,7 +83,8 @@ export class StoreEditPageComponent {
   protected readonly loading = signal(!this.isNew);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
-  protected readonly active = signal(true);
+  protected readonly active = signal(false);
+  protected readonly storeStatus = signal<StoreView['status']>('DRAFT');
   protected storeId = '';
   protected rowVersion = 0;
 
@@ -94,6 +95,19 @@ export class StoreEditPageComponent {
   protected country = 'IN';
   protected timezone = 'Asia/Kolkata';
   protected returnWindowDays = 7;
+  protected themeCode = 'kala';
+  protected urlPath = '';
+
+  /**
+   * The themes the storefront bundle ships, mirroring its own `THEMES` list.
+   * A free-text field here would let an operator configure a store against a
+   * theme that does not exist, which the storefront can only answer by falling
+   * back — so the choice is constrained at the point it is made.
+   */
+  protected readonly themes = [
+    { code: 'kala', label: 'Kalā — heritage retail' },
+    { code: 'electronics', label: 'Electronics — consumer technology' },
+  ];
 
   protected taxForm: TaxConfiguration = { netPricing: false, externalTaxEnabled: false, taxEstimationEnabled: false };
   protected configurationForm: CheckoutConfiguration = {
@@ -164,7 +178,8 @@ export class StoreEditPageComponent {
         void this.router.navigate(['/stores', created.code]);
       } else {
         await this.api.update(this.code!, this.name.trim(), this.country.trim(),
-          this.timezone.trim(), this.returnWindowDays, this.rowVersion);
+          this.timezone.trim(), this.returnWindowDays, this.themeCode,
+          this.urlPath.trim().toLowerCase(), this.rowVersion);
         this.notifications.success('Store saved.');
         await this.load(this.code!);
       }
@@ -188,6 +203,37 @@ export class StoreEditPageComponent {
 
   protected async activateStore(): Promise<void> {
     await this.transition(() => this.api.activate(this.code!), 'Store activated.');
+  }
+
+  protected async archiveStore(): Promise<void> {
+    const confirmed = await this.confirmation.confirm({
+      title: 'Archive this store?',
+      message: 'Archived stores remain available for audit but cannot be reopened.',
+      confirmLabel: 'Archive',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
+    await this.transition(() => this.api.changeStatus(this.code!, 'ARCHIVED'), 'Store archived.');
+  }
+
+  protected async deleteStore(): Promise<void> {
+    const confirmed = await this.confirmation.confirm({
+      title: 'Delete this draft store?',
+      message: 'This permanently removes the draft. Configured stores should be archived instead.',
+      confirmLabel: 'Delete draft',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
+    this.busy.set(true);
+    try {
+      await this.api.delete(this.code!);
+      this.notifications.success('Draft store deleted.');
+      await this.router.navigate(['/stores']);
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   // ---------------------------------------------------------------- websites
@@ -524,7 +570,10 @@ export class StoreEditPageComponent {
     this.country = store.country;
     this.timezone = store.timezone;
     this.returnWindowDays = store.returnWindowDays;
+    this.themeCode = store.themeCode;
+    this.urlPath = store.urlPath ?? '';
     this.active.set(store.active);
+    this.storeStatus.set(store.status);
     this.rowVersion = store.rowVersion;
     this.taxForm = { ...store.taxConfiguration };
     this.configurationForm = { ...store.configuration };
@@ -565,7 +614,7 @@ export class StoreEditPageComponent {
     }
   }
 
-  private async transition(action: () => Promise<void>, successMessage: string): Promise<void> {
+  private async transition(action: () => Promise<unknown>, successMessage: string): Promise<void> {
     if (this.busy()) return;
     this.busy.set(true);
     this.error.set(null);
@@ -573,6 +622,7 @@ export class StoreEditPageComponent {
       await action();
       const store = await this.api.one(this.code!);
       this.active.set(store.active);
+      this.storeStatus.set(store.status);
       this.rowVersion = store.rowVersion;
       this.notifications.success(successMessage);
     } catch (failure: unknown) {

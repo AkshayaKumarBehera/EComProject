@@ -1,0 +1,6 @@
+{
+  "id": "{{refundId}}",
+  "object": "refund",
+  "status": "succeeded",
+  "reason": null
+}

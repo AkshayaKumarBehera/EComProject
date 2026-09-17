@@ -18,5 +18,7 @@ public interface WebsiteRepository extends JpaRepository<Website, UUID> {
 
     Page<Website> findByStoreId(UUID storeId, Pageable pageable);
 
+    long countByStoreId(UUID storeId);
+
     long countByStoreIdAndStatus(UUID storeId, com.fashion.commerce.store.api.WebsiteStatus status);
 }

@@ -1,11 +1,16 @@
 package com.fashion.commerce.store.domain;
 
 import com.fashion.commerce.shared.domain.BaseEntity;
+import com.fashion.commerce.shared.error.BusinessException;
+import com.fashion.commerce.store.api.StoreStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 
 import java.math.BigDecimal;
+import java.util.UUID;
 
 /**
  * A sales channel / storefront brand — never a physical location, which is
@@ -23,6 +28,10 @@ import java.math.BigDecimal;
 @Entity
 @Table(name = "store")
 public class Store extends BaseEntity {
+
+    /** Commercial tenant root; physical locations remain separate StoreLocation rows. */
+    @Column(name = "organization_id")
+    private UUID organizationId;
 
     @Column(name = "code", nullable = false, unique = true, length = 60)
     private String code;
@@ -46,7 +55,31 @@ public class Store extends BaseEntity {
     private int returnWindowDays = 7;
 
     @Column(name = "active", nullable = false)
-    private boolean active = true;
+    private boolean active;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 20)
+    private StoreStatus status = StoreStatus.DRAFT;
+
+    /**
+     * The storefront token set this store renders — a code matching a
+     * {@code theme/<code>/tokens.scss} in the storefront bundle, never a colour.
+     * Design values stay with the components that consume them.
+     */
+    @Column(name = "theme_code", nullable = false, length = 40)
+    private String themeCode = "kala";
+
+    /**
+     * The first path segment that selects this store. Null means the store has
+     * no storefront URL of its own — a marketplace-only or call-centre store is
+     * a real case, not an oversight.
+     */
+    @Column(name = "url_path", length = 40)
+    private String urlPath;
+
+    /** The store a bare "/" resolves to; at most one, enforced by partial index. */
+    @Column(name = "is_default", nullable = false)
+    private boolean defaultSite;
 
     // ------------------------------------------------------------------ tax
 
@@ -111,14 +144,43 @@ public class Store extends BaseEntity {
     public String getTimezone() { return timezone; }
     public int getReturnWindowDays() { return returnWindowDays; }
     public boolean isActive() { return active; }
+    public StoreStatus getStatus() { return status; }
+    public UUID getOrganizationId() { return organizationId; }
+    public void assignOrganization(UUID organizationId) { this.organizationId = organizationId; }
+
+    public String getUrlPath() { return urlPath; }
+    public boolean isDefaultSite() { return defaultSite; }
+    /** Blank clears the path, which un-publishes the store's URL rather than leaving a stale one. */
+    public void setUrlPath(String v) {
+        this.urlPath = (v == null || v.isBlank()) ? null : v.trim().toLowerCase();
+    }
+
+    public String getThemeCode() { return themeCode; }
+    /** Blank leaves the current theme rather than rendering an unstyled storefront. */
+    public void setThemeCode(String v) { if (v != null && !v.isBlank()) this.themeCode = v.trim(); }
 
     public void rename(String name) { this.name = name; }
     public void setCountry(String country) { this.country = country; }
     public void setTimezone(String timezone) { this.timezone = timezone; }
     public void setReturnWindowDays(int days) { this.returnWindowDays = days; }
 
-    public void activate() { this.active = true; }
-    public void deactivate() { this.active = false; }
+    public void changeStatus(StoreStatus next) {
+        if (next == status) return;
+        if (status == StoreStatus.ARCHIVED && next != StoreStatus.ARCHIVED) {
+            throw BusinessException.conflict("store.archived", "An archived store cannot be reopened");
+        }
+        if (status == StoreStatus.DRAFT && next == StoreStatus.INACTIVE) {
+            throw BusinessException.conflict("store.invalid_status", "A draft store cannot be deactivated");
+        }
+        if (next == StoreStatus.DRAFT && status != StoreStatus.DRAFT) {
+            throw BusinessException.conflict("store.invalid_status", "A store cannot return to draft");
+        }
+        this.status = next;
+        this.active = next == StoreStatus.ACTIVE;
+    }
+
+    public void activate() { changeStatus(StoreStatus.ACTIVE); }
+    public void deactivate() { changeStatus(StoreStatus.INACTIVE); }
 
     // ------------------------------------------------------------------ tax
 

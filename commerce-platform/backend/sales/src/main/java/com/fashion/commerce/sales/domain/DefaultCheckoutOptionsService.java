@@ -1,8 +1,10 @@
 package com.fashion.commerce.sales.domain;
+import com.fashion.commerce.delivery.api.DeliveryDirectory;
+
+import com.fashion.commerce.delivery.api.DeliveryOption;
 
 import com.fashion.commerce.sales.api.*;
 import com.fashion.commerce.sales.persistence.CartRepository;
-import com.fashion.commerce.sales.persistence.DeliveryCostRepository;
 import com.fashion.commerce.shared.error.BusinessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,9 +19,9 @@ import java.util.UUID;
 class DefaultCheckoutOptionsService implements CheckoutOptionsService {
 
     private final CartRepository carts;
-    private final DeliveryCostRepository delivery;
+    private final DeliveryDirectory delivery;
 
-    DefaultCheckoutOptionsService(CartRepository carts, DeliveryCostRepository delivery) {
+    DefaultCheckoutOptionsService(CartRepository carts, DeliveryDirectory delivery) {
         this.carts = carts;
         this.delivery = delivery;
     }
@@ -92,7 +94,7 @@ class DefaultCheckoutOptionsService implements CheckoutOptionsService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<StoreDeliveryMode> deliveryModesFor(UUID storeId) {
+    public List<com.fashion.commerce.delivery.api.DeliveryMode> deliveryModesFor(UUID storeId) {
         return delivery.storeModes(storeId);
     }
 

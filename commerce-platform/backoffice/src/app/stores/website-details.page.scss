@@ -108,6 +108,10 @@ label { @include ui.field; }
 
   th, td { text-align: left; padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--c-border, #eee); }
   th { color: var(--c-ink-muted); font-weight: var(--w-semibold); text-transform: uppercase; font-size: var(--t-xs); }
+
+  // A domain can offer both Verify and Set primary at once, so the cell lays
+  // its actions out rather than letting them butt together.
+  td.row-actions { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; }
 }
 
 .link {

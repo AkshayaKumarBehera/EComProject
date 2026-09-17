@@ -1,0 +1,9 @@
+{
+  "error": {
+    "code": "{{code}}",
+    "description": "{{description}}",
+    "source": "business",
+    "step": "payment_initiation",
+    "reason": "{{code}}"
+  }
+}

@@ -5,18 +5,41 @@
     <button type="button" class="ghost" (click)="exportCsv()" [disabled]="stores().length === 0">
       Export CSV
     </button>
+    <button type="button" class="ghost" (click)="refresh()">Refresh</button>
     <a class="btn" routerLink="new">New store</a>
   </div>
 </div>
 
 <div class="card">
+  <form class="filters" (submit)="$event.preventDefault(); search()">
+    <label>
+      <span>Search</span>
+      <input name="query" [(ngModel)]="query" placeholder="Store name or code">
+    </label>
+    <label>
+      <span>Status</span>
+      <select name="status" [(ngModel)]="status">
+        <option value="">All statuses</option>
+        <option value="DRAFT">Draft</option>
+        <option value="ACTIVE">Active</option>
+        <option value="INACTIVE">Inactive</option>
+        <option value="ARCHIVED">Archived</option>
+      </select>
+    </label>
+    <label>
+      <span>Country</span>
+      <input name="country" [(ngModel)]="country" maxlength="2" placeholder="IN">
+    </label>
+    <button type="submit" class="filter-button">Apply filters</button>
+  </form>
   @if (loading()) {
     <app-loading-indicator />
   } @else {
     <app-data-grid [columns]="columns" [rows]="stores()" [rowKey]="rowKey"
-                    [totalCount]="stores().length" [page]="0"
-                    [size]="stores().length || 1" [clickableRows]="true"
+                    [totalCount]="totalCount()" [page]="page()"
+                    [size]="size" [sort]="sort()" [clickableRows]="true"
                     [selectable]="true" [bulkActions]="bulkActions"
-                    emptyMessage="No stores yet." (rowClick)="open($event)" />
+                    emptyMessage="No stores match these filters." (rowClick)="open($event)"
+                    (pageChange)="changePage($event)" (sortChange)="changeSort($event)" />
   }
 </div>

@@ -37,12 +37,14 @@ class DefaultProductQueryService implements ProductQueryService {
     private final CatalogListingRepository listings;
     private final ProductStoreRepository productStores;
     private final ProductWebsiteRepository productWebsites;
+    private final com.fashion.commerce.catalog.persistence.ProductMarketRepository productMarkets;
     private final MediaService media;
 
     DefaultProductQueryService(ProductRepository repository, ProductVariantRepository variants,
                                ProductTranslationRepository translations,
                                CatalogListingRepository listings, ProductStoreRepository productStores,
                                ProductWebsiteRepository productWebsites,
+                               com.fashion.commerce.catalog.persistence.ProductMarketRepository productMarkets,
                                MediaService media) {
         this.repository = repository;
         this.variants = variants;
@@ -50,6 +52,7 @@ class DefaultProductQueryService implements ProductQueryService {
         this.listings = listings;
         this.productStores = productStores;
         this.productWebsites = productWebsites;
+        this.productMarkets = productMarkets;
         this.media = media;
     }
 
@@ -63,6 +66,19 @@ class DefaultProductQueryService implements ProductQueryService {
     @Transactional(readOnly = true)
     public Optional<ProductSummary> findByCodeInStore(String code, UUID storeId) {
         return repository.findByCodeVisibleIn(code, storeId).map(this::summarise);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ProductSummary> findByCodeInMarket(String code, UUID storeId, UUID marketId) {
+        return repository.findByCodeVisibleInMarket(code, storeId, marketId).map(this::summarise);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Set<UUID> withdrawnInMarket(UUID marketId, java.util.Collection<UUID> productIds) {
+        if (marketId == null || productIds == null || productIds.isEmpty()) return java.util.Set.of();
+        return java.util.Set.copyOf(productMarkets.withdrawnIn(marketId, productIds));
     }
 
     @Override

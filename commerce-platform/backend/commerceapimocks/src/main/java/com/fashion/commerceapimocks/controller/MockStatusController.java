@@ -1,10 +1,10 @@
 package com.fashion.commerceapimocks.controller;
 
 import com.fashion.commerceapimocks.configuration.MockProperties;
+import com.fashion.commerceapimocks.configuration.MockServerProperties;
 import com.fashion.commerceapimocks.scenario.MockScenario;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -27,15 +27,12 @@ import java.util.Map;
 class MockStatusController {
 
     private final MockProperties properties;
-    private final String port;
-    private final String version;
+    private final MockServerProperties server;
 
     MockStatusController(MockProperties properties,
-                         @Value("${server.port:9090}") String port,
-                         @Value("${mock.version:1.0.0}") String version) {
+                         MockServerProperties server) {
         this.properties = properties;
-        this.port = port;
-        this.version = version;
+        this.server = server;
     }
 
     @Operation(summary = "Server status")
@@ -44,8 +41,8 @@ class MockStatusController {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("application", "commerceapimocks");
         body.put("status", properties.isEnabled() ? "UP" : "DISABLED");
-        body.put("version", version);
-        body.put("port", Integer.parseInt(port));
+        body.put("version", properties.getVersion());
+        body.put("port", server.getPort());
         body.put("requestScenarioOverrideAllowed", properties.isAllowRequestScenarioOverride());
         return body;
     }
@@ -57,7 +54,9 @@ class MockStatusController {
         List.of("payment", "logistics", "vendor", "notification").forEach(integration -> {
             Map<String, Object> current = new LinkedHashMap<>();
             current.put("scenario", properties.scenarioFor(integration));
+            current.put("enabled", properties.isIntegrationEnabled(integration));
             current.put("delayMs", properties.delayMsFor(integration));
+            current.put("timeoutMs", properties.timeoutMsFor(integration));
             active.put(integration, current);
         });
 

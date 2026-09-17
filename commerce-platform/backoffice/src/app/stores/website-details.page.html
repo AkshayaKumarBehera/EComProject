@@ -55,13 +55,17 @@
                 <tr>
                   <td>{{ d.domain }} @if (d.primary) { <span class="pill">PRIMARY</span> }</td>
                   <td>{{ d.verified ? 'Verified' : 'Unverified' }}</td>
-                  <td>
+                  <!-- Independent conditions, not a chain: verifying and promoting are
+                       separate operations server-side, and a domain added during a
+                       migration is normally verified first and promoted afterwards. -->
+                  <td class="row-actions">
+                    @if (!d.verified) {
+                      <button type="button" class="link" [disabled]="busy()" (click)="verifyDomain(d)">Verify</button>
+                    }
                     @if (!d.primary) {
                       <button type="button" class="link" [disabled]="busy()" (click)="setPrimaryDomain(d)">
                         Set primary
                       </button>
-                    } @else if (!d.verified) {
-                      <button type="button" class="link" [disabled]="busy()" (click)="verifyDomain(d)">Verify</button>
                     }
                   </td>
                   <td>

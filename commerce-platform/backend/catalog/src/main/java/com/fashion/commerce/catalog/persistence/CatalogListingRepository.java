@@ -84,6 +84,24 @@ public class CatalogListingRepository {
     private record Sql(String text, List<Object> params) {}
 
     /**
+     * Excludes products withdrawn in the shopper's market.
+     *
+     * <p>No null guard is needed and none is written: with a null market id the
+     * inner query matches no rows, so {@code NOT EXISTS} is true for everything
+     * and the predicate filters nothing. That is exactly the store-wide
+     * behaviour every caller had before markets existed.
+     *
+     * <p>One fragment, applied everywhere a listing decides what a shopper can
+     * see, so the grid, its count and its facets cannot disagree about a
+     * withdrawal — the same reason the sellable CTE is shared at all.
+     */
+    private static final String NOT_WITHDRAWN_IN_MARKET = """
+                 AND NOT EXISTS (SELECT 1 FROM product_market pm
+                                  WHERE pm.product_id = p.id AND pm.market_id = ?
+                                    AND NOT pm.available)
+        """;
+
+    /**
      * The sellable set for a listing: products visible in the store, in scope,
      * carrying a price a member of the public can be charged, and matching the
      * customer's filters.
@@ -99,13 +117,14 @@ public class CatalogListingRepository {
      * excluded outright: a price only some customers can be charged must never
      * order, filter or populate a public listing.
      */
-    private Sql sellable(Collection<UUID> categoryIds, UUID storeId, String currency,
+    private Sql sellable(Collection<UUID> categoryIds, UUID storeId, UUID marketId, String currency,
                          ProductFilter filter) {
         List<Object> params = new ArrayList<>();
         StringBuilder attributeClauses = new StringBuilder();
 
         params.add(storeId);
         params.add(categoryIds.toArray(UUID[]::new));
+        params.add(marketId);
 
         // One EXISTS per selected facet: OR within it, AND across facets. A
         // single join with an IN list would instead match a product that is
@@ -163,6 +182,7 @@ public class CatalogListingRepository {
 
         params.add(currency);
         params.add(storeId);
+        params.add(marketId);   // pr.market_id filter
 
         String priceClause = "";
         if (filter.priceMin() != null) { priceClause += " AND MIN(amount) >= ?"; }
@@ -187,12 +207,18 @@ public class CatalogListingRepository {
                WHERE p.status = 'ACTIVE'
                  AND EXISTS (SELECT 1 FROM product_category pc
                               WHERE pc.product_id = p.id AND pc.category_id = ANY(?))
+"""
+            + NOT_WITHDRAWN_IN_MARKET + """
             %s
             ), candidate AS (
               SELECT pv.product_id, pv.id AS variant_id, pr.amount, pr.mrp,
                      (CASE WHEN pr.variant_id IS NOT NULL THEN 100
                            WHEN pr.product_id IS NOT NULL THEN 50 ELSE 10 END)
-                   + (CASE WHEN pr.store_id IS NOT NULL THEN 5 ELSE 0 END) AS specificity
+                   + (CASE WHEN pr.store_id IS NOT NULL THEN 5 ELSE 0 END)
+                   -- Market outranks store, mirroring PriceRow.specificity()'s +8.
+                   -- Without it a listing would show the store-wide figure while
+                   -- the product page shows the market one.
+                   + (CASE WHEN pr.market_id IS NOT NULL THEN 8 ELSE 0 END) AS specificity
                 FROM product_variant pv
                 JOIN price_row pr ON (pr.variant_id = pv.id OR pr.product_id = pv.product_id)
                WHERE pv.product_id IN (SELECT id FROM scope)
@@ -201,6 +227,9 @@ public class CatalogListingRepository {
                  AND pr.min_qty <= 1
                  AND pr.segment_id IS NULL
                  AND (pr.store_id IS NULL OR pr.store_id = ?)
+                 -- Without this another market's price is a candidate here, and
+                 -- India's figure could set a UK listing's "from" price.
+                 AND (pr.market_id IS NULL OR pr.market_id = ?)
                  AND (pr.valid_from IS NULL OR pr.valid_from <= now())
                  AND (pr.valid_to   IS NULL OR pr.valid_to   >= now())
             ), best AS (
@@ -217,10 +246,10 @@ public class CatalogListingRepository {
         return new Sql(text, params);
     }
 
-    public long countInCategories(Collection<UUID> categoryIds, UUID storeId,
+    public long countInCategories(Collection<UUID> categoryIds, UUID storeId, UUID marketId,
                                   String currency, ProductFilter filter) {
         if (categoryIds.isEmpty()) return 0;
-        Sql cte = sellable(categoryIds, storeId, currency, filter);
+        Sql cte = sellable(categoryIds, storeId, marketId, currency, filter);
         Long total = jdbc.queryForObject(cte.text() + """
             SELECT count(*) FROM scope s JOIN priced ON priced.product_id = s.id
             """, Long.class, cte.params().toArray());
@@ -236,12 +265,12 @@ public class CatalogListingRepository {
      * been chosen by date, so "price low to high" produced a page 2 cheaper than
      * page 1.
      */
-    public List<ListingRow> listInCategories(Collection<UUID> categoryIds, UUID storeId,
+    public List<ListingRow> listInCategories(Collection<UUID> categoryIds, UUID storeId, UUID marketId,
                                              String currency, ProductFilter filter,
                                              String locale, String fallbackLocale,
                                              String orderBy, int limit, int offset) {
         if (categoryIds.isEmpty()) return List.of();
-        Sql cte = sellable(categoryIds, storeId, currency, filter);
+        Sql cte = sellable(categoryIds, storeId, marketId, currency, filter);
         List<Object> params = new ArrayList<>(cte.params());
         params.add(locale); params.add(fallbackLocale); params.add(limit); params.add(offset);
 
@@ -301,11 +330,11 @@ public class CatalogListingRepository {
      * <p>size/color/category/collection branch to their own table family —
      * see the equivalent branch in {@link #sellable}.
      */
-    public List<FacetCount> facetCounts(Collection<UUID> categoryIds, UUID storeId,
+    public List<FacetCount> facetCounts(Collection<UUID> categoryIds, UUID storeId, UUID marketId,
                                         String currency, ProductFilter filter,
                                         String attributeCode, String locale, String fallbackLocale) {
         if (categoryIds.isEmpty()) return List.of();
-        Sql cte = sellable(categoryIds, storeId, currency, filter.without(attributeCode));
+        Sql cte = sellable(categoryIds, storeId, marketId, currency, filter.without(attributeCode));
 
         return switch (attributeCode) {
             case "sizes", "colors" -> {
@@ -471,14 +500,16 @@ public class CatalogListingRepository {
      * Segment-targeted rows are excluded outright — a price only some customers
      * can be charged must never appear on a public listing.
      */
-    public List<PriceRow> priceRanges(Collection<UUID> productIds, UUID storeId, String currency) {
+    public List<PriceRow> priceRanges(Collection<UUID> productIds, UUID storeId, UUID marketId,
+                                      String currency) {
         if (productIds.isEmpty()) return List.of();
         return jdbc.query("""
             WITH candidate AS (
               SELECT pv.product_id, pv.id AS variant_id, pr.amount, pr.mrp,
                      (CASE WHEN pr.variant_id IS NOT NULL THEN 100
                            WHEN pr.product_id IS NOT NULL THEN 50 ELSE 10 END)
-                   + (CASE WHEN pr.store_id IS NOT NULL THEN 5 ELSE 0 END) AS specificity
+                   + (CASE WHEN pr.store_id IS NOT NULL THEN 5 ELSE 0 END)
+                   + (CASE WHEN pr.market_id IS NOT NULL THEN 8 ELSE 0 END) AS specificity
                 FROM product_variant pv
                 JOIN price_row pr
                   ON (pr.variant_id = pv.id OR pr.product_id = pv.product_id)
@@ -488,6 +519,7 @@ public class CatalogListingRepository {
                  AND pr.min_qty <= 1
                  AND pr.segment_id IS NULL
                  AND (pr.store_id IS NULL OR pr.store_id = ?)
+                 AND (pr.market_id IS NULL OR pr.market_id = ?)
                  AND (pr.valid_from IS NULL OR pr.valid_from <= now())
                  AND (pr.valid_to   IS NULL OR pr.valid_to   >= now())
             ), best AS (
@@ -502,7 +534,7 @@ public class CatalogListingRepository {
             (rs, n) -> new PriceRow(rs.getObject("product_id", UUID.class),
                 rs.getBigDecimal("price_from"), rs.getBigDecimal("price_to"),
                 rs.getBigDecimal("highest_mrp")),
-            productIds.toArray(UUID[]::new), currency, storeId);
+            productIds.toArray(UUID[]::new), currency, storeId, marketId);
     }
 
     /**

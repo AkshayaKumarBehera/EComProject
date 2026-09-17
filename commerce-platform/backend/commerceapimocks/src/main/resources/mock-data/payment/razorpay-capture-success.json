@@ -1,0 +1,8 @@
+{
+  "id": "{{paymentId}}",
+  "entity": "payment",
+  "status": "captured",
+  "captured": true,
+  "amount": {{amount}},
+  "currency": "{{currency}}"
+}

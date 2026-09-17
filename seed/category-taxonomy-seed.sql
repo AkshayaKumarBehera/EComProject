@@ -1,9 +1,9 @@
 -- ============================================================================
 -- Seed: the merchandising taxonomy.
 --
--- Three levels: department -> group -> garment type. Depth is deliberate — an
--- Indian ethnic-wear catalogue does not fit two levels ("Women > Kurtas" leaves
--- nowhere for accessories), and four makes the mega menu unnavigable on a phone.
+-- Apparel is the department root. Beneath it, the shopper-facing navigation is
+-- gender/age group -> group -> garment type, with one additional level where a
+-- garment family needs it (Kurtas -> Long/Short/Sets).
 --
 -- "Collections" sits beside Clothing rather than beneath it, because a
 -- collection cuts across garment types: the festive edit contains kurtas, sarees
@@ -18,12 +18,15 @@ INSERT INTO locale (code, name) VALUES ('en-IN', 'English (India)') ON CONFLICT 
 
 -- ---------------------------------------------------------------- categories
 INSERT INTO category (code) VALUES
-  ('women'), ('women-clothing'), ('kurtas'), ('kurtis'), ('sarees'), ('dresses'),
-  ('tops'), ('bottom-wear'),
-  ('women-accessories'), ('bags'), ('jewellery'), ('scarves'),
+  ('apparel'),
+  ('women'), ('women-clothing'), ('kurtas'), ('long-kurtas'), ('short-kurtas'), ('kurta-sets'),
+  ('kurtis'), ('sarees'), ('dresses'), ('jumpsuits'), ('blouses'), ('tunics'), ('tops'),
+  ('bottom-wear'), ('dupattas'),
+  ('women-accessories'), ('bags'), ('jewellery'), ('scarves'), ('women-footwear'),
   ('women-collections'),
 
-  ('men'), ('men-clothing'), ('men-kurtas'), ('shirts'), ('trousers'), ('nehru-jackets'),
+  ('men'), ('men-clothing'), ('men-kurtas'), ('shirts'), ('t-shirts'), ('trousers'), ('jeans'),
+  ('jackets'), ('nehru-jackets'), ('waistcoats'),
   ('men-accessories'), ('stoles'), ('footwear'),
   ('men-collections'),
 
@@ -39,14 +42,18 @@ ON CONFLICT (code) DO NOTHING;
 INSERT INTO category_translation (category_id, locale, name)
 SELECT c.id, 'en-IN', v.name
   FROM (VALUES
+    ('apparel','Apparel'),
     ('women','Women'), ('women-clothing','Clothing'), ('kurtas','Kurtas'),
-    ('kurtis','Kurtis'), ('sarees','Sarees'), ('dresses','Dresses'),
-    ('tops','Tops'), ('bottom-wear','Bottom Wear'),
+    ('long-kurtas','Long Kurtas'), ('short-kurtas','Short Kurtas'), ('kurta-sets','Kurta Sets'),
+    ('kurtis','Kurtis'), ('sarees','Sarees'), ('dresses','Dresses'), ('jumpsuits','Jumpsuits'),
+    ('blouses','Blouses'), ('tunics','Tunics'), ('tops','Tops'), ('bottom-wear','Bottomwear'),
+    ('dupattas','Dupattas'),
     ('women-accessories','Accessories'), ('bags','Bags'), ('jewellery','Jewellery'),
-    ('scarves','Scarves & Dupattas'), ('women-collections','Collections'),
+    ('scarves','Scarves'), ('women-footwear','Footwear'), ('women-collections','Collections'),
 
     ('men','Men'), ('men-clothing','Clothing'), ('men-kurtas','Kurtas'),
-    ('shirts','Shirts'), ('trousers','Trousers'), ('nehru-jackets','Nehru Jackets'),
+    ('shirts','Shirts'), ('t-shirts','T-Shirts'), ('trousers','Trousers'), ('jeans','Jeans'),
+    ('jackets','Jackets'), ('nehru-jackets','Nehru Jackets'), ('waistcoats','Waistcoats'),
     ('men-accessories','Accessories'), ('stoles','Stoles'), ('footwear','Footwear'),
     ('men-collections','Collections'),
 
@@ -66,11 +73,10 @@ ON CONFLICT (category_id, locale) DO UPDATE SET name = EXCLUDED.name;
 -- ------------------------------------------------------- department order
 -- Roots have no parent edge, so their order cannot come from one. Without this
 -- the same alphabetical fallback that would put "Bottom Wear" above "Kurtas"
--- puts "Home & Lifestyle" ahead of "Women".
+-- puts "Home & Lifestyle" ahead of "Apparel".
 UPDATE category SET position = v.position
   FROM (VALUES
-    ('new-in', 10), ('women', 20), ('men', 30),
-    ('kids', 40), ('home-lifestyle', 50), ('sale', 60)
+    ('new-in', 10), ('apparel', 20), ('home-lifestyle', 30), ('sale', 40)
   ) AS v(code, position)
  WHERE category.code = v.code;
 
@@ -80,20 +86,26 @@ UPDATE category SET position = v.position
 INSERT INTO category_parent (category_id, parent_id, position)
 SELECT child.id, parent.id, v.position
   FROM (VALUES
+    -- Apparel
+    ('women','apparel',10), ('men','apparel',20), ('kids','apparel',30),
+
     -- Women
     ('women-clothing','women',10), ('women-accessories','women',20),
-    ('women-collections','women',30),
+    ('jewellery','women',30), ('women-footwear','women',40), ('women-collections','women',50),
     ('kurtas','women-clothing',10), ('kurtis','women-clothing',20),
-    ('sarees','women-clothing',30), ('dresses','women-clothing',40),
-    ('tops','women-clothing',50), ('bottom-wear','women-clothing',60),
-    ('bags','women-accessories',10), ('jewellery','women-accessories',20),
-    ('scarves','women-accessories',30),
+    ('sarees','women-clothing',30), ('dresses','women-clothing',40), ('jumpsuits','women-clothing',50),
+    ('blouses','women-clothing',60), ('tunics','women-clothing',70), ('tops','women-clothing',80),
+    ('bottom-wear','women-clothing',90), ('dupattas','women-clothing',100),
+    ('long-kurtas','kurtas',10), ('short-kurtas','kurtas',20), ('kurta-sets','kurtas',30),
+    ('bags','women-accessories',10), ('scarves','women-accessories',20),
 
     -- Men
     ('men-clothing','men',10), ('men-accessories','men',20), ('men-collections','men',30),
-    ('men-kurtas','men-clothing',10), ('shirts','men-clothing',20),
-    ('trousers','men-clothing',30), ('nehru-jackets','men-clothing',40),
-    ('stoles','men-accessories',10), ('footwear','men-accessories',20),
+    ('footwear','men',40),
+    ('men-kurtas','men-clothing',10), ('shirts','men-clothing',20), ('t-shirts','men-clothing',30),
+    ('trousers','men-clothing',40), ('jeans','men-clothing',50), ('jackets','men-clothing',60),
+    ('waistcoats','men-clothing',70), ('nehru-jackets','jackets',10),
+    ('stoles','men-accessories',10),
 
     -- Kids
     ('boys','kids',10), ('girls','kids',20), ('kids-accessories','kids',30),
@@ -112,8 +124,17 @@ SELECT child.id, parent.id, v.position
   JOIN category parent ON parent.code = v.parent_code
 ON CONFLICT (category_id, parent_id) DO UPDATE SET position = EXCLUDED.position;
 
--- Top level is whatever has no parent row: Women, Men, Kids, Home & Lifestyle,
--- New Arrivals and Sale. 'festive' and 'handloom' deliberately are NOT top-level
+-- Re-parent existing categories when this seed upgrades a database that used
+-- the earlier navigation. The DAG can technically retain both edges, but the
+-- requested menu has Jewellery and Men's Footwear at their department level.
+DELETE FROM category_parent cp
+ USING category child, category parent
+ WHERE cp.category_id = child.id AND cp.parent_id = parent.id
+   AND ((child.code = 'jewellery' AND parent.code = 'women-accessories')
+     OR (child.code = 'footwear' AND parent.code = 'men-accessories'));
+
+-- Top level is whatever has no parent row: Apparel, Home & Lifestyle, New
+-- Arrivals and Sale. 'festive' and 'handloom' deliberately are NOT top-level
 -- — they hang under each department's Collections node, and appear twice in the
 -- tree because they genuinely belong to both. That duplication is the DAG doing
 -- its job, not a seeding mistake.

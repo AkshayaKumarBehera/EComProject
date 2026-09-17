@@ -36,7 +36,11 @@ class ModuleBoundaryTest {
     @ArchTest
     static final ArchRule modules_expose_only_their_api_package = modulesRespectTheirApi(
         "catalog", "media", "pricing", "promotion", "inventory", "billing", "sales",
-        "user", "notification", "payment", "wishlist", "review", "search", "store");
+        "user", "notification", "payment", "wishlist", "review", "search", "store",
+        // Added at creation rather than later: a module that is not in this list
+        // is unpoliced, and the five contract-only modules that were added
+        // without it have been unpoliced ever since.
+        "tax", "delivery");
 
     private static ArchRule modulesRespectTheirApi(String... modules) {
         List<ArchRule> rules = Arrays.stream(modules)

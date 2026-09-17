@@ -1,8 +1,10 @@
 package com.fashion.commerce.it;
 
 import com.fashion.commerce.pricing.api.*;
-import com.fashion.commerce.pricing.domain.TaxRate;
-import com.fashion.commerce.pricing.persistence.TaxRateRepository;
+import com.fashion.commerce.tax.api.TaxBreakdown;
+import com.fashion.commerce.tax.api.TaxCalculator;
+import com.fashion.commerce.tax.domain.TaxRate;
+import com.fashion.commerce.tax.persistence.TaxRateRepository;
 import com.fashion.commerce.shared.money.Money;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;

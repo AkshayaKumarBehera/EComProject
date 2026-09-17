@@ -37,5 +37,20 @@ services:
       postgres:
         condition: service_healthy
 
+  commerceapimocks:
+    build:
+      context: .
+      args:
+        BOOT_MODULE: commerceapimocks
+    ports:
+      - "9090:9090"
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9090/actuator/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 volumes:
   postgres-data:

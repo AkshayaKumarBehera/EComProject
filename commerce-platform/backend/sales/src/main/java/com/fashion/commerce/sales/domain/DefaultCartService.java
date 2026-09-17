@@ -1,14 +1,17 @@
 package com.fashion.commerce.sales.domain;
+import com.fashion.commerce.delivery.api.DeliveryDirectory;
 
 import com.fashion.commerce.catalog.api.ProductQueryService;
 import com.fashion.commerce.inventory.api.InventoryService;
 import com.fashion.commerce.promotion.api.VoucherService;
 import com.fashion.commerce.catalog.api.VariantSummary;
 import com.fashion.commerce.pricing.api.*;
+import com.fashion.commerce.tax.api.TaxBreakdown;
+import com.fashion.commerce.tax.api.TaxCalculator;
+import com.fashion.commerce.sales.api.CartContext;
 import com.fashion.commerce.sales.api.CartService;
 import com.fashion.commerce.sales.api.CartView;
 import com.fashion.commerce.sales.persistence.CartRepository;
-import com.fashion.commerce.sales.persistence.DeliveryCostRepository;
 import com.fashion.commerce.shared.error.BusinessException;
 import com.fashion.commerce.shared.money.Money;
 import org.springframework.stereotype.Service;
@@ -23,49 +26,104 @@ class DefaultCartService implements CartService {
 
     private final CartRepository carts;
     private final ProductQueryService products;
-    private final PriceResolver prices;
     private final TaxCalculator tax;
-    private final DeliveryCostRepository delivery;
+    private final DeliveryDirectory delivery;
     private final InventoryService inventory;
-    private final VoucherService vouchers;
+    private final CartCalculationService calculation;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     DefaultCartService(CartRepository carts, ProductQueryService products,
-                       PriceResolver prices, TaxCalculator tax,
-                       DeliveryCostRepository delivery, InventoryService inventory,
-                       VoucherService vouchers,
+                       TaxCalculator tax, DeliveryDirectory delivery,
+                       InventoryService inventory, CartCalculationService calculation,
                        org.springframework.jdbc.core.JdbcTemplate jdbc) {
         this.carts = carts;
         this.products = products;
-        this.prices = prices;
         this.tax = tax;
         this.delivery = delivery;
         this.inventory = inventory;
-        this.vouchers = vouchers;
+        this.calculation = calculation;
         this.jdbc = jdbc;
     }
 
     @Override
     @Transactional
     public CartView create(UUID storeId, String currency, String locale) {
-        return recalculate(carts.save(new Cart(storeId, currency, locale)));
+        return create(storeId, currency, locale, CartContext.NONE);
+    }
+
+    @Override
+    @Transactional
+    public CartView create(UUID storeId, String currency, String locale, CartContext context) {
+        Cart cart = new Cart(storeId, currency, locale);
+        bind(cart, context);
+        return recalculate(carts.save(cart));
+    }
+
+    /**
+     * Records the context before the cart's first calculation.
+     *
+     * <p>Before, not after: that first recalculate resolves prices, and a cart
+     * whose market arrives afterwards has already been priced against the wrong
+     * one.
+     */
+    private void bind(Cart cart, CartContext context) {
+        CartContext resolved = context == null ? CartContext.NONE : context;
+        cart.bindContext(resolved.websiteId(), resolved.marketId(),
+            resolved.websiteMarketId(), resolved.country());
+        cart.assignNumber(nextCartNumber());
+        // Read from the customer, not from the caller: a request that could name
+        // its own organization could name somebody else's.
+        if (cart.getCustomerId() != null) {
+            cart.assignOrganization(organizationOf(cart.getCustomerId()));
+        }
+    }
+
+    /** Sequence-backed like order_number: short enough to read out, hard to mistype. */
+    private String nextCartNumber() {
+        Long n = jdbc.queryForObject("SELECT nextval('cart_number_seq')", Long.class);
+        return "CRT-%d".formatted(n);
+    }
+
+    private UUID organizationOf(UUID customerId) {
+        // Indexed rather than Stream.findFirst(): a consumer's organization_id is
+        // legitimately null, and findFirst() throws NullPointerException on a null
+        // first element rather than returning an empty Optional.
+        List<UUID> found = jdbc.query("SELECT organization_id FROM customer WHERE id = ?",
+            (rs, n) -> rs.getObject(1, UUID.class), customerId);
+        return found.isEmpty() ? null : found.get(0);
     }
 
     @Override
     @Transactional
     public CartView createFor(UUID storeId, String currency, String locale, UUID customerId) {
+        return createFor(storeId, currency, locale, customerId, CartContext.NONE);
+    }
+
+    @Override
+    @Transactional
+    public CartView createFor(UUID storeId, String currency, String locale, UUID customerId,
+                              CartContext context) {
         if (customerId == null) {
             throw new IllegalArgumentException("customerId is required; use createGuest instead");
         }
-        return recalculate(carts.save(new Cart(storeId, currency, locale, customerId, null)));
+        Cart cart = new Cart(storeId, currency, locale, customerId, null);
+        bind(cart, context);
+        return recalculate(carts.save(cart));
     }
 
     @Override
     @Transactional
     public CartView createGuest(UUID storeId, String currency, String locale) {
+        return createGuest(storeId, currency, locale, CartContext.NONE);
+    }
+
+    @Override
+    @Transactional
+    public CartView createGuest(UUID storeId, String currency, String locale, CartContext context) {
         String token = guestToken();
-        CartView created = recalculate(
-            carts.save(new Cart(storeId, currency, locale, null, token)));
+        Cart cart = new Cart(storeId, currency, locale, null, token);
+        bind(cart, context);
+        CartView created = recalculate(carts.save(cart));
         // Handed back exactly here. view() does not read the column, so this is
         // the only response that ever carries it.
         return new CartView(created.id(), created.currency(), created.status(), created.lines(),
@@ -225,50 +283,18 @@ class DefaultCartService implements CartService {
      * let a customer check out at a price that no longer exists. Re-resolving is
      * cheap and is the only way the total is guaranteed to be chargeable.
      */
+    /**
+     * Totals the cart through the calculation pipeline.
+     *
+     * <p>This method used to hold every step inline — price, tax, delivery ladder,
+     * vouchers, COD. Each new dimension was threaded through it, and the only way
+     * to test "does delivery follow the subtotal" was to build a cart and read the
+     * total. The stages now own that, and this owns when it runs.
+     */
     private CartView recalculate(Cart cart) {
-        BigDecimal subtotal = BigDecimal.ZERO;
-        BigDecimal discountTotal;
-        BigDecimal taxTotal = BigDecimal.ZERO;
-
-        for (CartEntry entry : cart.getEntries()) {
-            VariantSummary variant = requireSellable(entry.getVariantId());
-
-            ResolvedPrice price = prices.resolve(new PriceQuery(
-                    variant.id(), variant.productId(), null, Set.of(),
-                    cart.getStoreId(), cart.getCurrency(), entry.getQuantity(), Instant.now()))
-                .orElseThrow(() -> BusinessException.unprocessable("cart.unpriced",
-                    "No price is available for " + variant.sku()));
-
-            Money lineGross = price.amount().multiply(entry.getQuantity());
-            TaxBreakdown breakdown = variant.taxClassId() == null
-                ? null
-                : tax.onGrossLine(variant.taxClassId(), lineGross, Instant.now());
-
-            BigDecimal lineTax = breakdown == null ? BigDecimal.ZERO : breakdown.tax().amount();
-            entry.applyPricing(price.amount().amount(), BigDecimal.ZERO, lineTax);
-
-            subtotal = subtotal.add(entry.getLineTotal());
-            taxTotal = taxTotal.add(lineTax);
-        }
-
-        // Delivery is re-evaluated every time, because the ladder is keyed on the
-        // subtotal: removing one item can legitimately push an order back below a
-        // free-shipping threshold, and the quoted cost has to follow.
-        BigDecimal deliveryCost = deliveryCostFor(cart, subtotal);
-
-        // Vouchers are evaluated against the subtotal as it stands now, never
-        // trusted from when the code was typed: a "₹200 off over ₹999" voucher
-        // has to stop discounting the moment the customer drops below ₹999.
-        VoucherService.Discount discount = vouchers.discountFor(
-            cart.getId(), cart.getStoreId(), subtotal, deliveryCost);
-        discountTotal = discount.amount();
-        if (discount.freeDelivery()) deliveryCost = BigDecimal.ZERO;
-
-        BigDecimal codSurcharge = "COD".equals(cart.getPaymentMethod())
-            ? delivery.codPolicy(cart.getStoreId()).surcharge()
-            : BigDecimal.ZERO;
-
-        cart.applyTotals(subtotal, discountTotal, taxTotal, deliveryCost, codSurcharge);
+        CartCalculationService.CalculatedTotals totals = calculation.calculate(cart);
+        cart.applyTotals(totals.subtotal(), totals.discountTotal(), totals.taxTotal(),
+            totals.deliveryCost(), totals.codSurcharge());
         return view(cart);
     }
 
@@ -278,7 +304,7 @@ class DefaultCartService implements CartService {
         String modeCode = deliveryModeCode(cart.getDeliveryModeId());
         return delivery.applicableRungs(cart.getStoreId(), cart.getCurrency(), subtotal).stream()
             .filter(r -> r.modeCode().equals(modeCode))
-            .map(DeliveryCostRepository.Rung::cost)
+            .map(DeliveryDirectory.Rung::cost)
             .findFirst()
             // No rung the subtotal reaches means the ladder has no floor row; a
             // missing price must not silently become free shipping.
@@ -482,15 +508,21 @@ class DefaultCartService implements CartService {
         return issues;
     }
 
+    /** The placeholder only survives for a line that was never priced. */
+    private static String orUnknown(String sku) { return sku == null ? "?" : sku; }
+
     private CartView view(Cart cart) {
         List<CartView.CartLine> lines = cart.getEntries().stream()
             .map(e -> {
                 VariantSummary variant = products.findVariant(e.getVariantId()).orElse(null);
+                // The line's own description wins when the product no longer
+                // resolves. Before this the customer saw "?" and no name beside a
+                // real price — a row they could not identify and could not judge.
                 return new CartView.CartLine(
                     e.getId(), e.getVariantId(),
-                    variant == null ? "?" : variant.sku(),
+                    variant != null ? variant.sku() : orUnknown(e.getSku()),
                     variant == null ? null : variant.productCode(),
-                    variant == null ? null : variant.productName(),
+                    variant != null ? variant.productName() : e.getProductName(),
                     products.primaryImageUrl(e.getVariantId()).orElse(null),
                     e.getQuantity(), e.getBaseUnitPrice(), e.getTaxAmount(), e.getLineTotal());
             })

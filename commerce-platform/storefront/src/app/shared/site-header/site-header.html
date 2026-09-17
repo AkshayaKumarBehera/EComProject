@@ -14,18 +14,20 @@
       <a href="#">Gift Card</a>
       <a href="#">Bulk Orders</a>
 
-      <div class="market">
+      <!-- Hidden on a single-store deployment: a switcher with one option is a
+           control that cannot do anything. -->
+      <div class="market" [hidden]="context.markets().length < 2">
         <button type="button" class="market-toggle"
                 [attr.aria-expanded]="marketsOpen()"
                 (click)="marketsOpen.set(!marketsOpen())">
           <span class="globe" aria-hidden="true">⊕</span>
           {{ context.market().name }} · {{ context.market().currency }}
           <span class="caret" aria-hidden="true">▾</span>
-          <span class="visually-hidden">Change country</span>
+          <span class="visually-hidden">Change store</span>
         </button>
         @if (marketsOpen()) {
           <ul class="market-menu">
-            @for (market of context.markets; track market.code) {
+            @for (market of context.markets(); track market.code) {
               <li>
                 <a [href]="'/' + market.urlPrefix"
                    [attr.aria-current]="market.code === context.market().code ? 'true' : null">

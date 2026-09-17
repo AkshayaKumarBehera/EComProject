@@ -40,17 +40,25 @@ mock:
 
   integrations:
     payment:
+      enabled: true
       scenario: SUCCESS
       delay-ms: 0
+      timeout-ms: 60000
     logistics:
+      enabled: true
       scenario: SUCCESS
       delay-ms: 0
+      timeout-ms: 60000
     vendor:
+      enabled: true
       scenario: SUCCESS
       delay-ms: 0
+      timeout-ms: 60000
     notification:
+      enabled: true
       scenario: SUCCESS
       delay-ms: 0
+      timeout-ms: 60000
 
 logging:
   level:

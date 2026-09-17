@@ -17,6 +17,20 @@ public interface PromotionCatalog {
     Optional<PromotionView> byCode(UUID storeId, String code, String locale);
 
     /**
+     * The same reads, narrowed to the promotions this market runs.
+     *
+     * <p>{@code websiteMarketId} is the Market as configured on one Website —
+     * the key the override rows hang off. A market that overrides nothing
+     * inherits the store's promotions, so a null id behaves exactly as the
+     * store-scoped read above.
+     */
+    List<PromotionView> publishedInMarket(UUID storeId, UUID websiteMarketId,
+                                          String type, String locale);
+
+    Optional<PromotionView> byCodeInMarket(UUID storeId, UUID websiteMarketId,
+                                           String code, String locale);
+
+    /**
      * A promotion in customer-facing terms.
      *
      * <p>{@code promotionType} is OOTB's {@code productPromotion} /

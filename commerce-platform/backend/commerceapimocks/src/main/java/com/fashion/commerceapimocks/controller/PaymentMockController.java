@@ -63,7 +63,7 @@ class PaymentMockController {
         return responses.respond(
             MockCorrelation.contextFor(INTEGRATION, "razorpay.capture", request),
             body == null ? null : scenarioFromAmount(String.valueOf(body.get("amount"))),
-            () -> data.razorpayCapture(paymentId));
+            () -> data.razorpayCapture(paymentId, body == null ? Map.of() : body));
     }
 
     @Operation(summary = "Razorpay: refund a captured payment")

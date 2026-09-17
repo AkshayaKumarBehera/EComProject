@@ -1,0 +1,7 @@
+{
+  "status": "ACCEPTED",
+  "shipmentId": "{{shipmentId}}",
+  "carrier": "SimuEx Logistics",
+  "awb": "{{awb}}",
+  "estimatedDeliveryDays": 3
+}

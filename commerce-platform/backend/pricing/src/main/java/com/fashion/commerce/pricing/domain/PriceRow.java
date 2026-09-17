@@ -23,6 +23,8 @@ public class PriceRow extends BaseEntity {
     @Column(name = "price_group_id")  private UUID priceGroupId;
     @Column(name = "segment_id")      private UUID segmentId;
     @Column(name = "store_id")        private UUID storeId;
+    /** NULL applies to every market; a market row wins where one exists. */
+    @Column(name = "market_id")       private UUID marketId;
 
     @Column(name = "currency", nullable = false, length = 3)
     private String currency;
@@ -61,6 +63,7 @@ public class PriceRow extends BaseEntity {
 
     public PriceRow segment(UUID s) { this.segmentId = s; return this; }
     public PriceRow store(UUID s)   { this.storeId = s; return this; }
+    public PriceRow market(UUID m)  { this.marketId = m; return this; }
     public PriceRow minQty(int q)   { this.minQty = q; return this; }
     public PriceRow mrp(BigDecimal m) { this.mrp = m; return this; }
     public PriceRow window(Instant from, Instant to) { this.validFrom = from; this.validTo = to; return this; }
@@ -69,6 +72,7 @@ public class PriceRow extends BaseEntity {
     public UUID getProductId() { return productId; }
     public UUID getPriceGroupId() { return priceGroupId; }
     public UUID getSegmentId() { return segmentId; }
+    public UUID getMarketId() { return marketId; }
     public UUID getStoreId() { return storeId; }
     public String getCurrency() { return currency; }
     public int getMinQty() { return minQty; }
@@ -110,6 +114,11 @@ public class PriceRow extends BaseEntity {
         else if (productId != null) score += 50;
         else                        score += 10;
         if (segmentId != null) score += 20;
+        // Market outscores store deliberately. A market price is the narrower
+        // statement — it names where the shopper is buying, not merely which
+        // brand they are buying from — so India's ₹3,499 must beat a
+        // store-wide figure for the same SKU rather than tie with it.
+        if (marketId != null)  score += 8;
         if (storeId != null)   score += 5;
         return score;
     }

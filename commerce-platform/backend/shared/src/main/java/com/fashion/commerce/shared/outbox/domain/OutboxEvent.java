@@ -58,6 +58,7 @@ public class OutboxEvent {
     public UUID getAggregateId() { return aggregateId; }
     public String getEventType() { return eventType; }
     public String getPayload() { return payload; }
+    public Instant getCreatedAt() { return createdAt; }
     public Instant getProcessedAt() { return processedAt; }
     public int getAttempts() { return attempts; }
     public Instant getNextAttemptAt() { return nextAttemptAt; }

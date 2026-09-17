@@ -25,7 +25,7 @@ public class MockResponseDelayService {
 
     public void applyDelay(String integration, MockScenario scenario) {
         long millis = switch (scenario) {
-            case TIMEOUT -> properties.getResponse().getTimeoutMs();
+            case TIMEOUT -> properties.timeoutMsFor(integration);
             case SLOW_RESPONSE -> properties.getResponse().getSlowMs();
             default -> properties.delayMsFor(integration);
         };

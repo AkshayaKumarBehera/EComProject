@@ -12,6 +12,15 @@ public interface CartService {
     CartView create(UUID storeId, String currency, String locale);
 
     /**
+     * Creates a cart that records the market it was built in.
+     *
+     * <p>Without this the market is only ever set by a later market change, so a
+     * fresh cart prices store-wide — which for a catalogue priced per market
+     * means no price at all.
+     */
+    CartView create(UUID storeId, String currency, String locale, CartContext context);
+
+    /**
      * A cart belonging to a signed-in customer.
      *
      * <p>Ownership is set at creation rather than inferred later: a cart with no
@@ -20,6 +29,9 @@ public interface CartService {
      */
     CartView createFor(UUID storeId, String currency, String locale, UUID customerId);
 
+    CartView createFor(UUID storeId, String currency, String locale, UUID customerId,
+                       CartContext context);
+
     /**
      * A guest cart, reachable only by the returned token.
      *
@@ -27,6 +39,8 @@ public interface CartService {
      * credential — {@link CartView#guestToken()} carries it back exactly once.
      */
     CartView createGuest(UUID storeId, String currency, String locale);
+
+    CartView createGuest(UUID storeId, String currency, String locale, CartContext context);
 
     /** Sets where the cart ships to. The address is not re-validated here. */
     CartView setDeliveryAddress(UUID cartId, UUID addressId);

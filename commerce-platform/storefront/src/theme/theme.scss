@@ -16,6 +16,7 @@
 // Sass requires every @use before any rule, so the imports sit together here
 // rather than beside the blocks that consume them.
 @use './kala/tokens' as kala;
+@use './electronics/tokens' as electronics;
 @use './base';
 
 // Kalā is the default, so it is emitted on :root as well as under its own
@@ -24,6 +25,13 @@
 :root,
 [data-theme='kala'] {
   @include kala.tokens;
+}
+
+// A second vertical, not a second palette: an electronics store shares this
+// storefront's logic and differs in identity alone. The store record names the
+// theme (store.theme_code) and ThemeService stamps it on <html>.
+[data-theme='electronics'] {
+  @include electronics.tokens;
 }
 
 // Respecting the OS setting is not a nicety here: a large share of Indian

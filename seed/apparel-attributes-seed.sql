@@ -212,3 +212,46 @@ SELECT id, v.code, v.pos FROM variant_axis a,
          ('FREE-SIZE',900),('ONE-SIZE',910)
  ) AS v(code,pos)
 WHERE a.code='size';
+
+-- ============================================================================
+-- Indian fashion additions (kept idempotent for existing seeded environments)
+-- ============================================================================
+-- Craft and occasion are intentionally multi-valued: a garment may combine a
+-- handloom base with block printing, and may be suitable for both festive and
+-- traditional wear.  Fabric remains single-valued in this model; blends should
+-- be represented by a dedicated composition attribute when that is introduced.
+
+INSERT INTO attribute_option (attribute_id, code, position)
+SELECT d.id, v.code, v.position
+  FROM attribute_definition d
+  JOIN (VALUES
+    ('craft_work', 'kalamkari', 115),
+    ('craft_work', 'ajrakh', 116),
+    ('craft_work', 'handloom', 117),
+    ('occasion', 'office', 35),
+    ('occasion', 'traditional', 55)
+  ) AS v(attribute_code, code, position) ON v.attribute_code = d.code
+ON CONFLICT (attribute_id, code) DO UPDATE SET position = EXCLUDED.position;
+
+INSERT INTO attribute_option_translation (option_id, locale, label)
+SELECT o.id, 'en-IN', v.label
+  FROM attribute_option o
+  JOIN attribute_definition d ON d.id = o.attribute_id
+  JOIN (VALUES
+    ('craft_work', 'kalamkari', 'Kalamkari'),
+    ('craft_work', 'ajrakh', 'Ajrakh'),
+    ('craft_work', 'handloom', 'Handloom'),
+    ('occasion', 'office', 'Office'),
+    ('occasion', 'traditional', 'Traditional')
+  ) AS v(attribute_code, code, label) ON v.attribute_code = d.code AND v.code = o.code
+ON CONFLICT (option_id, locale) DO UPDATE SET label = EXCLUDED.label;
+
+-- Apply the high-value facets throughout apparel.  Category inheritance makes
+-- the template available to Kurtas, Sarees and all descendants without copying
+-- the assignment to every leaf category.
+INSERT INTO category_attribute (category_id, attribute_id, mandatory, position)
+SELECT c.id, d.id, false, d.position
+  FROM category c
+  JOIN attribute_definition d ON d.code IN ('fabric', 'occasion', 'craft_work')
+ WHERE c.code IN ('women-clothing', 'men-clothing')
+ON CONFLICT (category_id, attribute_id) DO UPDATE SET position = EXCLUDED.position;

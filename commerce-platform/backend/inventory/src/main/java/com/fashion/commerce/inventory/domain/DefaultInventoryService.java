@@ -65,6 +65,27 @@ class DefaultInventoryService implements InventoryService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public int availableInMarket(UUID variantId, UUID storeId, UUID websiteMarketId) {
+        return stock.availableInMarket(variantId, storeId, websiteMarketId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Map<UUID, Integer> availableInMarket(java.util.Collection<UUID> variantIds,
+                                                          UUID storeId, UUID websiteMarketId) {
+        return stock.availableInMarketBatch(variantIds, storeId, websiteMarketId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.List<com.fashion.commerce.inventory.api.StockLocation> collectionPointsFor(
+            UUID variantId, UUID storeId, UUID websiteMarketId,
+            Double latitude, Double longitude) {
+        return warehouses.collectionPoints(variantId, storeId, websiteMarketId, latitude, longitude);
+    }
+
+    @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean reserve(UUID variantId, UUID warehouseId, int quantity,
                            ReservationRef ref, Duration ttl) {
@@ -104,6 +125,27 @@ class DefaultInventoryService implements InventoryService {
         // is what writes this change out.
         r.release();
         stock.release(r.getStockLevelId(), r.getQuantity());
+    }
+
+    @Override
+    @Transactional
+    public void commit(UUID reservationId) {
+        StockReservation reservation = reservations.findById(reservationId)
+            .orElseThrow(() -> BusinessException.notFound("StockReservation", reservationId));
+        if (!reservation.isActive()) {
+            throw BusinessException.conflict("stock.reservation_not_active",
+                "The stock reservation can no longer be completed");
+        }
+
+        // Persist the terminal status before the bulk update clears the JPA
+        // context. Both changes remain one transaction: a failed consume rolls
+        // the status back as well as the stock quantities.
+        reservation.consume();
+        reservations.flush();
+        if (stock.consumeReserved(reservation.getStockLevelId(), reservation.getQuantity()) == 0) {
+            throw BusinessException.conflict("stock.reservation_inconsistent",
+                "The reserved stock is no longer available to complete this sale");
+        }
     }
 
     @Override

@@ -1,0 +1,9 @@
+{
+  "id": "{{refundId}}",
+  "entity": "refund",
+  "payment_id": "{{paymentId}}",
+  "amount": {{amount}},
+  "currency": "{{currency}}",
+  "status": "processed",
+  "speed_processed": "normal"
+}

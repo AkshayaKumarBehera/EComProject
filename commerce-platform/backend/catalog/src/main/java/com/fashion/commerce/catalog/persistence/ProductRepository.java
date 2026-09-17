@@ -36,4 +36,32 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
         """)
     Optional<Product> findByCodeVisibleIn(@Param("code") String code,
                                           @Param("storeId") UUID storeId);
+
+    /**
+     * The same read, narrowed by market.
+     *
+     * <p>A product withdrawn in this market is not found at all, for the same
+     * reason an unpublished one is not: "exists but you may not buy it here" and
+     * "does not exist" must be indistinguishable, or the difference between them
+     * can be probed.
+     *
+     * <p>A null market resolves store-wide, which is what every caller meant
+     * before markets existed.
+     */
+    @Query("""
+        select p from Product p
+         where p.code = :code
+           and exists (select 1 from ProductStore ps
+                        where ps.productId = p.id
+                          and ps.storeId = :storeId
+                          and ps.visible = true)
+           and ( :marketId is null
+              or not exists (select 1 from ProductMarket pm
+                              where pm.id.productId = p.id
+                                and pm.id.marketId = :marketId
+                                and pm.available = false) )
+        """)
+    Optional<Product> findByCodeVisibleInMarket(@Param("code") String code,
+                                                @Param("storeId") UUID storeId,
+                                                @Param("marketId") UUID marketId);
 }

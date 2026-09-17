@@ -49,18 +49,20 @@ public interface PriceRowRepository extends JpaRepository<PriceRow, UUID> {
              or p.productId = :productId
              or p.priceGroupId = :priceGroupId )
           and ( p.storeId is null or p.storeId = :storeId )
+          and ( p.marketId is null or p.marketId = :marketId )
         """)
     List<PriceRow> findCandidates(@Param("variantId") UUID variantId,
                                   @Param("productId") UUID productId,
                                   @Param("priceGroupId") UUID priceGroupId,
                                   @Param("storeId") UUID storeId,
+                                  @Param("marketId") UUID marketId,
                                   @Param("currency") String currency,
                                   @Param("quantity") int quantity);
 
     /**
      * Rows that would compete with the one being written.
      *
-     * <p>Same target, same currency, same store, same segment, same quantity
+     * <p>Same target, same currency, same store, same market, same segment, same quantity
      * break, and an overlapping validity window — which is exactly the situation
      * {@code DefaultPriceResolver} calls "a data-entry mistake" and settles in
      * the shopper's favour. Settling it is the right runtime behaviour; letting
@@ -89,6 +91,7 @@ public interface PriceRowRepository extends JpaRepository<PriceRow, UUID> {
            AND product_id     IS NOT DISTINCT FROM CAST(:productId AS uuid)
            AND price_group_id IS NOT DISTINCT FROM CAST(:priceGroupId AS uuid)
            AND store_id       IS NOT DISTINCT FROM CAST(:storeId AS uuid)
+           AND market_id      IS NOT DISTINCT FROM CAST(:marketId AS uuid)
            AND segment_id     IS NOT DISTINCT FROM CAST(:segmentId AS uuid)
            AND id IS DISTINCT FROM CAST(:excludeId AS uuid)
            AND (CAST(:validTo AS timestamptz)   IS NULL OR valid_from IS NULL
@@ -101,6 +104,7 @@ public interface PriceRowRepository extends JpaRepository<PriceRow, UUID> {
                                    @Param("productId") String productId,
                                    @Param("priceGroupId") String priceGroupId,
                                    @Param("storeId") String storeId,
+                                   @Param("marketId") String marketId,
                                    @Param("segmentId") String segmentId,
                                    @Param("currency") String currency,
                                    @Param("minQty") int minQty,

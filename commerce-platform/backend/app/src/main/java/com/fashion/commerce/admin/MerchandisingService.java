@@ -4,7 +4,7 @@ import com.fashion.commerce.catalog.api.*;
 import com.fashion.commerce.inventory.api.InventoryService;
 import com.fashion.commerce.pricing.api.PriceCommand;
 import com.fashion.commerce.pricing.api.PriceMaintenanceService;
-import com.fashion.commerce.pricing.api.TaxAdminService;
+import com.fashion.commerce.tax.api.TaxAdminService;
 import com.fashion.commerce.user.api.StaffAudit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

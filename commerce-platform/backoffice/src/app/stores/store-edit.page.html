@@ -1,7 +1,7 @@
 <div class="head">
   <h1>{{ isNew ? 'New store' : code }}</h1>
   <p>
-    @if (!isNew) { <span class="pill" [class.inactive]="!active()">{{ active() ? 'ACTIVE' : 'INACTIVE' }}</span> }
+    @if (!isNew) { <span class="pill" [class.inactive]="!active()">{{ storeStatus() }}</span> }
     @else { A sales channel or storefront brand — never a physical location. }
   </p>
   <a class="back" routerLink="/stores">← Stores</a>
@@ -434,6 +434,30 @@
             <input type="number" name="returnWindowDays" [(ngModel)]="returnWindowDays" required min="0">
           </label>
 
+          @if (!isNew) {
+            <label>Storefront theme
+              <select name="themeCode" [(ngModel)]="themeCode">
+                @for (theme of themes; track theme.code) {
+                  <option [value]="theme.code">{{ theme.label }}</option>
+                }
+              </select>
+            </label>
+            <p class="hint">
+              The visual identity this store's storefront renders. Catalogue, pricing and
+              checkout are unaffected — only how the storefront looks.
+            </p>
+
+            <label>Storefront URL path
+              <input type="text" name="urlPath" [(ngModel)]="urlPath"
+                     pattern="[a-z0-9-]*" maxlength="40" placeholder="electronics">
+            </label>
+            <p class="hint">
+              The first path segment that opens this store — <code>/{{ urlPath || '…' }}/</code>.
+              Lowercase letters, digits and hyphens. Leave empty to take the store off the web;
+              its catalogue and orders are untouched.
+            </p>
+          }
+
           <div class="actions">
             <button type="submit" class="btn" [disabled]="busy() || !name.trim() || (isNew && !newCode.trim())">
               {{ isNew ? 'Create store' : 'Save' }}
@@ -442,8 +466,14 @@
             @if (!isNew) {
               @if (active()) {
                 <button type="button" class="btn danger" [disabled]="busy()" (click)="deactivate()">Deactivate</button>
-              } @else {
+              } @else if (storeStatus() !== 'ARCHIVED') {
                 <button type="button" class="btn ghost" [disabled]="busy()" (click)="activateStore()">Activate</button>
+              }
+              @if (storeStatus() !== 'ARCHIVED') {
+                <button type="button" class="btn danger" [disabled]="busy()" (click)="archiveStore()">Archive</button>
+              }
+              @if (storeStatus() === 'DRAFT') {
+                <button type="button" class="btn danger" [disabled]="busy()" (click)="deleteStore()">Delete draft</button>
               }
             }
           </div>

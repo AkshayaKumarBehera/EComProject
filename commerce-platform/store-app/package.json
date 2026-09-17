@@ -1,0 +1,10 @@
+{
+  "name": "commerce-store-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Reserved Angular store-operations channel skeleton",
+  "scripts": {
+    "start": "ng serve",
+    "build": "ng build"
+  }
+}

@@ -17,6 +17,8 @@ import java.util.*;
  * Elasticsearch, so the port can be re-implemented without the callers moving.
  */
 public record SearchQuery(UUID storeId,
+                          /** The shopper's market; null searches store-wide. */
+                          UUID marketId,
                           String text,
                           String categoryCode,
                           Map<String, Set<String>> attributes,
@@ -32,6 +34,20 @@ public record SearchQuery(UUID storeId,
     /** Sorts the port promises to honour. Anything else falls back to relevance. */
     public static final Set<String> SORTS =
         Set.of("relevance", "newest", "price_asc", "price_desc", "rating", "name");
+
+    /**
+     * A store-wide search, as every caller made before markets existed.
+     *
+     * <p>Kept so the market dimension does not require every call site to be
+     * edited in the change that introduces it.
+     */
+    public SearchQuery(UUID storeId, String text, String categoryCode,
+                       Map<String, Set<String>> attributes, BigDecimal priceMin, BigDecimal priceMax,
+                       Integer minDiscountPercent, Boolean inStockOnly, String sort,
+                       int page, int size) {
+        this(storeId, null, text, categoryCode, attributes, priceMin, priceMax,
+            minDiscountPercent, inStockOnly, sort, page, size);
+    }
 
     public SearchQuery {
         attributes = attributes == null ? Map.of() : Map.copyOf(attributes);
@@ -52,7 +68,7 @@ public record SearchQuery(UUID storeId,
     public boolean hasText() { return text != null && !text.isBlank(); }
 
     public static SearchQuery inCategory(UUID storeId, String categoryCode, int page, int size) {
-        return new SearchQuery(storeId, null, categoryCode, Map.of(), null, null, null,
+        return new SearchQuery(storeId, null, null, categoryCode, Map.of(), null, null, null,
             null, null, page, size);
     }
 
@@ -61,7 +77,10 @@ public record SearchQuery(UUID storeId,
         if (!attributes.containsKey(attributeCode)) return this;
         Map<String, Set<String>> remaining = new LinkedHashMap<>(attributes);
         remaining.remove(attributeCode);
-        return new SearchQuery(storeId, text, categoryCode, remaining, priceMin, priceMax,
+        // marketId carried explicitly: routing through the compatibility
+        // constructor would null it, and a facet's "without" query would then
+        // count products the shopper's market cannot buy.
+        return new SearchQuery(storeId, marketId, text, categoryCode, remaining, priceMin, priceMax,
             minDiscountPercent, inStockOnly, sort, page, size);
     }
 

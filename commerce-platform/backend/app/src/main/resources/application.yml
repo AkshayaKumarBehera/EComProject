@@ -272,6 +272,15 @@ springdoc:
   swagger-ui.path: /swagger-ui.html
 
 commerce:
+  events:
+    aws:
+      # Keep the local transactional outbox dispatcher as the default. Production
+      # turns this on with IAM-role credentials and either SNS, SQS, or both.
+      enabled: ${AWS_EVENTS_ENABLED:false}
+      region: ${AWS_REGION:ap-south-1}
+      endpoint-override: ${AWS_EVENTS_ENDPOINT_OVERRIDE:}
+      sns-topic-arn: ${AWS_SNS_TOPIC_ARN:}
+      sqs-queue-url: ${AWS_SQS_QUEUE_URL:}
   occ:
     # The OCC compatibility surface is oauth2-secured, so a client has to exist
     # before it can be used. Supplied by the environment; remove once real

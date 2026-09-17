@@ -37,6 +37,11 @@ It is a Gradle subproject of the backend build but depends on **no** platform
 module, and no platform module depends on it — the structural guarantee that
 keeps a mock out of production.
 
+For the local compose stack, `docker compose up --build` also starts
+`commerceapimocks` on port `9090` under the `local` profile. The shared Dockerfile
+selects the standalone boot module with `BOOT_MODULE=commerceapimocks`; it does
+not bundle the mock into the Commerce Platform image.
+
 | | |
 |---|---|
 | Default port | `9090` |
@@ -118,6 +123,26 @@ Three delays, because they test different things:
 | `SLOW_RESPONSE` (`slow-ms`) | slow enough to trip a slow-call threshold — but it answers |
 | `TIMEOUT` (`timeout-ms`) | longer than any client timeout, so the caller gives up first |
 
+Global defaults are inherited by each integration. An integration may override
+only the values it needs:
+
+```yaml
+mock:
+  integrations:
+    payment:
+      enabled: true
+      scenario: SUCCESS
+      delay-ms: 0
+      timeout-ms: 60000
+```
+
+Setting `enabled: false` returns `503 MOCK_INTEGRATION_DISABLED`; it never
+silently falls through to a generic proxy or a real provider.
+
+Each supplied profile (`local`, `dev`, `qa`, and `test`) declares switches for
+payment, logistics, vendor, and notification explicitly. Change an integration's
+profile-specific value to `false` to disable it only in that environment.
+
 ## Dummy data is deterministic
 
 The same request always produces the same ids. A mock returning a fresh random id
@@ -131,6 +156,14 @@ and between parallel runs:
 ```
 receipt=ORDER-1001 → order_MOCK-90975   (every time)
 ```
+
+## Fixtures
+
+Provider-shaped response templates live below `src/main/resources/mock-data/`.
+Only predefined classpath fixtures can be loaded: clients cannot provide fixture
+paths, and names containing traversal characters are rejected. Dynamic values are
+JSON-escaped before a template is parsed, so a legitimate quote or newline in a
+request value cannot corrupt the response body.
 
 Some integrations also keep **input-driven business rules**, carried over from the
 in-process simulator this replaces, so existing tests keep working:
@@ -195,6 +228,8 @@ marked as such — no provider is contracted, so its shape is a proposal.
 - **Nothing sensitive is logged**: the framework logs integration, operation,
   scenario, status, duration and correlation id — never bodies, headers or
   credentials.
+- **No filesystem fixture overrides or outbound calls.** This process only
+  serves packaged classpath data and never acts as an HTTP proxy.
 
 ## Tests
 
@@ -206,6 +241,10 @@ marked as such — no provider is contracted, so its shape is a proposal.
 |---|---|
 | `MockFrameworkIT` | status/scenarios/health, every provider's success shape, determinism, Stripe form encoding, prepare-without-carrier, business refusals, all seven HTTP failure scenarios, `Retry-After`, `EMPTY_RESPONSE`, `SLOW_RESPONSE` timing, correlation propagation and generation |
 | `ScenarioOverrideDisabledIT` | runs with **no profile** to prove the override flag is off by default |
+| `MockFixtureLoaderTest` | fixture rendering, escaping, missing fixtures, and traversal rejection |
 
 Platform side: `ExternalApiEndpointResolverTest` proves switching is configuration
 only — including that a production profile refuses to boot pointed at a mock.
+`ExternalApiResilienceE2EIT` starts this module separately and proves the real
+platform chain for success, server errors, timeouts/slow calls, circuit opening,
+and recovery without retrying Razorpay's non-idempotent operations.

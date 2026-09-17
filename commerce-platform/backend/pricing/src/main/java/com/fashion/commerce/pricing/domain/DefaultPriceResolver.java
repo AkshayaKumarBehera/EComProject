@@ -34,7 +34,7 @@ class DefaultPriceResolver implements PriceResolver {
         Currency currency = Currency.getInstance(q.currency());
 
         return repository.findCandidates(q.variantId(), q.productId(), q.priceGroupId(),
-                                         q.storeId(), q.currency(), q.quantity()).stream()
+                                         q.storeId(), q.marketId(), q.currency(), q.quantity()).stream()
             .filter(r -> r.isValidAt(q.at()))
             .filter(r -> r.getSegmentId() == null || q.segmentIds().contains(r.getSegmentId()))
             .max(Comparator

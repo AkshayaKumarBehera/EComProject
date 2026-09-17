@@ -1,15 +1,18 @@
 package com.fashion.commerceapimocks.service;
 
+import com.fashion.commerceapimocks.configuration.MockProperties;
 import com.fashion.commerceapimocks.scenario.MockRequestContext;
 import com.fashion.commerceapimocks.scenario.MockScenario;
 import com.fashion.commerceapimocks.scenario.MockScenarioResolver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
 import java.util.function.Supplier;
+import java.util.Map;
 
 /**
  * The one path every mock endpoint takes.
@@ -35,12 +38,14 @@ public class MockResponseBuilder {
     private final MockScenarioResolver resolver;
     private final MockResponseDelayService delays;
     private final MockFailureService failures;
+    private final MockProperties properties;
 
     public MockResponseBuilder(MockScenarioResolver resolver, MockResponseDelayService delays,
-                               MockFailureService failures) {
+                               MockFailureService failures, MockProperties properties) {
         this.resolver = resolver;
         this.delays = delays;
         this.failures = failures;
+        this.properties = properties;
     }
 
     /**
@@ -61,6 +66,12 @@ public class MockResponseBuilder {
      */
     public ResponseEntity<Object> respond(MockRequestContext context, MockScenario inputHint,
                                           Supplier<Object> success) {
+        if (!properties.isEnabled() || !properties.isIntegrationEnabled(context.integration())) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(MockCorrelation.HEADER, context.correlationId())
+                .body(Map.of("code", "MOCK_INTEGRATION_DISABLED",
+                    "message", "Mock integration is disabled", "requestId", context.correlationId()));
+        }
         MockScenario scenario = resolver.resolve(context, inputHint);
         long startedAt = System.nanoTime();
 

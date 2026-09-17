@@ -263,9 +263,16 @@ class SecurityConfig {
      * CORS for the admin/backoffice paths only. The storefront needs none of
      * this — its own browser calls are same-origin behind whatever serves it
      * — but the backoffice is a genuinely separate deployed Angular app
-     * (commerce-platform/backoffice) once it leaves local dev, where {@code ng serve}'s
-     * own proxy makes every call same-origin from the browser's point of
-     * view and this bean never actually gets exercised.
+     * (commerce-platform/backoffice) once it leaves local dev.
+     *
+     * <p>It applies in local dev too, despite {@code ng serve}'s proxy making
+     * every call same-origin: a browser still sends {@code Origin} on a
+     * same-origin POST, so the sign-in request is checked here like any other.
+     * That is why {@code localhost:4300} is not a guess — it is the backoffice's
+     * dev-server port, pinned in its own {@code angular.json}. Serving the
+     * backoffice anywhere else makes this bean reject its login with a bodyless
+     * 403 that the console can only report as "sign-in failed". Move one and
+     * move the other.
      *
      * <p>No credentials (cookies): the backoffice authenticates with a
      * bearer token in an {@code Authorization} header, which CORS does not

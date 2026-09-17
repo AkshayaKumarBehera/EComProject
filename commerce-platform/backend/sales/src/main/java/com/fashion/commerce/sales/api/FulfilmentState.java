@@ -19,34 +19,43 @@ public enum FulfilmentState {
     CONFIRMED,
     ALLOCATED,
     PICKED,
+    READY_FOR_PICKUP,
+    PICKED_UP,
     SHIPPED,
     DELIVERED,
     COMPLETED,
     CANCELLED;
 
-    /** event name -> resulting state, per current state. */
-    private static final Map<FulfilmentState, Map<String, FulfilmentState>> TRANSITIONS = Map.of(
+    /**
+     * event name -> resulting state, per current state.
+     *
+     * <p>{@code Map.ofEntries} rather than {@code Map.of}: the latter stops at
+     * ten pairs, and the pickup states took this table past that.
+     */
+    private static final Map<FulfilmentState, Map<String, FulfilmentState>> TRANSITIONS = Map.ofEntries(
         // A payment can be declined the instant the order is placed, so PLACED
         // must accept the failure directly rather than only via AWAITING_PAYMENT.
-        PLACED,           Map.of("PAYMENT_PENDING", AWAITING_PAYMENT,
-                                "PAYMENT_AUTHORIZED", CONFIRMED,
-                                "PAYMENT_FAILED", PAYMENT_FAILED,
-                                "CANCELLED", CANCELLED),
-        AWAITING_PAYMENT, Map.of("PAYMENT_AUTHORIZED", CONFIRMED,
-                                "PAYMENT_FAILED", PAYMENT_FAILED,
-                                "CANCELLED", CANCELLED),
-        PAYMENT_FAILED,   Map.of("PAYMENT_AUTHORIZED", CONFIRMED,
-                                "CANCELLED", CANCELLED),
-        CONFIRMED,        Map.of("ALLOCATED", ALLOCATED, "CANCELLED", CANCELLED),
-        ALLOCATED,        Map.of("PICKED", PICKED, "CANCELLED", CANCELLED),
+        Map.entry(PLACED,           Map.of("PAYMENT_PENDING", AWAITING_PAYMENT,
+                                           "PAYMENT_AUTHORIZED", CONFIRMED,
+                                           "PAYMENT_FAILED", PAYMENT_FAILED,
+                                           "CANCELLED", CANCELLED)),
+        Map.entry(AWAITING_PAYMENT, Map.of("PAYMENT_AUTHORIZED", CONFIRMED,
+                                           "PAYMENT_FAILED", PAYMENT_FAILED,
+                                           "CANCELLED", CANCELLED)),
+        Map.entry(PAYMENT_FAILED,   Map.of("PAYMENT_AUTHORIZED", CONFIRMED,
+                                           "CANCELLED", CANCELLED)),
+        Map.entry(CONFIRMED,        Map.of("ALLOCATED", ALLOCATED, "CANCELLED", CANCELLED)),
+        Map.entry(ALLOCATED,        Map.of("PICKED", PICKED, "CANCELLED", CANCELLED)),
         // Past dispatch there is no cancelling: the parcel exists and is moving.
         // What looks like a cancellation from here is a return, which is a
         // different process with its own money movement.
-        PICKED,           Map.of("SHIPPED", SHIPPED),
-        SHIPPED,          Map.of("DELIVERED", DELIVERED),
-        DELIVERED,        Map.of("COMPLETED", COMPLETED),
-        COMPLETED,        Map.of(),
-        CANCELLED,        Map.of());
+        Map.entry(PICKED,           Map.of("SHIPPED", SHIPPED, "READY_FOR_PICKUP", READY_FOR_PICKUP)),
+        Map.entry(READY_FOR_PICKUP, Map.of("PICKED_UP", PICKED_UP)),
+        Map.entry(PICKED_UP,        Map.of("COMPLETED", COMPLETED)),
+        Map.entry(SHIPPED,          Map.of("DELIVERED", DELIVERED)),
+        Map.entry(DELIVERED,        Map.of("COMPLETED", COMPLETED)),
+        Map.entry(COMPLETED,        Map.of()),
+        Map.entry(CANCELLED,        Map.of()));
 
     public boolean isTerminal() { return TRANSITIONS.get(this).isEmpty(); }
 

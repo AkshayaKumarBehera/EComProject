@@ -18,6 +18,14 @@ public class MockProperties {
 
     private boolean enabled = true;
 
+    private String version = "1.0.0";
+
+    /** Rejecting a disabled integration is safer than accidentally simulating it. */
+    public boolean isIntegrationEnabled(String integration) {
+        Integration config = integrations.get(integration);
+        return config == null || config.getEnabled() == null || config.getEnabled();
+    }
+
     /** Applied to any integration without an entry of its own. */
     private MockScenario defaultScenario = MockScenario.SUCCESS;
 
@@ -37,6 +45,9 @@ public class MockProperties {
 
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
+
+    public String getVersion() { return version; }
+    public void setVersion(String version) { this.version = version; }
 
     public MockScenario getDefaultScenario() { return defaultScenario; }
     public void setDefaultScenario(MockScenario s) { this.defaultScenario = s; }
@@ -62,6 +73,13 @@ public class MockProperties {
         return config == null || config.getDelayMs() == null ? response.getDelayMs() : config.getDelayMs();
     }
 
+    /** Timeout duration configured for an integration, falling back to the global default. */
+    public long timeoutMsFor(String integration) {
+        Integration config = integrations.get(integration);
+        return config == null || config.getTimeoutMs() == null
+            ? response.getTimeoutMs() : config.getTimeoutMs();
+    }
+
     public static class Response {
         private long delayMs = 0;
         /** How long a TIMEOUT scenario holds the request open. Longer than any client timeout. */
@@ -78,12 +96,18 @@ public class MockProperties {
     }
 
     public static class Integration {
+        private Boolean enabled;
         private MockScenario scenario;
         private Long delayMs;
+        private Long timeoutMs;
 
+        public Boolean getEnabled() { return enabled; }
+        public void setEnabled(Boolean enabled) { this.enabled = enabled; }
         public MockScenario getScenario() { return scenario; }
         public void setScenario(MockScenario scenario) { this.scenario = scenario; }
         public Long getDelayMs() { return delayMs; }
         public void setDelayMs(Long delayMs) { this.delayMs = delayMs; }
+        public Long getTimeoutMs() { return timeoutMs; }
+        public void setTimeoutMs(Long timeoutMs) { this.timeoutMs = timeoutMs; }
     }
 }

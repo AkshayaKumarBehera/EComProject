@@ -3,6 +3,8 @@ package com.fashion.commerce.search.web;
 import com.fashion.commerce.search.api.*;
 import com.fashion.commerce.shared.error.BusinessException;
 import com.fashion.commerce.shared.context.StoreContext;
+import com.fashion.commerce.shared.context.CommerceContext;
+import com.fashion.commerce.shared.context.CommerceContextHolder;
 import com.fashion.commerce.shared.context.StoreContextHolder;
 import com.fashion.commerce.store.api.StoreDirectory;
 import org.springframework.util.MultiValueMap;
@@ -82,7 +84,10 @@ class SearchController {
         UUID storeId = stores.idForCode(context.storeCode())
             .orElseThrow(() -> BusinessException.notFound("Store", context.storeCode()));
 
-        return search.search(new SearchQuery(storeId, q, category,
+        // Null on the legacy X-Store path, where the search stays store-wide.
+        UUID marketId = CommerceContextHolder.find().map(CommerceContext::marketId).orElse(null);
+
+        return search.search(new SearchQuery(storeId, marketId, q, category,
             attributesFrom(allParams), priceMin, priceMax, minDiscountPercent, inStock,
             sort, page, size));
     }

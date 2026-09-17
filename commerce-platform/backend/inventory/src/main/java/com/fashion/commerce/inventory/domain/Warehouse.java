@@ -33,6 +33,10 @@ public class Warehouse {
     @Column(name = "id", nullable = false, updatable = false)
     private UUID id;
 
+    /** Commercial tenant root; the warehouse remains the stock-owning location. */
+    @Column(name = "organization_id")
+    private UUID organizationId;
+
     @Column(name = "code", nullable = false, unique = true, length = 60)
     private String code;
 
@@ -102,6 +106,8 @@ public class Warehouse {
     }
 
     public UUID getId() { return id; }
+    public UUID getOrganizationId() { return organizationId; }
+    public void assignOrganization(UUID organizationId) { this.organizationId = organizationId; }
     public String getCode() { return code; }
     public String getName() { return name; }
     public String getDisplayName() { return displayName; }

@@ -1,5 +1,7 @@
 package com.fashion.commerce.sales.api;
 
+import com.fashion.commerce.delivery.api.DeliveryOption;
+
 import java.util.List;
 import java.util.UUID;
 
@@ -16,11 +18,7 @@ public interface CheckoutOptionsService {
      * asking about the store, not about a basket. The cost shown is the entry
      * rung, which is what "delivery from ₹99" means.
      */
-    List<StoreDeliveryMode> deliveryModesFor(UUID storeId);
-
-    record StoreDeliveryMode(String code, String name, String description,
-                             java.math.BigDecimal fromCost, String currency,
-                             int leadTimeDays) {}
+    List<com.fashion.commerce.delivery.api.DeliveryMode> deliveryModesFor(UUID storeId);
 
     /** Payment methods, with COD disabled and explained when store policy forbids it. */
     List<PaymentMethodOption> paymentOptions(UUID cartId);

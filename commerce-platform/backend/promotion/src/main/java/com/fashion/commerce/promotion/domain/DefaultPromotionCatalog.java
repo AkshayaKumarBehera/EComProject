@@ -20,6 +20,32 @@ class DefaultPromotionCatalog implements PromotionCatalog {
      * {@code exclude_from_display} exists for promotions that fire but are not
      * advertised — a staff discount should never appear on the offers page.
      */
+    /**
+     * Narrows a store's promotions to the ones this market runs.
+     *
+     * <p>Three states, and the middle one is the whole point:
+     *
+     * <ul>
+     *   <li>no market — unchanged, every store promotion applies</li>
+     *   <li>market with no override rows — inherits the store's promotions</li>
+     *   <li>market with override rows — only those, and only while enabled</li>
+     * </ul>
+     *
+     * <p>Assignment, never duplication: one promotion definition runs in many
+     * markets. Copying a promotion per market would fork its rules, its
+     * translations and its schedule, and they would drift apart — which is how
+     * the same campaign ends up discounting different amounts in two countries
+     * for no reason anybody chose.
+     */
+    private static final String IN_MARKET = """
+           AND ( CAST(? AS uuid) IS NULL
+              OR NOT EXISTS (SELECT 1 FROM website_market_promotion any_row
+                              WHERE any_row.website_market_id = CAST(? AS uuid))
+              OR EXISTS (SELECT 1 FROM website_market_promotion wmp
+                          WHERE wmp.website_market_id = CAST(? AS uuid)
+                            AND wmp.promotion_id = p.id AND wmp.enabled) )
+        """;
+
     private static final String LIVE = """
         SELECT p.code, p.priority, p.start_at, p.end_at, p.status,
                t.name, t.description, t.fired_message, t.potential_message
@@ -43,21 +69,37 @@ class DefaultPromotionCatalog implements PromotionCatalog {
     @Override
     @Transactional(readOnly = true)
     public List<PromotionView> published(UUID storeId, String type, String locale) {
+        return publishedInMarket(storeId, null, type, locale);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PromotionView> publishedInMarket(UUID storeId, UUID websiteMarketId,
+                                                 String type, String locale) {
         String requested = type == null ? "all" : type.toLowerCase(Locale.ROOT);
         // Every action this platform implements is order-level, so a request for
         // product promotions has a real and empty answer rather than the order
         // list handed back under the wrong label.
         if ("product".equals(requested)) return List.of();
 
-        return jdbc.query(LIVE + " ORDER BY p.priority DESC, p.code",
-            DefaultPromotionCatalog::map, locale, storeId);
+        return jdbc.query(LIVE + IN_MARKET + " ORDER BY p.priority DESC, p.code",
+            DefaultPromotionCatalog::map, locale, storeId,
+            websiteMarketId, websiteMarketId, websiteMarketId);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<PromotionView> byCode(UUID storeId, String code, String locale) {
-        return jdbc.query(LIVE + " AND p.code = ?",
-            DefaultPromotionCatalog::map, locale, storeId, code).stream().findFirst();
+        return byCodeInMarket(storeId, null, code, locale);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<PromotionView> byCodeInMarket(UUID storeId, UUID websiteMarketId,
+                                                  String code, String locale) {
+        return jdbc.query(LIVE + IN_MARKET + " AND p.code = ?",
+            DefaultPromotionCatalog::map, locale, storeId,
+            websiteMarketId, websiteMarketId, websiteMarketId, code).stream().findFirst();
     }
 
     /**

@@ -20,6 +20,24 @@ public interface ProductQueryService {
      */
     Optional<ProductSummary> findByCodeInStore(String code, UUID storeId);
 
+    /**
+     * Store-scoped read narrowed by market.
+     *
+     * <p>A product withdrawn in this market reads as absent, exactly as an
+     * unpublished one does — the two must stay indistinguishable or the
+     * difference can be probed. A null market resolves store-wide.
+     */
+    Optional<ProductSummary> findByCodeInMarket(String code, UUID storeId, UUID marketId);
+
+    /**
+     * Of these products, the ones withdrawn in this market.
+     *
+     * <p>Withdrawals rather than availabilities: they are the exception, so the
+     * answer stays small however large the catalogue is. Callers filter their
+     * own result sets with it rather than re-querying per product.
+     */
+    java.util.Set<UUID> withdrawnInMarket(UUID marketId, java.util.Collection<UUID> productIds);
+
     /** The product page's words: name, summary and description in one read. */
     Optional<ProductCopy> copyFor(String code, String locale);
 

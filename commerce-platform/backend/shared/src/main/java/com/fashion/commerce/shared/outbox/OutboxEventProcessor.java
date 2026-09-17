@@ -30,11 +30,14 @@ public class OutboxEventProcessor {
     private final OutboxEventRepository events;
     private final OutboxBookkeeper bookkeeper;
     private final Map<String, List<OutboxEventHandler>> handlers;
+    private final List<OutboxEventPublisher> publishers;
 
     public OutboxEventProcessor(OutboxEventRepository events, OutboxBookkeeper bookkeeper,
-                                List<OutboxEventHandler> handlers) {
+                                List<OutboxEventHandler> handlers,
+                                List<OutboxEventPublisher> publishers) {
         this.events = events;
         this.bookkeeper = bookkeeper;
+        this.publishers = List.copyOf(publishers);
         // One event fans out to many handlers: OrderPlaced both starts the
         // fulfilment process and sends the confirmation.
         this.handlers = handlers.stream()
@@ -80,6 +83,11 @@ public class OutboxEventProcessor {
     public void runHandlers(UUID eventId) {
         OutboxEvent event = events.findById(eventId).orElse(null);
         if (event == null || event.isProcessed()) return;
+
+        // The external transport is part of the same at-least-once delivery
+        // attempt as local projections. If SNS/SQS is unavailable, throwing
+        // here preserves the row for retry instead of silently losing it.
+        for (OutboxEventPublisher publisher : publishers) publisher.publish(event);
 
         List<OutboxEventHandler> forType = handlers.getOrDefault(event.getEventType(), List.of());
         if (forType.isEmpty()) {

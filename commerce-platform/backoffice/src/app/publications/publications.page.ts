@@ -72,7 +72,8 @@ export class PublicationsAdminPageComponent {
   }
 
   private async init(): Promise<void> {
-    const stores = await this.storesApi.list();
+    const response = await this.storesApi.list({ size: 100, sort: 'name', direction: 'asc' });
+    const stores = response.data;
     this.stores.set(stores);
     const preferred = stores.find(s => s.active) ?? stores[0];
     if (!preferred) {

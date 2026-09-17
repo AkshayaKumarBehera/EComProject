@@ -41,10 +41,12 @@ public class Website extends BaseEntity {
     @Column(name = "secure_url", length = 500)
     private String secureUrl;
 
-    @Column(name = "default_locale", nullable = false, length = 20)
+    /** NULL means inherit from the store — see EffectiveCommerceConfigurationResolver. */
+    @Column(name = "default_locale", length = 20)
     private String defaultLocale;
 
-    @Column(name = "default_currency", nullable = false, length = 3)
+    /** NULL means inherit from the store — see EffectiveCommerceConfigurationResolver. */
+    @Column(name = "default_currency", length = 3)
     private String defaultCurrency;
 
     @Column(name = "country", nullable = false, length = 2)
@@ -82,6 +84,20 @@ public class Website extends BaseEntity {
 
     @Column(name = "customer_registration_enabled", nullable = false)
     private boolean customerRegistrationEnabled = true;
+
+    /**
+     * The market a request resolves to when nothing else selects one.
+     *
+     * <p>Duplicates {@code website_market.is_default} deliberately: a reader
+     * holding a website reaches its default without scanning that website's
+     * markets. The two are kept in step by {@code WebsiteMarketAdminService},
+     * which is the only writer of either.
+     */
+    @Column(name = "default_market_id")
+    private UUID defaultMarketId;
+
+    public UUID getDefaultMarketId() { return defaultMarketId; }
+    public void setDefaultMarketId(UUID defaultMarketId) { this.defaultMarketId = defaultMarketId; }
 
     protected Website() {}
 

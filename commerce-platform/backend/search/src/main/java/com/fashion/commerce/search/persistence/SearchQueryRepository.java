@@ -77,6 +77,22 @@ public class SearchQueryRepository {
         List<Object> params = new ArrayList<>();
         params.add(query.storeId());
 
+        // Products withdrawn in the shopper's market leave the results, their
+        // count and their facet counts together, because every one of those is
+        // built from this single WHERE.
+        //
+        // Filtered at query time rather than indexed per market: a document per
+        // (product, market) multiplies the index by the number of markets and
+        // has to be rebuilt whenever a withdrawal changes, while a withdrawal is
+        // rare and the set of withdrawn products is small.
+        //
+        // No null guard: a null market matches no product_market row, so NOT
+        // EXISTS is true for every document and the predicate filters nothing.
+        sql.append(" AND NOT EXISTS (SELECT 1 FROM product_market pm"
+                 + " WHERE pm.product_id = d.product_id AND pm.market_id = ?"
+                 + " AND NOT pm.available)");
+        params.add(query.marketId());
+
         if (query.categoryCode() != null) {
             // Ancestors were flattened at index time, so filtering to "Women"
             // matches a kurta pinned only to "Kurtas" without a recursive query.

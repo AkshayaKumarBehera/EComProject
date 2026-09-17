@@ -2,6 +2,15 @@
 # SLOW_RESPONSE explicitly rather than paying for it on every call.
 mock:
   allow-request-scenario-override: true
+  integrations:
+    payment:
+      enabled: true
+    logistics:
+      enabled: true
+    vendor:
+      enabled: true
+    notification:
+      enabled: true
   response:
     delay-ms: 0
     # Short enough that a timeout test finishes quickly, still longer than the

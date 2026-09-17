@@ -1,7 +1,10 @@
 package com.fashion.commerce.sales.web;
 
+import com.fashion.commerce.delivery.api.DeliveryOption;
+
 import com.fashion.commerce.sales.api.*;
 import com.fashion.commerce.shared.context.StoreContext;
+import com.fashion.commerce.shared.context.CommerceContextHolder;
 import com.fashion.commerce.shared.context.StoreContextHolder;
 import com.fashion.commerce.shared.error.BusinessException;
 import com.fashion.commerce.store.api.StoreDirectory;
@@ -45,8 +48,15 @@ class CartController {
     @ResponseStatus(HttpStatus.CREATED)
     CartView create() {
         StoreContext context = StoreContextHolder.require();
+        // The cart records the market it is born in. A cart bound afterwards has
+        // already been priced against whatever the store default happened to be,
+        // and on a catalogue priced per market it has no price at all.
+        //
+        // Null market is legitimate, not a failure: the X-Store path resolves no
+        // market and such a cart prices store-wide, exactly as it always has.
         return carts.create(currentStoreId(context),
-            context.currency().getCurrencyCode(), context.locale().toLanguageTag());
+            context.currency().getCurrencyCode(), context.locale().toLanguageTag(),
+            CommerceContextHolder.find().map(CartContext::from).orElse(CartContext.NONE));
     }
 
     @GetMapping("/{cartId}")

@@ -1,0 +1,8 @@
+{
+  "error": {
+    "type": "card_error",
+    "code": "{{code}}",
+    "message": "{{message}}",
+    "decline_code": "generic_decline"
+  }
+}

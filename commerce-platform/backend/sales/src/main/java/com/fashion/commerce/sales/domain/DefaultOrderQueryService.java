@@ -82,7 +82,8 @@ class DefaultOrderQueryService implements OrderQueryService {
         return new OrderView(order.getId(), order.getOrderNumber(), order.getStatus(),
             order.getSubtotal(), order.getDiscountTotal(), order.getTaxTotal(),
             order.getDeliveryCost(), order.getCodSurcharge(), order.getGrandTotal(),
-            order.getPaymentMethod(), order.getPlacedAt(), shipping, null, lines, consignments);
+            order.getPaymentMethod(), order.getPlacedAt(), shipping,
+            order.getFulfilmentType(), order.getPickupWarehouseId(), null, lines, consignments);
     }
 
     @Override

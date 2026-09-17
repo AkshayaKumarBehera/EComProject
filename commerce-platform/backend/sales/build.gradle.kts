@@ -3,6 +3,8 @@ dependencies {
     implementation(project(":store"))
     implementation(project(":catalog"))
     implementation(project(":pricing"))
+    implementation(project(":tax"))
+    implementation(project(":delivery"))
     implementation(project(":promotion"))
     implementation(project(":inventory"))
     implementation(project(":billing"))

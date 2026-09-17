@@ -59,7 +59,8 @@ export class PromotionEditPageComponent {
   protected freeDelivery = false;
 
   constructor() {
-    void this.storesApi.list().then(stores => this.stores.set(stores));
+    void this.storesApi.list({ size: 100, sort: 'name', direction: 'asc' })
+      .then(page => this.stores.set(page.data));
     if (this.code) void this.load(this.code);
   }
 

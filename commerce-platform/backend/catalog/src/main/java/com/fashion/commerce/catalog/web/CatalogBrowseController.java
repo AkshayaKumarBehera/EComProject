@@ -2,6 +2,8 @@ package com.fashion.commerce.catalog.web;
 
 import com.fashion.commerce.catalog.api.*;
 import com.fashion.commerce.shared.context.StoreContext;
+import com.fashion.commerce.shared.context.CommerceContext;
+import com.fashion.commerce.shared.context.CommerceContextHolder;
 import com.fashion.commerce.shared.context.StoreContextHolder;
 import com.fashion.commerce.shared.error.BusinessException;
 import com.fashion.commerce.store.api.StoreDirectory;
@@ -79,7 +81,10 @@ class CatalogBrowseController {
         UUID storeId = stores.idForCode(context.storeCode())
             .orElseThrow(() -> BusinessException.notFound("Store", context.storeCode()));
 
-        return listings.inCategory(code, storeId, context.locale().toLanguageTag(),
+        // Null on the legacy X-Store path, where the listing stays store-wide.
+        UUID marketId = CommerceContextHolder.find().map(CommerceContext::marketId).orElse(null);
+
+        return listings.inCategoryForMarket(code, storeId, marketId, context.locale().toLanguageTag(),
             filterFrom(allParams, priceMin, priceMax, minDiscountPercent), sort, page, size);
     }
 

@@ -19,4 +19,18 @@ public interface ProductListingService {
      */
     ProductPage inCategory(String categoryCode, UUID storeId, String locale,
                            ProductFilter filter, String sort, int page, int size);
+
+    /**
+     * The same listing, narrowed to one market.
+     *
+     * <p>Products withdrawn in the market are excluded from the grid, its total
+     * and its facet counts alike — all three share one definition of sellable,
+     * so a withdrawal cannot show up in the count but not the rows. Prices come
+     * from that market too, so a listing's "from" figure matches what the
+     * product page will quote.
+     *
+     * <p>A null market behaves exactly as {@link #inCategory} does.
+     */
+    ProductPage inCategoryForMarket(String categoryCode, UUID storeId, UUID marketId, String locale,
+                                    ProductFilter filter, String sort, int page, int size);
 }

@@ -25,6 +25,36 @@ public interface InventoryService {
     int availableInStore(UUID variantId, UUID storeId);
 
     /**
+     * Availability counting only the warehouses this market sources from.
+     *
+     * <p>Availability and sourcing must agree: stock in a warehouse the market
+     * does not source from is not stock the shopper can be sold, and offering it
+     * produces an order that cannot be allocated. A null market, or a market
+     * that restricts nothing, counts every store warehouse.
+     */
+    int availableInMarket(UUID variantId, UUID storeId, UUID websiteMarketId);
+
+    /**
+     * The bulk form, so a listing's in-stock badges agree with the product page.
+     *
+     * <p>A null market counts every store warehouse, exactly as the store-scoped
+     * batch read does.
+     */
+    java.util.Map<UUID, Integer> availableInMarket(java.util.Collection<UUID> variantIds,
+                                                   UUID storeId, UUID websiteMarketId);
+
+    /**
+     * Collection points this market sources from.
+     *
+     * <p>A market that restricts its warehouses restricts collection too:
+     * offering a pickup point the market does not source from sends a shopper to
+     * a shop that was never going to be sent the parcel.
+     */
+    java.util.List<StockLocation> collectionPointsFor(UUID variantId, UUID storeId,
+                                                      UUID websiteMarketId,
+                                                      Double latitude, Double longitude);
+
+    /**
      * Availability for many SKUs at once.
      *
      * <p>Exists for indexing. Asking per variant is fine on a product page and
@@ -67,6 +97,13 @@ public interface InventoryService {
      */
     boolean reserve(UUID variantId, UUID warehouseId, int quantity,
                     ReservationRef ref, java.time.Duration ttl);
+
+    /**
+     * Completes a sale against a previously held reservation. On-hand and
+     * reserved stock are decremented together, so a POS payment immediately
+     * changes the same central availability seen by online shoppers.
+     */
+    void commit(UUID reservationId);
 
     void release(UUID reservationId);
 

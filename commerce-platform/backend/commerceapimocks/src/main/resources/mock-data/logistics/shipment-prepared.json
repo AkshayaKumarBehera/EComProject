@@ -1,0 +1,5 @@
+{
+  "status": "ACCEPTED",
+  "shipmentId": "{{shipmentId}}",
+  "stagedAt": "{{stagedAt}}"
+}

@@ -44,12 +44,15 @@ class PriceAdminController {
         return prices.listForProduct(productId);
     }
 
+    // marketId is optional: a price with no market applies across every market
+    // the store trades in, which is what every price written before markets
+    // existed means. Supplying one narrows it to that market.
     record PriceRequest(@NotNull @Positive BigDecimal amount, BigDecimal mrp,
-                        @NotBlank String currency, UUID storeId, UUID segmentId,
+                        @NotBlank String currency, UUID storeId, UUID marketId, UUID segmentId,
                         int minQty, Instant validFrom, Instant validTo) {
 
         PriceCommand toCommand() {
-            return new PriceCommand(amount, mrp, currency, storeId, segmentId,
+            return new PriceCommand(amount, mrp, currency, storeId, marketId, segmentId,
                 minQty, validFrom, validTo);
         }
     }

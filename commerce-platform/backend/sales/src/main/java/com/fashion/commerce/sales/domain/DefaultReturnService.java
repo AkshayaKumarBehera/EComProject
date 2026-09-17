@@ -6,6 +6,7 @@ import com.fashion.commerce.billing.api.CreditNoteView;
 import com.fashion.commerce.catalog.api.ProductQueryService;
 import com.fashion.commerce.catalog.api.VariantSummary;
 import com.fashion.commerce.inventory.api.InventoryService;
+import com.fashion.commerce.inventory.api.WarehouseDirectory;
 import com.fashion.commerce.payment.api.PaymentService;
 import com.fashion.commerce.payment.api.PaymentView;
 import com.fashion.commerce.sales.api.*;
@@ -32,6 +33,7 @@ class DefaultReturnService implements ReturnService {
     private final CustomerOrderRepository orders;
     private final ProductQueryService products;
     private final InventoryService inventory;
+    private final WarehouseDirectory warehouses;
     private final PaymentService payments;
     private final CreditNoteService creditNotes;
     private final ReturnPolicy policy;
@@ -39,12 +41,14 @@ class DefaultReturnService implements ReturnService {
 
     DefaultReturnService(ReturnRequestRepository returns, CustomerOrderRepository orders,
                          ProductQueryService products, InventoryService inventory,
+                         WarehouseDirectory warehouses,
                          PaymentService payments, CreditNoteService creditNotes,
                          ReturnPolicy policy, OutboxWriter outbox) {
         this.returns = returns;
         this.orders = orders;
         this.products = products;
         this.inventory = inventory;
+        this.warehouses = warehouses;
         this.payments = payments;
         this.creditNotes = creditNotes;
         this.policy = policy;
@@ -147,7 +151,25 @@ class DefaultReturnService implements ReturnService {
     @Override
     @Transactional
     public ReturnView markReceived(String returnCode) {
-        return transition(returnCode, r -> r.markReceived(Instant.now()), "ReturnReceived");
+        return markReceived(returnCode, null);
+    }
+
+    // Annotated in its own right, not left to inherit a caller's transaction:
+    // the one-arg overload reaches this by self-invocation, which bypasses the
+    // proxy entirely. Without it, a caller with no ambient transaction would
+    // load a detached ReturnRequest, lose the markReceived mutation on flush,
+    // and still publish ReturnReceived for a return that was never received.
+    @Override
+    @Transactional
+    public ReturnView markReceived(String returnCode, UUID receivedWarehouseId) {
+        if (receivedWarehouseId != null) {
+            warehouses.byId(receivedWarehouseId)
+                .filter(location -> "RETAIL_STORE".equals(location.type()))
+                .orElseThrow(() -> BusinessException.unprocessable("return.invalid_store_location",
+                    "Returns accepted in store must be received at a retail inventory location"));
+        }
+        return transition(returnCode, r -> r.markReceived(Instant.now(), receivedWarehouseId),
+            "ReturnReceived");
     }
 
     @Override
@@ -250,7 +272,9 @@ class DefaultReturnService implements ReturnService {
             OrderEntry ordered = byId.get(entry.getOrderEntryId());
             if (ordered.getVariantId() == null) continue;   // product deleted since
 
-            inventory.receive(ordered.getVariantId(), consignment.getWarehouseId(),
+            UUID restockLocation = request.getReceivedWarehouseId() == null
+                ? consignment.getWarehouseId() : request.getReceivedWarehouseId();
+            inventory.receive(ordered.getVariantId(), restockLocation,
                 entry.getQuantity());
             entry.markRestocked();
         }

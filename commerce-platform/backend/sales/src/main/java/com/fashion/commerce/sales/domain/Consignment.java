@@ -79,6 +79,7 @@ public class Consignment extends BaseEntity {
         switch (state) {
             case "SHIPPED"   -> { if (shippedAt == null) shippedAt = at; this.status = state; }
             case "DELIVERED" -> { if (deliveredAt == null) deliveredAt = at; this.status = state; }
+            case "READY_FOR_PICKUP", "PICKED_UP" -> this.status = state;
             default -> { }
         }
     }

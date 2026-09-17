@@ -1,0 +1,103 @@
+// ============================================================================
+// Electronics — consumer technology retail.
+//
+// The deliberate opposite of Kalā on every axis that carries brand, so this
+// doubles as proof the token layer is load-bearing rather than decorative:
+// cool graphite where Kalā is warm bistre, an all-sans voice where Kalā leads
+// with a serif, and softened corners where Kalā is square. If a component still
+// looks like Kalā under this theme, that component is hard-coding a value it
+// should be reading from a token.
+//
+// Why cool neutrals: the merchandise is anodised aluminium, glass and matte
+// polymer photographed on seamless white. Warm greys make silver hardware look
+// yellowed, in the same way cool greys killed Kalā's gold zari.
+//
+// The token contract is fixed — every name Kalā defines is defined here, with
+// the same meaning. A theme may change what a token is, never which tokens
+// exist; a missing one renders as an unstyled element rather than a fallback.
+// ============================================================================
+
+@mixin tokens {
+  // ---- brand ------------------------------------------------------------
+  --c-ink:            #14181d;   // cool near-black, graphite rather than bistre
+  --c-ink-soft:       #444d57;
+  --c-ink-muted:      #838d99;
+
+  --c-surface:        #ffffff;
+  --c-surface-sunk:   #f7f9fb;   // the seamless-white studio ground
+  --c-surface-warm:   #eef3f8;   // section ground; "warm" by role, cool by value
+  --c-surface-deep:   #e2e9f1;
+  --c-border:         #e1e7ee;
+  --c-border-strong:  #c3ccd8;
+
+  // Electric blue. Saturated enough to read as a power state on a spec sheet,
+  // dark enough to carry white type at button size.
+  --c-accent:         #0b5fd0;
+  --c-accent-hover:   #0a4da8;
+  --c-accent-soft:    #eef4fd;
+
+  // Kalā's zari accent has no equivalent here, but the token must exist. Copper
+  // is the honest analogue in this world — it is what is inside the product.
+  --c-gold:           #b4703a;
+
+  // ---- semantic ---------------------------------------------------------
+  --c-price:          #14181d;
+  --c-price-was:      #838d99;
+  --c-discount:       #0f7a4a;
+  --c-urgent:         #c2410c;   // stock urgency; orange reads louder than copper
+  --c-success:        #0f7a4a;
+  --c-danger:         #c22e2e;
+
+  // ---- type -------------------------------------------------------------
+  // No serif anywhere. The display face is the same sans at a tighter cut, which
+  // is what technology retail sounds like — specification, not storytelling.
+  // System stacks for the same reason Kalā uses them: a webfont is a
+  // render-blocking round trip on mid-range Android over patchy mobile data.
+  --f-display: ui-sans-serif, system-ui, -apple-system, "Segoe UI Variable Display",
+               "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --f-sans:    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+               "Helvetica Neue", Arial, "Noto Sans", "Noto Sans Devanagari", sans-serif;
+
+  // A denser scale than Kalā's. Spec tables and comparison grids carry more
+  // figures per row than a lookbook does, and the display sizes stay smaller
+  // because a sans headline at 3.5rem shouts where a serif at 3.5rem speaks.
+  --t-xs:   0.75rem;
+  --t-sm:   0.8125rem;
+  --t-base: 0.9375rem;
+  --t-lg:   1.0625rem;
+  --t-xl:   1.25rem;
+  --t-2xl:  1.625rem;
+  --t-3xl:  2.25rem;
+  --t-4xl:  2.875rem;
+
+  --w-regular: 400;
+  --w-medium:  500;
+  --w-semibold:600;
+
+  // Tighter than Kalā's caps tracking: this direction uses uppercase for
+  // specification labels, where legibility beats elegance.
+  --track-wide: 0.08em;
+
+  // ---- space (4px base) -------------------------------------------------
+  // Unchanged. Rhythm is structural, not brand — a theme that re-spaces the
+  // grid stops being a theme and starts being a second layout.
+  --s-1: 0.25rem;  --s-2: 0.5rem;   --s-3: 0.75rem;  --s-4: 1rem;
+  --s-5: 1.25rem;  --s-6: 1.5rem;   --s-8: 2rem;     --s-10: 2.5rem;
+  --s-12: 3rem;    --s-16: 4rem;    --s-20: 5rem;
+
+  // Softened where Kalā is square. Rounded corners read as consumer hardware;
+  // they are the single most recognisable difference at a glance.
+  --radius-sm: 4px;
+  --radius:    8px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  // Cool-tinted shadows, so a card does not appear to sit in warm light.
+  --shadow-sm: 0 1px 2px rgb(20 24 29 / 0.07);
+  --shadow:    0 4px 16px rgb(20 24 29 / 0.10);
+
+  --container: 1360px;
+  --header-h: 64px;
+
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+}

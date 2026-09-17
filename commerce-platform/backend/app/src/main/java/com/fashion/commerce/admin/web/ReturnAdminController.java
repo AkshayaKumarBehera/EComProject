@@ -82,11 +82,15 @@ class ReturnAdminController {
         return returns.markInTransit(code);
     }
 
+    record ReceiveRequest(UUID warehouseId) {}
+
     @PostMapping("/{code}/received")
     @Transactional
-    ReturnView received(@PathVariable String code) {
-        ReturnView view = returns.markReceived(code);
-        audit.record("RETURN_RECEIVED", "RETURN", code, Map.of());
+    ReturnView received(@PathVariable String code, @RequestBody(required = false) ReceiveRequest request) {
+        UUID warehouseId = request == null ? null : request.warehouseId();
+        ReturnView view = returns.markReceived(code, warehouseId);
+        audit.record("RETURN_RECEIVED", "RETURN", code,
+            warehouseId == null ? Map.of() : Map.of("warehouseId", warehouseId.toString()));
         return view;
     }
 

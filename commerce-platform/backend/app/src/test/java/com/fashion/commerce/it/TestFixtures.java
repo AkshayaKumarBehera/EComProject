@@ -16,6 +16,8 @@ final class TestFixtures {
 
     /** Truncated between tests, ordered so CASCADE has nothing left to surprise us with. */
     private static final String[] SCRATCH_TABLES = {
+        "website_market_currency", "website_market_language", "website_market",
+        "market_country", "market",
         "payment_transaction_entry", "payment_transaction", "payment_instrument",
         "webhook_event", "merchant_account",
         "wishlist_entry", "wishlist",

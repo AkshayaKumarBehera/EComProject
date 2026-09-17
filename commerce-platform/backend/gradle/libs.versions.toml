@@ -12,6 +12,8 @@ resilience4j = "2.2.0"
 
 [libraries]
 aws-s3 = { module = "software.amazon.awssdk:s3", version.ref = "awsSdk" }
+aws-sns = { module = "software.amazon.awssdk:sns", version.ref = "awsSdk" }
+aws-sqs = { module = "software.amazon.awssdk:sqs", version.ref = "awsSdk" }
 resilience4j-spring-boot3 = { module = "io.github.resilience4j:resilience4j-spring-boot3", version.ref = "resilience4j" }
 resilience4j-micrometer = { module = "io.github.resilience4j:resilience4j-micrometer", version.ref = "resilience4j" }
 logstash-encoder = { module = "net.logstash.logback:logstash-logback-encoder", version.ref = "logstashEncoder" }

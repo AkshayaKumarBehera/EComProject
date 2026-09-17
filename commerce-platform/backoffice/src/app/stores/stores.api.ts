@@ -34,10 +34,24 @@ export interface StoreView {
   readonly country: string;
   readonly timezone: string;
   readonly returnWindowDays: number;
+  readonly status: 'DRAFT' | 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
   readonly active: boolean;
+  /** Storefront token set; must match a theme shipped in the storefront bundle. */
+  readonly themeCode: string;
+  /** First URL segment that selects this store; null means it has no storefront URL. */
+  readonly urlPath: string | null;
+  readonly defaultSite: boolean;
+  readonly websiteCount: number;
+  readonly createdAt: string;
+  readonly updatedAt: string;
   readonly taxConfiguration: TaxConfiguration;
   readonly configuration: CheckoutConfiguration;
   readonly rowVersion: number;
+}
+
+export interface StorePage {
+  readonly data: readonly StoreView[];
+  readonly page: { readonly number: number; readonly size: number; readonly totalElements: number; readonly totalPages: number };
 }
 
 @Injectable({ providedIn: 'root' })
@@ -46,8 +60,13 @@ export class StoresAdminApi {
   private readonly http = inject(HttpClient);
   private readonly base = '/admin/v1/stores';
 
-  list(): Promise<readonly StoreView[]> {
-    return firstValueFrom(this.http.get<readonly StoreView[]>(this.base));
+  list(params: { q?: string; status?: string; country?: string; page?: number; size?: number;
+                 sort?: string; direction?: string } = {}): Promise<StorePage> {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '') query.set(key, String(value));
+    });
+    return firstValueFrom(this.http.get<StorePage>(`${this.base}?${query}`));
   }
 
   one(code: string): Promise<StoreView> {
@@ -61,9 +80,10 @@ export class StoresAdminApi {
   }
 
   update(code: string, name: string, country: string, timezone: string,
-         returnWindowDays: number, expectedVersion: number): Promise<void> {
+         returnWindowDays: number, themeCode: string, urlPath: string,
+         expectedVersion: number): Promise<void> {
     return firstValueFrom(this.http.put<void>(`${this.base}/${code}`,
-      { name, country, timezone, returnWindowDays, expectedVersion }));
+      { name, country, timezone, returnWindowDays, themeCode, urlPath, expectedVersion }));
   }
 
   updateTax(code: string, config: TaxConfiguration, expectedVersion: number): Promise<StoreView> {
@@ -81,5 +101,17 @@ export class StoresAdminApi {
 
   deactivate(code: string): Promise<void> {
     return firstValueFrom(this.http.post<void>(`${this.base}/${code}/deactivate`, {}));
+  }
+
+  changeStatus(code: string, status: StoreView['status']): Promise<StoreView> {
+    return firstValueFrom(this.http.patch<StoreView>(`${this.base}/${code}/status`, { status }));
+  }
+
+  duplicate(code: string, newCode: string, name: string): Promise<StoreView> {
+    return firstValueFrom(this.http.post<StoreView>(`${this.base}/${code}/duplicate`, { code: newCode, name }));
+  }
+
+  delete(code: string): Promise<void> {
+    return firstValueFrom(this.http.delete<void>(`${this.base}/${code}`));
   }
 }

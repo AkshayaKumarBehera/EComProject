@@ -29,6 +29,9 @@ public interface ReturnService {
 
     ReturnView markReceived(String returnCode);
 
+    /** Records a return handed in at a retail inventory location. */
+    ReturnView markReceived(String returnCode, UUID receivedWarehouseId);
+
     /** Records what the warehouse found, line by line. */
     ReturnView inspect(String returnCode, List<ReturnCommands.Inspection> results,
                        String inspector, String note);

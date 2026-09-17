@@ -68,15 +68,42 @@ public class WarehouseQueryRepository {
      * fallthrough rather than by anyone deciding they should be last.
      */
     public List<Row> sourcingCandidates(UUID storeId) {
+        return sourcingCandidates(storeId, null);
+    }
+
+    /**
+     * The same sourcing order, narrowed to the warehouses this market sources
+     * from and re-ordered by its own priority.
+     *
+     * <p>Three states, as everywhere else: no market sources from every store
+     * warehouse, a market with no override rows inherits the store's set, and a
+     * market with rows sources only from those. A market can restrict its
+     * parent's warehouses but never add one the store does not hold — the store
+     * owns the stock, and sourcing from a warehouse it has no relationship with
+     * would allocate inventory that cannot be picked.
+     *
+     * <p>{@code COALESCE(wmw.fulfillment_priority, sw.priority)} is what lets
+     * India source Kolkata before Bangalore while the US sources New Jersey
+     * first, from one set of warehouse records.
+     */
+    public List<Row> sourcingCandidates(UUID storeId, UUID websiteMarketId) {
         return jdbc.query("""
             SELECT %s
               FROM warehouse w
               JOIN store_warehouse sw ON sw.warehouse_id = w.id
+              LEFT JOIN website_market_warehouse wmw
+                     ON wmw.website_market_id = CAST(? AS uuid) AND wmw.warehouse_id = w.id
              WHERE sw.store_id = ?
                AND w.active
                AND w.sourcing_enabled
                AND w.ships_orders
                AND (w.sourcing_banned_until IS NULL OR w.sourcing_banned_until < now())
+               AND ( CAST(? AS uuid) IS NULL
+                  OR NOT EXISTS (SELECT 1 FROM website_market_warehouse any_row
+                                  WHERE any_row.website_market_id = CAST(? AS uuid))
+                  OR EXISTS (SELECT 1 FROM website_market_warehouse pick
+                              WHERE pick.website_market_id = CAST(? AS uuid)
+                                AND pick.warehouse_id = w.id AND pick.enabled) )
              ORDER BY CASE w.fulfilment_mode
                         WHEN 'OWNED_DC'         THEN 0
                         WHEN 'THIRD_PARTY_3PL'  THEN 1
@@ -87,8 +114,10 @@ public class WarehouseQueryRepository {
                         WHEN 'DARK_STORE'          THEN 1
                         WHEN 'RETAIL_STORE'        THEN 2
                         ELSE 3 END,
-                      sw.priority DESC, w.sourcing_priority DESC, w.code
-            """.formatted(COLUMNS), WarehouseQueryRepository::map, storeId);
+                      COALESCE(wmw.fulfillment_priority, sw.priority) DESC,
+                      w.sourcing_priority DESC, w.code
+            """.formatted(COLUMNS), WarehouseQueryRepository::map,
+            websiteMarketId, storeId, websiteMarketId, websiteMarketId, websiteMarketId);
     }
 
     /**
@@ -103,6 +132,12 @@ public class WarehouseQueryRepository {
      * a store that has oversold shows as out of stock, not as a negative.
      */
     public List<StockLocation> collectionPoints(UUID variantId, UUID storeId,
+                                                Double latitude, Double longitude) {
+        return collectionPoints(variantId, storeId, null, latitude, longitude);
+    }
+
+    /** Collection points this market actually sources from. */
+    public List<StockLocation> collectionPoints(UUID variantId, UUID storeId, UUID websiteMarketId,
                                                 Double latitude, Double longitude) {
         boolean geo = latitude != null && longitude != null;
         String distance = geo
@@ -124,6 +159,12 @@ public class WarehouseQueryRepository {
               JOIN store_warehouse sw ON sw.warehouse_id = w.id AND sw.store_id = ?
               LEFT JOIN stock_level s ON s.warehouse_id = w.id AND s.variant_id = ?
              WHERE w.active AND w.pickup_enabled
+               AND ( CAST(? AS uuid) IS NULL
+                  OR NOT EXISTS (SELECT 1 FROM website_market_warehouse any_row
+                                  WHERE any_row.website_market_id = CAST(? AS uuid))
+                  OR EXISTS (SELECT 1 FROM website_market_warehouse pick
+                              WHERE pick.website_market_id = CAST(? AS uuid)
+                                AND pick.warehouse_id = w.id AND pick.enabled) )
             %s
              ORDER BY %s
             """.formatted(distance,
@@ -134,6 +175,12 @@ public class WarehouseQueryRepository {
         if (geo) { params.add(latitude); params.add(longitude); params.add(latitude); }
         params.add(storeId);
         params.add(variantId);
+        // A market that restricts its warehouses restricts where a shopper can
+        // collect too: offering a pickup point the market does not source from
+        // sends someone to a shop that was never going to be sent the parcel.
+        params.add(websiteMarketId);
+        params.add(websiteMarketId);
+        params.add(websiteMarketId);
 
         return jdbc.query(sql, (rs, n) -> {
             int available = rs.getInt("available");

@@ -77,7 +77,9 @@ class DefaultOrderPlacementService implements OrderPlacementService {
                 "Cart must be recalculated before it can be placed");
         }
 
-        WarehouseRef origin = chooseOrigin(cart);
+        WarehouseRef origin = "PICKUP".equals(command.fulfilmentType())
+            ? choosePickupOrigin(cart, command.pickupWarehouseId())
+            : chooseOrigin(cart);
         String stateName = stateNameFor(command.shipStateCode());
 
         CustomerOrder order = new CustomerOrder(nextOrderNumber(), cart.getStoreId(),
@@ -92,6 +94,13 @@ class DefaultOrderPlacementService implements OrderPlacementService {
         order.setPayment(cart.getPaymentMethod() == null ? "PREPAID" : cart.getPaymentMethod(),
             cart.getCodSurcharge());
         order.setSourceCart(cart.getId());
+        // Frozen from the cart, not re-resolved from current configuration: the
+        // cart's market is what priced these lines, and an order whose market
+        // could be recomputed later would stop matching its own totals the first
+        // time somebody edited that market.
+        order.freezeContext(cart.getWebsiteId(), cart.getMarketId(), cart.getWebsiteMarketId(),
+            null, websiteCodeOf(cart.getWebsiteId()), marketCodeOf(cart.getMarketId()));
+        order.setFulfilment(command.fulfilmentType(), command.pickupWarehouseId());
 
         // Wave 2 allocates the whole order to one origin. The consignment layer is
         // already plural, so Wave 4's real sourcing changes this method and nothing
@@ -179,6 +188,38 @@ class DefaultOrderPlacementService implements OrderPlacementService {
                 "No fulfilment location is available for this store"));
     }
 
+    /** A pickup order reserves its selected retail location, never a DC chosen by priority. */
+    private WarehouseRef choosePickupOrigin(Cart cart, UUID pickupWarehouseId) {
+        WarehouseRef pickup = warehouses.byId(pickupWarehouseId)
+            .filter(WarehouseRef::pickupEnabled)
+            .orElseThrow(() -> BusinessException.unprocessable("order.invalid_pickup_location",
+                "The selected location is not enabled for pickup"));
+
+        for (CartEntry line : cart.getEntries()) {
+            boolean canCollect = inventory.collectionPointsFor(line.getVariantId(), cart.getStoreId(), null, null)
+                .stream().anyMatch(point -> point.warehouseId().equals(pickupWarehouseId)
+                    && point.available() >= line.getQuantity());
+            if (!canCollect) {
+                throw BusinessException.conflict("order.pickup_out_of_stock",
+                    "The selected pickup location cannot fulfil this cart");
+            }
+        }
+        return pickup;
+    }
+
+    /** Codes captured at placement so an order stays readable if the market is renamed. */
+    private String marketCodeOf(UUID marketId) {
+        if (marketId == null) return null;
+        return jdbc.query("SELECT code FROM market WHERE id = ?",
+            (rs, n) -> rs.getString(1), marketId).stream().findFirst().orElse(null);
+    }
+
+    private String websiteCodeOf(UUID websiteId) {
+        if (websiteId == null) return null;
+        return jdbc.query("SELECT code FROM website WHERE id = ?",
+            (rs, n) -> rs.getString(1), websiteId).stream().findFirst().orElse(null);
+    }
+
     private String nextOrderNumber() {
         Long n = jdbc.queryForObject("SELECT nextval('order_number_seq')", Long.class);
         return "ORD-%d".formatted(n);
@@ -219,6 +260,7 @@ class DefaultOrderPlacementService implements OrderPlacementService {
             order.getSubtotal(), order.getDiscountTotal(), order.getTaxTotal(),
             order.getDeliveryCost(), order.getCodSurcharge(), order.getGrandTotal(),
             order.getPaymentMethod(), order.getPlacedAt(), shipping,
+            order.getFulfilmentType(), order.getPickupWarehouseId(),
             order.getGuestLookupToken(), lines, consignments);
     }
 }

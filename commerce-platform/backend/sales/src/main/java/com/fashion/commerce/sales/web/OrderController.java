@@ -37,7 +37,9 @@ class OrderController {
                            message = "must be a 2-digit GST state code") String shipStateCode,
         @NotBlank @Pattern(regexp = "^[1-9][0-9]{5}$",
                            message = "must be a valid 6-digit PIN code") String postalCode,
-        String guestEmail) {}
+        String guestEmail,
+        @Pattern(regexp = "DELIVERY|PICKUP", message = "must be DELIVERY or PICKUP") String fulfilmentType,
+        UUID pickupWarehouseId) {}
 
     /**
      * Places the order. Works for guests and signed-in customers alike: the
@@ -52,7 +54,8 @@ class OrderController {
 
         return placement.place(new PlaceOrderCommand(request.cartId(), request.recipientName(),
             request.phone(), request.line1(), request.line2(), request.city(),
-            request.shipStateCode(), request.postalCode(), request.guestEmail(), customerId));
+            request.shipStateCode(), request.postalCode(), request.guestEmail(), customerId,
+            request.fulfilmentType(), request.pickupWarehouseId()));
     }
 
     @GetMapping("/{orderNumber}")

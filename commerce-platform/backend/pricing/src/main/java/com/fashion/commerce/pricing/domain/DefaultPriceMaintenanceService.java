@@ -155,7 +155,7 @@ class DefaultPriceMaintenanceService implements PriceMaintenanceService {
                                UUID excludeId) {
         List<PriceRow> clashing = rows.findOverlapping(
             str(variantId), str(productId), null,
-            str(command.storeId()), str(command.segmentId()),
+            str(command.storeId()), str(command.marketId()), str(command.segmentId()),
             command.currency(), command.minQty(),
             command.validFrom(), command.validTo(), str(excludeId), Instant.now());
 
@@ -173,6 +173,7 @@ class DefaultPriceMaintenanceService implements PriceMaintenanceService {
     private PriceRow apply(PriceRow row, PriceCommand command) {
         return row.mrp(command.mrp())
                   .store(command.storeId())
+                  .market(command.marketId())
                   .segment(command.segmentId())
                   .minQty(command.minQty())
                   .window(command.validFrom(), command.validTo());
