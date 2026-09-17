@@ -1,6 +1,8 @@
 package com.fashion.commerce.payment.domain.razorpay;
 
 import com.fashion.commerce.payment.api.*;
+import com.fashion.commerce.shared.resilience.OutboundCall;
+import com.fashion.commerce.shared.resilience.ResilientHttpExecutor;
 import com.fashion.commerce.payment.domain.Paise;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.slf4j.Logger;
@@ -42,10 +44,22 @@ public class RazorpayGateway implements PaymentGateway {
 
     private final RazorpayProperties properties;
     private final RestTemplate http;
+    private final ResilientHttpExecutor resilience;
 
-    public RazorpayGateway(RazorpayProperties properties, RestTemplate http) {
+    /**
+     * Razorpay sends no idempotency key on any of these calls, so none of them
+     * may be retried automatically — a timed-out capture may well have taken
+     * the money. {@code ResilientHttpExecutor} enforces that from the
+     * {@code false} on each {@link OutboundCall} below.
+     */
+    private static final String INTEGRATION = "payment";
+    private static final String INSTANCE = "razorpay";
+
+    public RazorpayGateway(RazorpayProperties properties, RestTemplate http,
+                           ResilientHttpExecutor resilience) {
         this.properties = properties;
         this.http = http;
+        this.resilience = resilience;
     }
 
     @Override
@@ -62,7 +76,7 @@ public class RazorpayGateway implements PaymentGateway {
             "notes", Map.of("orderId", String.valueOf(request.orderId()),
                             "merchantId", String.valueOf(request.merchantId())));
 
-        return call("/orders", body, json -> {
+        return call(OutboundCall.nonIdempotent(INTEGRATION, INSTANCE, "authorize"), "/orders", body, json -> {
             String razorpayOrderId = json.path("id").asText();
             return GatewayResult.pending(razorpayOrderId, Map.of(
                 "razorpayOrderId", razorpayOrderId,
@@ -76,7 +90,8 @@ public class RazorpayGateway implements PaymentGateway {
     @Override
     public GatewayResult capture(GatewayRequest request) {
         String paymentId = requireReference(request, "capture");
-        return call("/payments/" + paymentId + "/capture",
+        return call(OutboundCall.nonIdempotent(INTEGRATION, INSTANCE, "capture"),
+            "/payments/" + paymentId + "/capture",
             Map.of("amount", Paise.fromRupees(request.amount()), "currency", request.currency()),
             json -> GatewayResult.accepted(json.path("id").asText()));
     }
@@ -84,7 +99,8 @@ public class RazorpayGateway implements PaymentGateway {
     @Override
     public GatewayResult refund(GatewayRequest request) {
         String paymentId = requireReference(request, "refund");
-        return call("/payments/" + paymentId + "/refund",
+        return call(OutboundCall.nonIdempotent(INTEGRATION, INSTANCE, "refund"),
+            "/payments/" + paymentId + "/refund",
             Map.of("amount", Paise.fromRupees(request.amount()),
                    "notes", Map.of("idempotencyKey", request.idempotencyKey())),
             json -> GatewayResult.accepted(json.path("id").asText()));
@@ -104,32 +120,57 @@ public class RazorpayGateway implements PaymentGateway {
 
     // ------------------------------------------------------------- transport
 
-    private GatewayResult call(String path, Map<String, Object> body,
+    /**
+     * Runs the call through the resilience layer.
+     *
+     * <p>Failures are deliberately allowed to escape the supplier rather than
+     * being caught here and turned into a {@code GatewayResult}: a breaker that
+     * only ever sees a successfully-returned object can never open, and a retry
+     * policy can never fire. Mapping to a result is the fallback's job, below,
+     * which runs only once the resilience layer has had its say.
+     *
+     * <p>A 4xx is configured as an ignored exception on the breaker
+     * (see {@code resilience4j.circuitbreaker.configs.payment.ignore-exceptions}):
+     * a declined card is Razorpay working correctly, and counting it toward the
+     * failure rate would open the breaker on a busy day of legitimate declines.
+     */
+    private GatewayResult call(OutboundCall meta, String path, Map<String, Object> body,
                                java.util.function.Function<JsonNode, GatewayResult> onSuccess) {
-        try {
-            JsonNode json = http.postForObject(properties.baseUrl() + path,
-                new org.springframework.http.HttpEntity<>(body, headers()), JsonNode.class);
-            return json == null
-                ? GatewayResult.error("empty_response", "Razorpay returned no body")
-                : onSuccess.apply(json);
+        return resilience.execute(meta,
+            () -> {
+                JsonNode json = http.postForObject(properties.baseUrl() + path,
+                    new org.springframework.http.HttpEntity<>(body, headers()), JsonNode.class);
+                return json == null
+                    ? GatewayResult.error("empty_response", "Razorpay returned no body")
+                    : onSuccess.apply(json);
+            },
+            this::toFailureResult);
+    }
 
-        } catch (HttpStatusCodeException e) {
-            // A 4xx is Razorpay's considered answer — a decline or a bad request —
-            // and retrying it will not change the outcome.
+    /**
+     * Never fabricates a success. Every branch returns DECLINE or ERROR, so a
+     * provider that did not answer can never be read as a payment that worked.
+     */
+    private GatewayResult toFailureResult(Throwable failure) {
+        if (failure instanceof HttpStatusCodeException e) {
             JsonNode error = readError(e.getResponseBodyAsString());
             String code = error.path("error").path("code").asText("gateway_error");
-            String description = error.path("error").path("description")
-                .asText(e.getStatusText());
+            String description = error.path("error").path("description").asText(e.getStatusText());
+            // A 4xx is Razorpay's considered answer — a decline or a bad request.
             return e.getStatusCode().is4xxClientError()
                 ? GatewayResult.declined(code, description)
                 : GatewayResult.error(code, description);
-
-        } catch (ResourceAccessException e) {
-            // A timeout is the dangerous case: Razorpay may well have acted. The
-            // idempotency key on the request is what makes the retry safe, and
-            // ERROR rather than DECLINE keeps that retry on the table.
-            return GatewayResult.error("network_error", e.getMessage());
         }
+        if (failure instanceof io.github.resilience4j.circuitbreaker.CallNotPermittedException) {
+            // Never reached Razorpay at all. ERROR, not DECLINE: nothing about
+            // this customer's card was rejected.
+            return GatewayResult.error("circuit_open",
+                "Razorpay is unavailable; the circuit breaker is open");
+        }
+        // Timeout or connect failure. Razorpay may well have acted, so this is
+        // ERROR rather than DECLINE — the caller must treat the outcome as
+        // unknown and reconcile, not assume the payment failed.
+        return GatewayResult.error("network_error", String.valueOf(failure.getMessage()));
     }
 
     private HttpHeaders headers() {

@@ -2,6 +2,8 @@ package com.fashion.commerce.payment.domain.razorpay;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.time.Duration;
+
 /**
  * Razorpay credentials and endpoint.
  *
@@ -13,10 +15,15 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  */
 @ConfigurationProperties(prefix = "commerce.payment.razorpay")
 public record RazorpayProperties(boolean enabled, String keyId, String keySecret,
-                                 String webhookSecret, String baseUrl) {
+                                 String webhookSecret, String baseUrl,
+                                 Duration connectTimeout, Duration readTimeout) {
 
     public RazorpayProperties {
         if (baseUrl == null || baseUrl.isBlank()) baseUrl = "https://api.razorpay.com/v1";
+        // Defaults, not hardcoded policy: a deployment overrides either in
+        // configuration without touching this class.
+        if (connectTimeout == null) connectTimeout = Duration.ofSeconds(5);
+        if (readTimeout == null) readTimeout = Duration.ofSeconds(20);
         if (enabled) {
             require(keyId, "commerce.payment.razorpay.key-id");
             require(keySecret, "commerce.payment.razorpay.key-secret");

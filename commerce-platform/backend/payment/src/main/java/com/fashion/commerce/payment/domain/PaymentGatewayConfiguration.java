@@ -1,6 +1,7 @@
 package com.fashion.commerce.payment.domain;
 
 import com.fashion.commerce.payment.api.PaymentGateway;
+import com.fashion.commerce.shared.resilience.ResilientHttpExecutor;
 import com.fashion.commerce.payment.domain.razorpay.RazorpayGateway;
 import com.fashion.commerce.payment.domain.razorpay.RazorpayProperties;
 import com.fashion.commerce.payment.domain.stripe.StripeGateway;
@@ -31,15 +32,19 @@ class PaymentGatewayConfiguration {
     @Bean
     @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
         prefix = "commerce.payment.razorpay", name = "enabled", havingValue = "true")
-    PaymentGateway razorpayGateway(RazorpayProperties properties, RestTemplateBuilder builder) {
-        return new RazorpayGateway(properties, boundedClient(builder));
+    PaymentGateway razorpayGateway(RazorpayProperties properties, RestTemplateBuilder builder,
+                                   ResilientHttpExecutor resilience) {
+        return new RazorpayGateway(properties,
+            boundedClient(builder, properties.connectTimeout(), properties.readTimeout()), resilience);
     }
 
     @Bean
     @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
         prefix = "commerce.payment.stripe", name = "enabled", havingValue = "true")
-    PaymentGateway stripeGateway(StripeProperties properties, RestTemplateBuilder builder) {
-        return new StripeGateway(properties, boundedClient(builder));
+    PaymentGateway stripeGateway(StripeProperties properties, RestTemplateBuilder builder,
+                                 ResilientHttpExecutor resilience) {
+        return new StripeGateway(properties,
+            boundedClient(builder, properties.connectTimeout(), properties.readTimeout()), resilience);
     }
 
     @Bean
@@ -51,10 +56,11 @@ class PaymentGatewayConfiguration {
      * Bounded timeouts: an unbounded call to a payment provider ties up a
      * request thread indefinitely and takes checkout down with it.
      */
-    private static org.springframework.web.client.RestTemplate boundedClient(RestTemplateBuilder builder) {
+    private static org.springframework.web.client.RestTemplate boundedClient(
+            RestTemplateBuilder builder, Duration connectTimeout, Duration readTimeout) {
         var factory = new org.springframework.http.client.SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout((int) Duration.ofSeconds(5).toMillis());
-        factory.setReadTimeout((int) Duration.ofSeconds(20).toMillis());
+        factory.setConnectTimeout((int) connectTimeout.toMillis());
+        factory.setReadTimeout((int) readTimeout.toMillis());
         return builder.requestFactory(() -> factory).build();
     }
 }

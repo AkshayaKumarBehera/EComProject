@@ -57,8 +57,171 @@ logging:
     console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %5p [%X{requestId:-}] ${PID:- } --- [%15.15t] %-40.40logger{39} : %m%n%wEx"
 
 management:
-  endpoints.web.exposure.include: health,info,metrics
+  endpoints.web.exposure.include: health,info,metrics,circuitbreakers,circuitbreakerevents,retries
   endpoint.health.probes.enabled: true
+  # Breaker state on the health endpoint: a degraded integration should be
+  # visible without reading logs. Reported as a separate component rather than
+  # dragging overall health DOWN, since an open breaker on one provider does
+  # not mean this instance is unfit to serve traffic.
+  health.circuitbreakers.enabled: true
+  endpoint.health.show-details: when_authorized
+
+# ---------------------------------------------------------------------------
+# Outbound resilience. Every call to somebody else's server goes through
+# ResilientHttpExecutor, which keys these by integration (the config name) and
+# by remote system (the instance name, e.g. payment-razorpay,
+# logistics-ACME-3PL). One breaker per remote system, never one per family.
+# ---------------------------------------------------------------------------
+resilience4j:
+  circuitbreaker:
+    configs:
+      payment:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        slow-call-duration-threshold: 10s
+        slow-call-rate-threshold: 80
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+        register-health-indicator: true
+        ignore-exceptions:
+          - org.springframework.web.client.HttpClientErrorException
+      logistics:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        slow-call-duration-threshold: 8s
+        slow-call-rate-threshold: 80
+        # Longer than payment: a warehouse operator's outage is usually
+        # measured in minutes, and re-probing every 30s just adds noise to an
+        # already-failing dispatch queue.
+        wait-duration-in-open-state: 60s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+        register-health-indicator: true
+        ignore-exceptions:
+          - org.springframework.web.client.HttpClientErrorException
+      vendor:
+        base-config: logistics
+      notification:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        # Higher than the others on purpose: a confirmation email is not worth
+        # opening a breaker over as readily as a payment, and the outbox
+        # fallback means a failure here is deferred rather than lost.
+        failure-rate-threshold: 60
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+        register-health-indicator: true
+        ignore-exceptions:
+          - org.springframework.web.client.HttpClientErrorException
+    instances:
+      # Named instances are created on demand by ResilientHttpExecutor using the
+      # config name above, so a new 3PL partner needs no configuration here.
+      # These exist only so the two fixed gateways appear in metrics from
+      # startup rather than on first use.
+      payment-razorpay: { base-config: payment }
+      payment-stripe:   { base-config: payment }
+
+  retry:
+    configs:
+      payment:
+        max-attempts: 3
+        wait-duration: 500ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        enable-randomized-wait: true
+        randomized-wait-factor: 0.5
+        # Retry only transport-level failures. A 4xx is the provider's
+        # considered answer — a declined card retried three times is three
+        # declines and a slower checkout. RestTemplate raises
+        # HttpServerErrorException for 5xx and ResourceAccessException for a
+        # connect failure or socket timeout; HttpClientErrorException (4xx) is
+        # deliberately absent from this list.
+        retry-exceptions:
+          - org.springframework.web.client.ResourceAccessException
+          - org.springframework.web.client.HttpServerErrorException
+          - java.util.concurrent.TimeoutException
+      logistics:
+        max-attempts: 3
+        wait-duration: 500ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        enable-randomized-wait: true
+        randomized-wait-factor: 0.5
+        retry-exceptions:
+          - org.springframework.web.client.ResourceAccessException
+          - org.springframework.web.client.HttpServerErrorException
+          - java.util.concurrent.TimeoutException
+      vendor:
+        base-config: logistics
+      notification:
+        base-config: logistics
+
+  bulkhead:
+    configs:
+      payment:
+        # Bounds how much of the request pool one provider can occupy. Without
+        # it a provider that answers slowly rather than failing will consume
+        # every servlet thread and take unrelated traffic down with it.
+        max-concurrent-calls: 16
+        max-wait-duration: 0
+      logistics:
+        max-concurrent-calls: 12
+        max-wait-duration: 0
+      vendor:
+        base-config: logistics
+      notification:
+        max-concurrent-calls: 8
+        max-wait-duration: 0
+
+  timelimiter:
+    configs:
+      payment:
+        timeout-duration: 25s
+        cancel-running-future: true
+      logistics:
+        timeout-duration: 20s
+        cancel-running-future: true
+      vendor:
+        base-config: logistics
+      notification:
+        timeout-duration: 12s
+        cancel-running-future: true
+
+# Policy Resilience4j itself cannot express: whether an operation may be
+# retried at all. That is a property of the provider's contract, not of our
+# backoff settings.
+external-api-resilience:
+  defaults:
+    retry-enabled: true
+    retry-idempotent-only: true
+    time-limiter-enabled: false
+  integrations:
+    payment:
+      retry-enabled: true
+      # The important line. Razorpay's capture and refund carry no idempotency
+      # key, so a timeout leaves it genuinely unknown whether money moved —
+      # retrying could charge a customer twice. Stripe's calls send
+      # Idempotency-Key and are marked idempotent at the call site, so they
+      # still retry. The flag decides per call, not per integration.
+      retry-idempotent-only: true
+    logistics:
+      retry-enabled: true
+      # Dispatches carry an idempotencyKey the partner is required to honour,
+      # so they are marked idempotent at the call site and do retry.
+      retry-idempotent-only: true
+    vendor:
+      retry-enabled: true
+      retry-idempotent-only: true
+    notification:
+      retry-enabled: true
+      retry-idempotent-only: false
 
 springdoc:
   api-docs.path: /v3/api-docs

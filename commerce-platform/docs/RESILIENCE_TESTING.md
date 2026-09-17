@@ -3,17 +3,51 @@
 How to prove the Resilience4j layer actually behaves — and why the mock server is
 necessary but not sufficient for it.
 
-## 1. Starting position
+## 1. Status
 
-There is **no resilience layer today**. No circuit breaker, no retry, no bulkhead,
-no time limiter anywhere in the build. Outbound calls have timeouts only, set on the
-`RestTemplate` request factory. Concretely: a transient 502 from Razorpay fails a
-customer's checkout outright, with no retry.
+**Phase 1 is implemented.** All five outbound integrations now run through
+`ResilientHttpExecutor` (`shared/resilience`), with circuit breaker, retry and
+bulkhead policy in `application.yml` and nothing hardcoded in Java.
 
-So everything below is tests for code that does not exist yet. They are the
-acceptance criteria for Phase 1 of the implementation plan.
+| | Status |
+|---|---|
+| Resilience layer over all 5 outbound calls | **done** |
+| Per-remote-system breaker isolation | **done** |
+| Non-idempotent calls never auto-retried | **done** |
+| Business-specific fallbacks, never fake success | **done** |
+| Metrics + structured logging | **done** |
+| Unit-level scenario suite (15 tests) | **done** — `ResilientHttpExecutorTest` |
+| Mock-server integration scenarios (§5) | **pending `commerceapimocks`** |
 
-## 2. Two layers, and why both are needed
+The scenarios in §5 that need a real HTTP failure source are written against
+`commerceapimocks`, which does not exist yet (Phase 3). Everything provable
+without it is proven now, at the unit level, where a connection reset and a fifth
+consecutive failure can be produced on demand.
+
+### What Phase 1 actually changed
+
+Before: outbound calls had socket timeouts and **no retry at all** — a transient
+502 from Razorpay failed a customer's checkout outright, and a slow provider could
+occupy every servlet thread.
+
+After: transport failures retry with jittered exponential backoff where the
+provider's contract makes that safe; a failing provider's breaker opens and sheds
+load instead of queueing; a bulkhead caps how much of the request pool one provider
+can hold; and every call emits a structured line and Micrometer metrics.
+
+Timeouts moved out of Java into configuration
+(`commerce.payment.razorpay.read-timeout`, `commerce.fulfilment.read-timeout`).
+
+## 2. Where the tests live
+
+| Suite | Module | Covers |
+|---|---|---|
+| `ResilientHttpExecutorTest` | `shared` | the decoration itself — success, failure, retry, non-idempotent, 4xx, breaker open/half-open/close, isolation, time limiter, bulkhead, never-fake-success, metrics |
+| `FulfilmentDispatcherTest` | `sales` | each adapter's behaviour against real provider answers, now through a real executor |
+
+Run: `./gradlew :shared:test --tests '*ResilientHttpExecutorTest'`
+
+## 3. Two layers, and why both are needed
 
 | | Adapter unit tests | Mock-backed integration tests |
 |---|---|---|
@@ -29,7 +63,7 @@ prove the breaker and the resolver compose.** Both layers stay.
 already covers `withServerError()`, refusals and idempotent replay for all three
 dispatchers. New adapters should follow it.
 
-## 3. What each policy needs proven
+## 4. What each policy needs proven
 
 ### Timeout / time limiter
 - A call slower than the limit is abandoned at the limit, not at the socket timeout.
@@ -67,7 +101,7 @@ many attempts it took.
   needs an explicit test with two partner rows — it is the failure mode a
   single-partner test suite will never catch.
 
-## 4. Test shapes
+## 5. Test shapes
 
 **Deterministic, never timing-dependent where avoidable.** Prefer driving state
 through the mock's control plane and asserting on breaker metrics over sleeping.
@@ -84,7 +118,7 @@ Reserve real flakiness for one end-to-end test per policy; use synthetic transit
 for the rest. A suite that sleeps through a 30-second open-state window is a suite
 people start skipping.
 
-## 5. Chaos scenarios worth running before a release
+## 6. Chaos scenarios (needs commerceapimocks)
 
 | Scenario | Driven by | Expected |
 |---|---|---|
@@ -100,11 +134,11 @@ The last one matters more than it looks: "the mock is down" is the most common
 lower-environment failure, and it must look like a normal connect failure rather
 than a hang that blocks a CI job.
 
-## 6. Observability to assert on
+## 7. Observability
 
-Resilience4j publishes to Micrometer, and `spring-boot-starter-actuator` is already
-a dependency. Once wired, these should be visible and are worth asserting in at
-least one test:
+Resilience4j publishes to Micrometer. These are exposed now — note that only
+`/actuator/health` is public; `circuitbreakers` and `metrics` require
+authentication, which is deliberate:
 
 - `resilience4j.circuitbreaker.state` per instance
 - `resilience4j.circuitbreaker.calls{kind=successful|failed|not_permitted}`
@@ -113,10 +147,16 @@ least one test:
 `not_permitted` climbing is the signal that a breaker is open and shedding load —
 the single most useful number when an integration degrades in production.
 
-Expose breaker state on the actuator health endpoint so a degraded integration is
-visible without reading logs.
+Breaker state is on the health endpoint (`management.health.circuitbreakers.enabled`),
+reported as its own component rather than dragging overall health DOWN — an open
+breaker on one provider does not make the instance unfit to serve traffic.
 
-## 7. What these tests do not prove
+Every outbound call also emits one structured line carrying `integration`,
+`instance`, `operation`, `result`, `durationMs`, `circuitBreaker` state and the
+`correlationId` already in the MDC. Bodies, headers and provider references are
+deliberately never logged: they carry card details, tokens and credentials.
+
+## 8. What these tests do not prove
 
 - **That the real provider behaves like the mock.** The mock encodes our *reading*
   of the contract. Only a sandbox run against the provider validates that. Keep a

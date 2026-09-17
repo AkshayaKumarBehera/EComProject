@@ -4,6 +4,8 @@ import com.fashion.commerce.sales.api.DispatchRequest;
 import com.fashion.commerce.sales.api.DispatchResult;
 import com.fashion.commerce.sales.api.FulfilmentDispatcher;
 import com.fashion.commerce.sales.api.FulfilmentSourceModes;
+import com.fashion.commerce.shared.resilience.OutboundCall;
+import com.fashion.commerce.shared.resilience.ResilientHttpExecutor;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,8 +40,12 @@ class DropShipVendorDispatcher implements FulfilmentDispatcher {
     private static final Logger log = LoggerFactory.getLogger(DropShipVendorDispatcher.class);
 
     private final RestTemplate http;
+    private final ResilientHttpExecutor resilience;
 
-    DropShipVendorDispatcher(RestTemplate http) { this.http = http; }
+    DropShipVendorDispatcher(RestTemplate http, ResilientHttpExecutor resilience) {
+        this.http = http;
+        this.resilience = resilience;
+    }
 
     @Override
     public String mode() { return FulfilmentSourceModes.DROP_SHIP_VENDOR; }
@@ -51,33 +57,51 @@ class DropShipVendorDispatcher implements FulfilmentDispatcher {
             return DispatchResult.error("vendor_missing",
                 "A drop-ship warehouse must name the vendor that fulfils it");
         }
-        try {
-            JsonNode response = http.postForObject(vendor.endpointUrl() + "/orders",
-                new HttpEntity<>(body(request), headers(vendor)), JsonNode.class);
-            if (response == null) {
-                return DispatchResult.error("empty_response", "Vendor returned no body");
-            }
-            String status = text(response, "status");
-            if ("REJECTED".equals(status)) {
-                return DispatchResult.rejected(text(response, "reasonCode"), text(response, "reason"));
-            }
-            String vendorOrderId = text(response, "vendorOrderId");
-            String tracking = text(response, "trackingId");
-            // A vendor that already had it labelled is a genuine ACCEPTED; the
-            // common case is an acknowledgement with tracking still to come.
-            return tracking == null
-                ? DispatchResult.acceptedPending(vendorOrderId)
-                : DispatchResult.accepted(vendorOrderId, text(response, "carrier"), tracking);
-        } catch (HttpStatusCodeException e) {
-            log.warn("Vendor {} refused consignment {}: {}", vendor.code(), request.consignmentCode(),
-                e.getStatusCode());
+        // One breaker per vendor, for the same reason the 3PL dispatcher keys on
+        // partner code: vendors come from fulfilment_partner rows and several
+        // are live at once. Idempotent because the purchase order carries an
+        // idempotencyKey the vendor is required to honour.
+        return resilience.execute(
+            OutboundCall.idempotent("vendor", vendor.code(), "dispatch"),
+            () -> {
+                JsonNode response = http.postForObject(vendor.endpointUrl() + "/orders",
+                    new HttpEntity<>(body(request), headers(vendor)), JsonNode.class);
+                if (response == null) {
+                    return DispatchResult.error("empty_response", "Vendor returned no body");
+                }
+                String status = text(response, "status");
+                if ("REJECTED".equals(status)) {
+                    return DispatchResult.rejected(text(response, "reasonCode"), text(response, "reason"));
+                }
+                String vendorOrderId = text(response, "vendorOrderId");
+                String tracking = text(response, "trackingId");
+                // A vendor that already had it labelled is a genuine ACCEPTED; the
+                // common case is an acknowledgement with tracking still to come.
+                return tracking == null
+                    ? DispatchResult.acceptedPending(vendorOrderId)
+                    : DispatchResult.accepted(vendorOrderId, text(response, "carrier"), tracking);
+            },
+            failure -> toFailureResult(vendor, request, failure));
+    }
+
+    /** Never reports an order as placed with the vendor when it was not. */
+    private DispatchResult toFailureResult(DispatchRequest.PartnerEndpoint vendor,
+                                           DispatchRequest request, Throwable failure) {
+        if (failure instanceof HttpStatusCodeException e) {
+            log.warn("Vendor {} refused consignment {}: {}", vendor.code(),
+                request.consignmentCode(), e.getStatusCode());
             return e.getStatusCode().is4xxClientError()
                 ? DispatchResult.rejected("vendor_refused", e.getResponseBodyAsString())
                 : DispatchResult.error("vendor_unavailable", e.getStatusCode().toString());
-        } catch (ResourceAccessException e) {
-            log.warn("Vendor {} unreachable for consignment {}", vendor.code(), request.consignmentCode());
-            return DispatchResult.error("vendor_unreachable", e.getMessage());
         }
+        if (failure instanceof io.github.resilience4j.circuitbreaker.CallNotPermittedException) {
+            log.warn("Vendor {} circuit open; consignment {} not attempted", vendor.code(),
+                request.consignmentCode());
+            return DispatchResult.error("vendor_circuit_open",
+                "Vendor " + vendor.code() + " is unavailable; the circuit breaker is open");
+        }
+        log.warn("Vendor {} unreachable for consignment {}", vendor.code(), request.consignmentCode());
+        return DispatchResult.error("vendor_unreachable", String.valueOf(failure.getMessage()));
     }
 
     private static Map<String, Object> body(DispatchRequest request) {

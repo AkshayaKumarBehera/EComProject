@@ -4,6 +4,8 @@ import com.fashion.commerce.sales.api.DispatchRequest;
 import com.fashion.commerce.sales.api.DispatchResult;
 import com.fashion.commerce.sales.api.FulfilmentDispatcher;
 import com.fashion.commerce.sales.api.FulfilmentSourceModes;
+import com.fashion.commerce.shared.resilience.OutboundCall;
+import com.fashion.commerce.shared.resilience.ResilientHttpExecutor;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,8 +46,28 @@ class ThirdPartyLogisticsDispatcher implements FulfilmentDispatcher {
     private static final Logger log = LoggerFactory.getLogger(ThirdPartyLogisticsDispatcher.class);
 
     private final RestTemplate http;
+    private final ResilientHttpExecutor resilience;
 
-    ThirdPartyLogisticsDispatcher(RestTemplate http) { this.http = http; }
+    ThirdPartyLogisticsDispatcher(RestTemplate http, ResilientHttpExecutor resilience) {
+        this.http = http;
+        this.resilience = resilience;
+    }
+
+    /**
+     * One breaker per operator, not one for "logistics".
+     *
+     * <p>Endpoints come from {@code fulfilment_partner} rows and several
+     * operators run at once. A shared breaker would let one failing operator
+     * stop parcels going to a healthy one — the instance key is the partner
+     * code precisely to prevent that.
+     *
+     * <p>Marked idempotent: every dispatch carries an {@code idempotencyKey}
+     * the partner is contractually required to honour, so a retried booking
+     * replays rather than putting a second parcel on the road.
+     */
+    private OutboundCall call(DispatchRequest request, String operation) {
+        return OutboundCall.idempotent("logistics", request.partner().code(), operation);
+    }
 
     @Override
     public String mode() { return FulfilmentSourceModes.THIRD_PARTY_3PL; }
@@ -65,27 +87,21 @@ class ThirdPartyLogisticsDispatcher implements FulfilmentDispatcher {
             return DispatchResult.error("partner_missing",
                 "A 3PL warehouse must name the operator that runs it");
         }
-        try {
-            JsonNode response = http.postForObject(partner.endpointUrl() + "/shipments/prepare",
-                new HttpEntity<>(body(request), headers(partner)), JsonNode.class);
-            if (response == null) {
-                return DispatchResult.error("empty_response", "3PL returned no body");
-            }
-            if ("REJECTED".equals(text(response, "status"))) {
-                return DispatchResult.rejected(text(response, "reasonCode"), text(response, "reason"));
-            }
-            // Prepared, not gone: the parcel is staged and carries the operator's
-            // own handle for it, but has no carrier or AWB until it is released.
-            return DispatchResult.acceptedPending(text(response, "shipmentId"));
-        } catch (HttpStatusCodeException e) {
-            log.warn("3PL {} refused to prepare consignment {}: {}", partner.code(),
-                request.consignmentCode(), e.getStatusCode());
-            return e.getStatusCode().is4xxClientError()
-                ? DispatchResult.rejected("partner_refused", e.getResponseBodyAsString())
-                : DispatchResult.error("partner_unavailable", e.getStatusCode().toString());
-        } catch (ResourceAccessException e) {
-            return DispatchResult.error("partner_unreachable", e.getMessage());
-        }
+        return resilience.execute(call(request, "prepare"),
+            () -> {
+                JsonNode response = http.postForObject(partner.endpointUrl() + "/shipments/prepare",
+                    new HttpEntity<>(body(request), headers(partner)), JsonNode.class);
+                if (response == null) {
+                    return DispatchResult.error("empty_response", "3PL returned no body");
+                }
+                if ("REJECTED".equals(text(response, "status"))) {
+                    return DispatchResult.rejected(text(response, "reasonCode"), text(response, "reason"));
+                }
+                // Prepared, not gone: the parcel is staged and carries the operator's
+                // own handle for it, but has no carrier or AWB until it is released.
+                return DispatchResult.acceptedPending(text(response, "shipmentId"));
+            },
+            failure -> toFailureResult(partner, request, "prepare", failure));
     }
 
     @Override
@@ -95,30 +111,47 @@ class ThirdPartyLogisticsDispatcher implements FulfilmentDispatcher {
             return DispatchResult.error("partner_missing",
                 "A 3PL warehouse must name the operator that runs it");
         }
-        try {
-            JsonNode response = http.postForObject(partner.endpointUrl() + "/shipments",
-                new HttpEntity<>(body(request), headers(partner)), JsonNode.class);
-            if (response == null) {
-                return DispatchResult.error("empty_response", "3PL returned no body");
-            }
-            String status = text(response, "status");
-            if ("REJECTED".equals(status)) {
-                return DispatchResult.rejected(text(response, "reasonCode"), text(response, "reason"));
-            }
-            return DispatchResult.accepted(text(response, "shipmentId"),
-                text(response, "carrier"), text(response, "awb"));
-        } catch (HttpStatusCodeException e) {
-            log.warn("3PL {} refused consignment {}: {}", partner.code(), request.consignmentCode(),
-                e.getStatusCode());
+        return resilience.execute(call(request, "dispatch"),
+            () -> {
+                JsonNode response = http.postForObject(partner.endpointUrl() + "/shipments",
+                    new HttpEntity<>(body(request), headers(partner)), JsonNode.class);
+                if (response == null) {
+                    return DispatchResult.error("empty_response", "3PL returned no body");
+                }
+                String status = text(response, "status");
+                if ("REJECTED".equals(status)) {
+                    return DispatchResult.rejected(text(response, "reasonCode"), text(response, "reason"));
+                }
+                return DispatchResult.accepted(text(response, "shipmentId"),
+                    text(response, "carrier"), text(response, "awb"));
+            },
+            failure -> toFailureResult(partner, request, "dispatch", failure));
+    }
+
+    /**
+     * Never reports a parcel as accepted when it was not. A refusal stays
+     * REJECTED (the operator answered, and will not carry it); everything else
+     * is ERROR, which the dispatch service treats as "nothing moved, safe to
+     * try again" rather than marking the consignment dispatched.
+     */
+    private DispatchResult toFailureResult(DispatchRequest.PartnerEndpoint partner,
+                                           DispatchRequest request, String operation,
+                                           Throwable failure) {
+        if (failure instanceof HttpStatusCodeException e) {
+            log.warn("3PL {} refused to {} consignment {}: {}", partner.code(), operation,
+                request.consignmentCode(), e.getStatusCode());
             return e.getStatusCode().is4xxClientError()
                 ? DispatchResult.rejected("partner_refused", e.getResponseBodyAsString())
                 : DispatchResult.error("partner_unavailable", e.getStatusCode().toString());
-        } catch (ResourceAccessException e) {
-            // Timeout or connection failure: nothing was booked, so this is safe
-            // to retry under the same idempotency key.
-            log.warn("3PL {} unreachable for consignment {}", partner.code(), request.consignmentCode());
-            return DispatchResult.error("partner_unreachable", e.getMessage());
         }
+        if (failure instanceof io.github.resilience4j.circuitbreaker.CallNotPermittedException) {
+            log.warn("3PL {} circuit open; {} for consignment {} not attempted", partner.code(),
+                operation, request.consignmentCode());
+            return DispatchResult.error("partner_circuit_open",
+                "3PL " + partner.code() + " is unavailable; the circuit breaker is open");
+        }
+        log.warn("3PL {} unreachable for consignment {}", partner.code(), request.consignmentCode());
+        return DispatchResult.error("partner_unreachable", String.valueOf(failure.getMessage()));
     }
 
     private static Map<String, Object> body(DispatchRequest request) {

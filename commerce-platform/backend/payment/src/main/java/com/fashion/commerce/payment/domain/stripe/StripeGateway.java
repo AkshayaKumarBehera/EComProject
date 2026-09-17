@@ -1,6 +1,8 @@
 package com.fashion.commerce.payment.domain.stripe;
 
 import com.fashion.commerce.payment.api.*;
+import com.fashion.commerce.shared.resilience.OutboundCall;
+import com.fashion.commerce.shared.resilience.ResilientHttpExecutor;
 import com.fashion.commerce.payment.domain.Paise;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -52,10 +54,23 @@ public class StripeGateway implements PaymentGateway {
 
     private final StripeProperties properties;
     private final RestTemplate http;
+    private final ResilientHttpExecutor resilience;
 
-    public StripeGateway(StripeProperties properties, RestTemplate http) {
+    /**
+     * Unlike Razorpay, every call here carries an {@code Idempotency-Key}, and
+     * Stripe guarantees a repeat with the same key replays the original outcome
+     * rather than acting twice. That is what earns these calls a retry — the
+     * {@code true} on each {@link OutboundCall} below is a statement about
+     * Stripe's contract, not a preference.
+     */
+    private static final String INTEGRATION = "payment";
+    private static final String INSTANCE = "stripe";
+
+    public StripeGateway(StripeProperties properties, RestTemplate http,
+                         ResilientHttpExecutor resilience) {
         this.properties = properties;
         this.http = http;
+        this.resilience = resilience;
     }
 
     @Override
@@ -74,7 +89,8 @@ public class StripeGateway implements PaymentGateway {
         body.add("metadata[orderId]", String.valueOf(request.orderId()));
         body.add("metadata[merchantId]", String.valueOf(request.merchantId()));
 
-        return call("/payment_intents", request.idempotencyKey(), body, json -> {
+        return call(OutboundCall.idempotent(INTEGRATION, INSTANCE, "authorize"),
+            "/payment_intents", request.idempotencyKey(), body, json -> {
             String paymentIntentId = json.path("id").asText();
             return GatewayResult.pending(paymentIntentId, Map.of(
                 "stripePaymentIntentId", paymentIntentId,
@@ -92,7 +108,8 @@ public class StripeGateway implements PaymentGateway {
         MultiValueMap<String, String> body = form();
         body.add("amount_to_capture", String.valueOf(Paise.fromRupees(request.amount())));
 
-        return call("/payment_intents/" + paymentIntentId + "/capture",
+        return call(OutboundCall.idempotent(INTEGRATION, INSTANCE, "capture"),
+            "/payment_intents/" + paymentIntentId + "/capture",
             request.idempotencyKey(), body, json -> GatewayResult.accepted(json.path("id").asText()));
     }
 
@@ -103,7 +120,8 @@ public class StripeGateway implements PaymentGateway {
         body.add("payment_intent", paymentIntentId);
         body.add("amount", String.valueOf(Paise.fromRupees(request.amount())));
 
-        return call("/refunds", request.idempotencyKey(), body,
+        return call(OutboundCall.idempotent(INTEGRATION, INSTANCE, "refund"),
+            "/refunds", request.idempotencyKey(), body,
             json -> GatewayResult.accepted(json.path("id").asText()));
     }
 
@@ -113,38 +131,52 @@ public class StripeGateway implements PaymentGateway {
         // exactly why voidAuthorization exists as its own gateway method
         // rather than being folded into refund.
         String paymentIntentId = requireReference(request, "void");
-        return call("/payment_intents/" + paymentIntentId + "/cancel",
+        return call(OutboundCall.idempotent(INTEGRATION, INSTANCE, "void"),
+            "/payment_intents/" + paymentIntentId + "/cancel",
             request.idempotencyKey(), form(),
             json -> GatewayResult.accepted(json.path("id").asText()));
     }
 
     // ------------------------------------------------------------- transport
 
-    private GatewayResult call(String path, String idempotencyKey, MultiValueMap<String, String> body,
+    /**
+     * Runs the call through the resilience layer. Failures escape the supplier
+     * on purpose — see {@code RazorpayGateway.call} for why catching them here
+     * would make the breaker and retry unreachable.
+     *
+     * <p>Because the same {@code idempotencyKey} is sent on every attempt, a
+     * Resilience4j retry is genuinely safe here: Stripe replays the first
+     * outcome rather than creating a second charge.
+     */
+    private GatewayResult call(OutboundCall meta, String path, String idempotencyKey,
+                               MultiValueMap<String, String> body,
                                Function<JsonNode, GatewayResult> onSuccess) {
-        try {
-            JsonNode json = http.postForObject(properties.baseUrl() + path,
-                new HttpEntity<>(body, headers(idempotencyKey)), JsonNode.class);
-            return json == null
-                ? GatewayResult.error("empty_response", "Stripe returned no body")
-                : onSuccess.apply(json);
+        return resilience.execute(meta,
+            () -> {
+                JsonNode json = http.postForObject(properties.baseUrl() + path,
+                    new HttpEntity<>(body, headers(idempotencyKey)), JsonNode.class);
+                return json == null
+                    ? GatewayResult.error("empty_response", "Stripe returned no body")
+                    : onSuccess.apply(json);
+            },
+            this::toFailureResult);
+    }
 
-        } catch (HttpStatusCodeException e) {
-            // A 4xx is Stripe's considered answer — a decline or a bad request —
-            // and retrying it will not change the outcome.
+    /** Never fabricates a success — every branch is DECLINE or ERROR. */
+    private GatewayResult toFailureResult(Throwable failure) {
+        if (failure instanceof HttpStatusCodeException e) {
             JsonNode error = readError(e.getResponseBodyAsString());
             String code = error.path("error").path("code").asText("gateway_error");
             String description = error.path("error").path("message").asText(e.getStatusText());
             return e.getStatusCode().is4xxClientError()
                 ? GatewayResult.declined(code, description)
                 : GatewayResult.error(code, description);
-
-        } catch (ResourceAccessException e) {
-            // A timeout is the dangerous case: Stripe may well have acted. The
-            // idempotency key is what makes the retry safe, and ERROR rather
-            // than DECLINE keeps that retry on the table.
-            return GatewayResult.error("network_error", e.getMessage());
         }
+        if (failure instanceof io.github.resilience4j.circuitbreaker.CallNotPermittedException) {
+            return GatewayResult.error("circuit_open",
+                "Stripe is unavailable; the circuit breaker is open");
+        }
+        return GatewayResult.error("network_error", String.valueOf(failure.getMessage()));
     }
 
     private HttpHeaders headers(String idempotencyKey) {

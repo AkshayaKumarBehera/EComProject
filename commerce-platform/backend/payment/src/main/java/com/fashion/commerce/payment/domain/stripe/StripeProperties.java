@@ -2,6 +2,8 @@ package com.fashion.commerce.payment.domain.stripe;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.time.Duration;
+
 /**
  * Stripe credentials and endpoint.
  *
@@ -13,10 +15,13 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  */
 @ConfigurationProperties(prefix = "commerce.payment.stripe")
 public record StripeProperties(boolean enabled, String secretKey, String publishableKey,
-                               String webhookSecret, String baseUrl) {
+                               String webhookSecret, String baseUrl,
+                               Duration connectTimeout, Duration readTimeout) {
 
     public StripeProperties {
         if (baseUrl == null || baseUrl.isBlank()) baseUrl = "https://api.stripe.com/v1";
+        if (connectTimeout == null) connectTimeout = Duration.ofSeconds(5);
+        if (readTimeout == null) readTimeout = Duration.ofSeconds(20);
         if (enabled) {
             require(secretKey, "commerce.payment.stripe.secret-key");
             require(publishableKey, "commerce.payment.stripe.publishable-key");
