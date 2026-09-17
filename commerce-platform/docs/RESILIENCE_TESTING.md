@@ -17,12 +17,13 @@ bulkhead policy in `application.yml` and nothing hardcoded in Java.
 | Business-specific fallbacks, never fake success | **done** |
 | Metrics + structured logging | **done** |
 | Unit-level scenario suite (15 tests) | **done** — `ResilientHttpExecutorTest` |
-| Mock-server integration scenarios (§5) | **pending `commerceapimocks`** |
+| Mock-server integration scenarios | **done** — `ExternalApiResilienceE2EIT` |
 
-The scenarios in §5 that need a real HTTP failure source are written against
-`commerceapimocks`, which does not exist yet (Phase 3). Everything provable
-without it is proven now, at the unit level, where a connection reset and a fifth
-consecutive failure can be produced on demand.
+The end-to-end chain is now proven over real HTTP: `ExternalApiResilienceE2EIT`
+starts `commerceapimocks` in its own Spring context on its own port and has the
+platform's own `RazorpayGateway` call it — same adapter, same Basic auth header,
+same JSON parsing, same error branches. The only difference from production is
+the URL the resolver hands back.
 
 ### What Phase 1 actually changed
 
@@ -44,8 +45,50 @@ Timeouts moved out of Java into configuration
 |---|---|---|
 | `ResilientHttpExecutorTest` | `shared` | the decoration itself — success, failure, retry, non-idempotent, 4xx, breaker open/half-open/close, isolation, time limiter, bulkhead, never-fake-success, metrics |
 | `FulfilmentDispatcherTest` | `sales` | each adapter's behaviour against real provider answers, now through a real executor |
+| `ExternalApiResilienceE2EIT` | `app` | platform → Resilience4j → commerceapimocks over real HTTP |
+| `MockFrameworkIT` | `commerceapimocks` | every mock scenario, determinism, correlation |
 
-Run: `./gradlew :shared:test --tests '*ResilientHttpExecutorTest'`
+```bash
+./gradlew :shared:test --tests '*ResilientHttpExecutorTest'
+./gradlew :app:test    --tests '*ExternalApiResilienceE2EIT'
+./gradlew :commerceapimocks:test
+```
+
+### The end-to-end suite
+
+Scenarios are driven by the **amount**, not an `X-Mock-Scenario` header, because
+a real adapter sends the provider's headers and not ours — the same convention
+`StubPaymentGateway` already used:
+
+| Amount ends | Mock scenario |
+|---|---|
+| `13` | declined (4xx) |
+| `77` | `SERVER_ERROR` (500) |
+| `99` | `SLOW_RESPONSE` |
+
+| # | Asserts |
+|---|---|
+| 1 | SUCCESS over HTTP; breaker CLOSED; the adapter's real `REVIEW` mapping (Razorpay authorises in the browser) |
+| 2 | SERVER_ERROR is `ERROR`, never a success |
+| 3 | one 5xx is one breaker failure — Razorpay's calls are non-idempotent and are not retried |
+| 4 | four failures OPEN the breaker; the next healthy call is short-circuited without leaving the JVM |
+| 5 | HALF_OPEN after the wait duration, then CLOSED on success |
+| 6 | SLOW_RESPONSE trips the client read timeout and records a failure |
+| 7 | a 4xx decline is `DECLINE` and does **not** count toward opening the breaker |
+| 8 | full recovery once the mock is healthy again, with no intervention |
+
+Two things the suite had to work around, both artifacts of running both
+applications in one JVM rather than problems with either:
+
+- **The classpaths merge**, so the platform's Spring Security auto-configures the
+  mock's context and answered `302` to a login page. The test excludes the
+  security auto-configurations; `commerceapimocks` has no security dependency of
+  its own and needs none when run for real.
+- **Two `application.yml` files** are then on that shared classpath, so the mock's
+  settings are passed as command-line arguments rather than left to whichever
+  file Spring loads first. Note `SpringApplicationBuilder.properties()` is the
+  *default* property source and loses to `application.yml` — the port has to be a
+  command-line argument or the mock tries to bind its configured 9090.
 
 ## 3. Two layers, and why both are needed
 

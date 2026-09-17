@@ -1,6 +1,7 @@
 package com.fashion.commerceapimocks.controller;
 
 import com.fashion.commerceapimocks.repository.PaymentMockDataProvider;
+import com.fashion.commerceapimocks.scenario.MockScenario;
 import com.fashion.commerceapimocks.service.MockCorrelation;
 import com.fashion.commerceapimocks.service.MockResponseBuilder;
 import io.swagger.v3.oas.annotations.Operation;
@@ -49,6 +50,7 @@ class PaymentMockController {
                                        HttpServletRequest request) {
         return responses.respond(
             MockCorrelation.contextFor(INTEGRATION, "razorpay.orders", request),
+            scenarioFromAmount(String.valueOf(body.get("amount"))),
             () -> data.razorpayOrder(body));
     }
 
@@ -60,6 +62,7 @@ class PaymentMockController {
                                    HttpServletRequest request) {
         return responses.respond(
             MockCorrelation.contextFor(INTEGRATION, "razorpay.capture", request),
+            body == null ? null : scenarioFromAmount(String.valueOf(body.get("amount"))),
             () -> data.razorpayCapture(paymentId));
     }
 
@@ -71,6 +74,7 @@ class PaymentMockController {
                                   HttpServletRequest request) {
         return responses.respond(
             MockCorrelation.contextFor(INTEGRATION, "razorpay.refund", request),
+            body == null ? null : scenarioFromAmount(String.valueOf(body.get("amount"))),
             () -> data.razorpayRefund(paymentId, body == null ? Map.of() : body));
     }
 
@@ -83,6 +87,7 @@ class PaymentMockController {
                                                HttpServletRequest request) {
         return responses.respond(
             MockCorrelation.contextFor(INTEGRATION, "stripe.payment_intents", request),
+            scenarioFromAmount(form.getFirst("amount")),
             () -> data.stripePaymentIntent(idempotencyKey(request), form.getFirst("amount"),
                 form.getFirst("currency"), "requires_capture"));
     }
@@ -117,6 +122,31 @@ class PaymentMockController {
         return responses.respond(
             MockCorrelation.contextFor(INTEGRATION, "stripe.refunds", request),
             () -> data.stripeRefund(idempotencyKey(request)));
+    }
+
+    /**
+     * Drives a scenario from the amount, for callers that cannot send our
+     * header — which is every real adapter.
+     *
+     * <p>Deliberately the same convention {@code StubPaymentGateway} already
+     * used, so the rules are not a second thing to learn: an amount whose last
+     * two digits are 13 declines, 77 fails, 99 is slow. Keyed on the trailing
+     * paise/cents so an ordinary test amount is unaffected.
+     */
+    private static MockScenario scenarioFromAmount(String rawAmount) {
+        if (rawAmount == null || rawAmount.isBlank()) return null;
+        long amount;
+        try {
+            amount = Long.parseLong(rawAmount.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        return switch ((int) Math.floorMod(amount, 100L)) {
+            case 13 -> MockScenario.BAD_REQUEST;     // declined
+            case 77 -> MockScenario.SERVER_ERROR;
+            case 99 -> MockScenario.SLOW_RESPONSE;
+            default -> null;
+        };
     }
 
     /** Stripe's dedupe key. Used as the deterministic seed so a retry replays the same id. */

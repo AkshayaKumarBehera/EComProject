@@ -34,6 +34,21 @@ public class MockScenarioResolver {
     public MockScenarioResolver(MockProperties properties) { this.properties = properties; }
 
     public MockScenario resolve(MockRequestContext context) {
+        return resolve(context, null);
+    }
+
+    /**
+     * @param inputHint a scenario derived from the request itself — an amount
+     *   ending .13, a postcode ending 99. This is how a caller that cannot send
+     *   an {@code X-Mock-Scenario} header drives a failure, which is every real
+     *   adapter: {@code RazorpayGateway} sends Razorpay's headers, not ours.
+     *
+     *   <p>Ranked <em>below</em> both the header and an explicitly pinned
+     *   configuration, because an explicit instruction should always beat a
+     *   derived one — otherwise pinning an integration to SERVER_ERROR would be
+     *   silently undone by a request that happens to look healthy.
+     */
+    public MockScenario resolve(MockRequestContext context, MockScenario inputHint) {
         String requested = context.requestedScenario();
         if (requested != null && !requested.isBlank()) {
             if (!properties.isAllowRequestScenarioOverride()) {
@@ -50,6 +65,10 @@ public class MockScenarioResolver {
                 }
             }
         }
-        return properties.scenarioFor(context.integration());
+        MockScenario configured = properties.scenarioFor(context.integration());
+        if (configured != MockScenario.SUCCESS) {
+            return configured;   // an operator pinned this; a derived hint must not override it
+        }
+        return inputHint == null ? configured : inputHint;
     }
 }

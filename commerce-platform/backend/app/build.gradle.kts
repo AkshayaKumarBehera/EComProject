@@ -35,4 +35,14 @@ dependencies {
     // Compile-time only for JsonLoggingProfileIT to assert against — the
     // running app still only needs it at runtime, and only under "prod".
     testImplementation(rootProject.libs.logstash.encoder)
+
+    // TEST SCOPE ONLY. The end-to-end resilience suite starts the mock server
+    // in its own Spring context on a real port and has the platform's own
+    // adapters call it over HTTP — which is the only way to prove the whole
+    // chain composes. Deliberately not an implementation dependency: nothing
+    // in src/main may reference this module, and the bootJar must never carry
+    // it.
+    testImplementation(project(":commerceapimocks"))
+    // The E2E suite asserts on breaker state directly.
+    testImplementation(rootProject.libs.resilience4j.spring.boot3)
 }

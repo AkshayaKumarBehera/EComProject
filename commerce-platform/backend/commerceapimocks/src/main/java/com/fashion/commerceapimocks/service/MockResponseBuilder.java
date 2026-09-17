@@ -50,7 +50,18 @@ public class MockResponseBuilder {
      *                a deterministic id from being consumed by a 500.
      */
     public ResponseEntity<Object> respond(MockRequestContext context, Supplier<Object> success) {
-        MockScenario scenario = resolver.resolve(context);
+        return respond(context, null, success);
+    }
+
+    /**
+     * @param inputHint a scenario derived from the request — see
+     *   {@code MockScenarioResolver.resolve(MockRequestContext, MockScenario)}.
+     *   This is the only way an adapter that cannot send our header drives a
+     *   failure, and so the only way an end-to-end resilience test works.
+     */
+    public ResponseEntity<Object> respond(MockRequestContext context, MockScenario inputHint,
+                                          Supplier<Object> success) {
+        MockScenario scenario = resolver.resolve(context, inputHint);
         long startedAt = System.nanoTime();
 
         delays.applyDelay(context.integration(), scenario);
