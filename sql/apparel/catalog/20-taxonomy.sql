@@ -17,7 +17,11 @@
 INSERT INTO locale (code, name) VALUES ('en-IN', 'English (India)') ON CONFLICT DO NOTHING;
 
 -- ---------------------------------------------------------------- categories
-INSERT INTO category (code) VALUES
+-- Every row lands in the apparel catalog; the shared departments are moved to
+-- their own at the end of this file, once category_parent exists to walk.
+-- catalog_id is NOT NULL, so it has to be supplied here rather than backfilled.
+INSERT INTO category (code, catalog_id)
+SELECT c.code, cat.id FROM (VALUES
   ('apparel'),
   ('women'), ('women-clothing'), ('kurtas'), ('long-kurtas'), ('short-kurtas'), ('kurta-sets'),
   ('kurtis'), ('sarees'), ('dresses'), ('jumpsuits'), ('blouses'), ('tunics'), ('tops'),
@@ -36,6 +40,9 @@ INSERT INTO category (code) VALUES
   ('decor'), ('wellness'),
 
   ('festive'), ('handloom'), ('new-in'), ('sale')
+  ) AS c(code)
+  CROSS JOIN catalog cat
+ WHERE cat.code = 'apparel'
 ON CONFLICT (code) DO NOTHING;
 
 -- ------------------------------------------------------------- display names
@@ -138,3 +145,31 @@ DELETE FROM category_parent cp
 -- — they hang under each department's Collections node, and appear twice in the
 -- tree because they genuinely belong to both. That duplication is the DAG doing
 -- its job, not a seeding mistake.
+
+-- ------------------------------------------------------------ catalog
+-- Which catalog each category belongs to, by the same rule V65 applied when the
+-- catalog entity was introduced: the departments both storefronts share go to
+-- `shared`, everything else here is apparel.
+--
+-- Assigned by subtree rather than per row, because the taxonomy is a DAG and a
+-- category is reached by more than one path — 'festive' and 'handloom' sit under
+-- both Men and Women. Runs last, after category_parent exists, since there is no
+-- subtree to walk before then.
+WITH RECURSIVE shared(id) AS (
+    SELECT id FROM category WHERE code IN ('home-lifestyle', 'sale')
+    UNION
+    SELECT child.id
+      FROM shared s
+      JOIN category_parent cp ON cp.parent_id = s.id
+      JOIN category child     ON child.id = cp.category_id
+)
+UPDATE category c
+   SET catalog_id = (SELECT id FROM catalog WHERE code = 'shared')
+  FROM shared s
+ WHERE c.id = s.id AND c.catalog_id IS DISTINCT FROM (SELECT id FROM catalog WHERE code = 'shared');
+
+-- Anything this file created and did not hand to `shared`. Scoped to unassigned
+-- rows so it cannot reach across and claim another store's categories.
+UPDATE category
+   SET catalog_id = (SELECT id FROM catalog WHERE code = 'apparel')
+ WHERE catalog_id IS NULL;

@@ -1,13 +1,10 @@
--- ============================================================================
--- 19 new products, sourced from the SHOOT NIK / CHARAKHA / PHOTO22 photography
--- drops that had no matching SKU in local-dev-seed.sql. See the DAM triage and
--- product-proposal review artifacts for the photo evidence behind each entry.
+-- Apparel: the second wave of products, and their copy
 --
--- Run AFTER local-dev-seed.sql, product-copy-and-attributes-seed.sql and
--- product-media-seed.sql. Idempotent, same pattern as local-dev-seed.sql.
--- ============================================================================
+-- Part of the Kalā Apparel store seed. See sql/README.md for run order.
+-- Idempotent: safe to re-run against an existing database.
 
--- New colour values. 'maroon' and 'navy-blue' already exist from local-dev-seed.
+BEGIN;
+
 INSERT INTO variant_axis_value (axis_id, code, position)
 SELECT a.id, v.code, v.pos FROM variant_axis a,
   (VALUES ('gold',70),('pink',80),('red',90),('purple',100),('green',110),
@@ -113,20 +110,6 @@ SELECT pv.id, va.id, vav.id
                    'MEN-KURTA-058','MEN-KURTA-066','MEN-KURTA-074','MEN-KURTA-082','MEN-KURTA-099')
 ON CONFLICT DO NOTHING;
 
-INSERT INTO price_row (product_id, currency, amount, mrp)
-SELECT p.id, 'INR', s.price, s.mrp
-  FROM (VALUES
-    ('SAREE-MATKA-045',3499,5999), ('SAREE-LINEN-052',2199,3499), ('SAREE-ZARI-063',2999,4999),
-    ('SAREE-OMBRE-071',3299,5499), ('SAREE-CHIFFON-089',2799,4499), ('SAREE-PALLU-096',2899,4699),
-    ('SAREE-EMBR-104',3199,5299), ('SAREE-FUCHSIA-118',2999,4999), ('SAREE-CHAMP-127',3799,6499),
-    ('SAREE-ROYAL-135',3499,5999), ('SAREE-FLORAL-142',2699,4399), ('SAREE-MINT-148',2699,4399),
-    ('SAREE-MAROON-156',2999,4999), ('SAREE-PURPLE-163',3199,5299),
-    ('MEN-KURTA-058',1499,2399), ('MEN-KURTA-066',1599,2599), ('MEN-KURTA-074',1399,2199),
-    ('MEN-KURTA-082',1499,2399), ('MEN-KURTA-099',1399,2199)
-  ) AS s(code, price, mrp)
-  JOIN product p ON p.code = s.code
- WHERE NOT EXISTS (SELECT 1 FROM price_row pr WHERE pr.product_id = p.id);
-
 INSERT INTO product_store (product_id, store_id, visible, published_at)
 SELECT p.id, st.id, true, now()
   FROM product p CROSS JOIN store st
@@ -137,19 +120,6 @@ SELECT p.id, st.id, true, now()
                    'SAREE-MAROON-156','SAREE-PURPLE-163',
                    'MEN-KURTA-058','MEN-KURTA-066','MEN-KURTA-074','MEN-KURTA-082','MEN-KURTA-099')
 ON CONFLICT (product_id, store_id) DO UPDATE SET visible = true;
-
-INSERT INTO stock_level (variant_id, warehouse_id, quantity_on_hand)
-SELECT pv.id, w.id, 10
-  FROM product_variant pv
-  JOIN product p ON p.id = pv.product_id
-  CROSS JOIN warehouse w
- WHERE w.code = 'KOL-DC'
-   AND p.code IN ('SAREE-MATKA-045','SAREE-LINEN-052','SAREE-ZARI-063','SAREE-OMBRE-071',
-                   'SAREE-CHIFFON-089','SAREE-PALLU-096','SAREE-EMBR-104','SAREE-FUCHSIA-118',
-                   'SAREE-CHAMP-127','SAREE-ROYAL-135','SAREE-FLORAL-142','SAREE-MINT-148',
-                   'SAREE-MAROON-156','SAREE-PURPLE-163',
-                   'MEN-KURTA-058','MEN-KURTA-066','MEN-KURTA-074','MEN-KURTA-082','MEN-KURTA-099')
-ON CONFLICT (variant_id, warehouse_id) DO NOTHING;
 
 -- Country of origin: same Legal Metrology compliance field every product carries.
 INSERT INTO product_attribute_value (product_id, attribute_id, string_value, locale, position)
@@ -227,61 +197,5 @@ UPDATE product_translation t SET summary = v.summary, description = v.descriptio
   JOIN product p ON p.code = v.code
  WHERE t.product_id = p.id AND t.locale = 'en-IN';
 
--- ---------------------------------------------------------------------- media
-CREATE TEMP TABLE new_seed_media (product_code TEXT, swatch TEXT, grid_key TEXT, zoom_key TEXT,
-                                   grid_w INT, grid_h INT, zoom_w INT, zoom_h INT);
-INSERT INTO new_seed_media VALUES
-    ('SAREE-MATKA-045','gold','catalog/saree-matka-045-gold-grid.jpg','catalog/saree-matka-045-gold-zoom.jpg',400,600,800,1200),
-    ('SAREE-LINEN-052','pink','catalog/saree-linen-052-pink-grid.jpg','catalog/saree-linen-052-pink-zoom.jpg',400,600,800,1200),
-    ('SAREE-ZARI-063','red','catalog/saree-zari-063-red-grid.jpg','catalog/saree-zari-063-red-zoom.jpg',400,600,800,1200),
-    ('SAREE-OMBRE-071','purple','catalog/saree-ombre-071-purple-grid.jpg','catalog/saree-ombre-071-purple-zoom.jpg',400,600,800,1200),
-    ('SAREE-CHIFFON-089','green','catalog/saree-chiffon-089-green-grid.jpg','catalog/saree-chiffon-089-green-zoom.jpg',400,600,800,1200),
-    ('SAREE-PALLU-096','red','catalog/saree-pallu-096-red-grid.jpg','catalog/saree-pallu-096-red-zoom.jpg',400,600,800,1200),
-    ('SAREE-EMBR-104','emerald','catalog/saree-embr-104-emerald-grid.jpg','catalog/saree-embr-104-emerald-zoom.jpg',400,600,800,1200),
-    ('SAREE-FUCHSIA-118','magenta','catalog/saree-fuchsia-118-magenta-grid.jpg','catalog/saree-fuchsia-118-magenta-zoom.jpg',400,600,800,1200),
-    ('SAREE-CHAMP-127','champagne','catalog/saree-champ-127-champagne-grid.jpg','catalog/saree-champ-127-champagne-zoom.jpg',400,600,800,1200),
-    ('SAREE-ROYAL-135','royal-blue','catalog/saree-royal-135-royal-blue-grid.jpg','catalog/saree-royal-135-royal-blue-zoom.jpg',400,600,800,1200),
-    ('SAREE-FLORAL-142','orange','catalog/saree-floral-142-orange-grid.jpg','catalog/saree-floral-142-orange-zoom.jpg',173,600,347,1200),
-    ('SAREE-MINT-148','mint','catalog/saree-mint-148-mint-grid.jpg','catalog/saree-mint-148-mint-zoom.jpg',218,600,435,1200),
-    ('SAREE-MAROON-156','maroon','catalog/saree-maroon-156-maroon-grid.jpg','catalog/saree-maroon-156-maroon-zoom.jpg',116,600,231,1200),
-    ('SAREE-PURPLE-163','purple','catalog/saree-purple-163-purple-grid.jpg','catalog/saree-purple-163-purple-zoom.jpg',129,600,258,1200),
-    ('MEN-KURTA-058','coral','catalog/men-kurta-058-coral-grid.jpg','catalog/men-kurta-058-coral-zoom.jpg',400,600,800,1200),
-    ('MEN-KURTA-066','navy-blue','catalog/men-kurta-066-navy-blue-grid.jpg','catalog/men-kurta-066-navy-blue-zoom.jpg',400,600,800,1200),
-    ('MEN-KURTA-074','ivory','catalog/men-kurta-074-ivory-grid.jpg','catalog/men-kurta-074-ivory-zoom.jpg',400,600,800,1200),
-    ('MEN-KURTA-082','rust','catalog/men-kurta-082-rust-grid.jpg','catalog/men-kurta-082-rust-zoom.jpg',400,600,800,1200),
-    ('MEN-KURTA-099','sky-blue','catalog/men-kurta-099-sky-blue-grid.jpg','catalog/men-kurta-099-sky-blue-zoom.jpg',400,600,800,1200);
 
-INSERT INTO media (storage_key, mime_type, width, height)
-SELECT sm.grid_key, 'image/jpeg', sm.grid_w, sm.grid_h FROM new_seed_media sm
- WHERE NOT EXISTS (SELECT 1 FROM media m WHERE m.storage_key = sm.grid_key);
-
-INSERT INTO media_rendition (media_id, format, storage_key, width, height)
-SELECT m.id, 'grid', sm.grid_key, sm.grid_w, sm.grid_h
-  FROM new_seed_media sm JOIN media m ON m.storage_key = sm.grid_key
-ON CONFLICT (media_id, format) DO NOTHING;
-
-INSERT INTO media_rendition (media_id, format, storage_key, width, height)
-SELECT m.id, 'zoom', sm.zoom_key, sm.zoom_w, sm.zoom_h
-  FROM new_seed_media sm JOIN media m ON m.storage_key = sm.grid_key
-ON CONFLICT (media_id, format) DO NOTHING;
-
-INSERT INTO product_media (product_id, variant_id, media_id, usage, position)
-SELECT p.id, pv.id, m.id, 'GALLERY', 0
-  FROM new_seed_media sm
-  JOIN product p ON p.code = sm.product_code
-  JOIN media m ON m.storage_key = sm.grid_key
-  JOIN product_variant pv ON pv.product_id = p.id
-  JOIN product_variant_axis_value pvav ON pvav.variant_id = pv.id
-  JOIN variant_axis_value vav ON vav.id = pvav.axis_value_id AND vav.code = sm.swatch
-  JOIN variant_axis va ON va.id = vav.axis_id AND va.code = 'color'
- WHERE NOT EXISTS (SELECT 1 FROM product_media pm
-                    WHERE pm.product_id = p.id AND pm.variant_id = pv.id AND pm.media_id = m.id);
-
-INSERT INTO product_media (product_id, variant_id, media_id, usage, position)
-SELECT DISTINCT ON (p.id) p.id, NULL, m.id, 'GALLERY', 0
-  FROM new_seed_media sm
-  JOIN product p ON p.code = sm.product_code
-  JOIN media m ON m.storage_key = sm.grid_key
- WHERE NOT EXISTS (SELECT 1 FROM product_media pm
-                    WHERE pm.product_id = p.id AND pm.variant_id IS NULL)
- ORDER BY p.id, sm.swatch;
+COMMIT;

@@ -9,6 +9,16 @@
 -- variant becomes its M, and four new variants are generated per colour for
 -- the other four sizes. Bags and jewellery are deliberately excluded —
 -- clothing sizes do not apply to them.
+--
+-- Part of the Kalā Apparel store seed. See sql/README.md for run order.
+--
+-- NOT split by concern, unlike the rest of this seed. It writes variants
+-- (catalog), stock and product_media, but all three read `new_size_variants` —
+-- a TEMP TABLE derived at the top of this file, which lives only for the
+-- session that creates it. Splitting the file would mean either repeating that
+-- derivation in three places or materialising a real table to carry it between
+-- them; both trade a working, verified file for a subtle one. It stays here
+-- because generating the variants is what it is fundamentally for.
 -- ============================================================================
 
 -- ------------------------------------------------------------------ sarees

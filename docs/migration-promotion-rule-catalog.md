@@ -1,7 +1,7 @@
 # Deliverables 7, 8 & 9 — Promotion Condition, Action & Rule-Engine Inventory
 ## Parsed from the canonical SAP `essentialdata` impex files
 
-Companion seed: [`seed/rule-definitions-seed.sql`](seed/rule-definitions-seed.sql) — 39 validated `INSERT`s ready for Wave 3.
+Companion seed: [`sql/_shared/promotion/20-rule-definitions.sql`](../sql/_shared/promotion/20-rule-definitions.sql) — 39 validated `INSERT`s ready for Wave 3.
 
 ---
 
@@ -138,7 +138,7 @@ Confirmed against the parsed data, consistent with discovery §5.1:
 
 ## 7. What ships
 
-[`seed/rule-definitions-seed.sql`](seed/rule-definitions-seed.sql) — **39 INSERT statements**, parenthesis-balanced, all 39 JSONB literals parse:
+[`sql/_shared/promotion/20-rule-definitions.sql`](../sql/_shared/promotion/20-rule-definitions.sql) — **39 INSERT statements**, parenthesis-balanced, all 39 JSONB literals parse:
 
 - 13 condition definitions ported
 - 19 action definitions ported

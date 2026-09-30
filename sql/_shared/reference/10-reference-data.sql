@@ -7,6 +7,10 @@
 -- rule-definitions-seed.sql (which references nothing here but is logically last).
 -- ============================================================================
 
+-- Four statements below carry ON CONFLICT DO NOTHING: migrations now seed
+-- locale, currency, page_template and template_slot, so a plain INSERT
+-- collides on a freshly migrated schema. Nothing else here is guarded —
+-- see sql/README.md on why re-running the set is not safe.
 -- ============================ LOCALES =======================================
 -- Launch set is Hindi + English; regional languages follow. Codes are BCP-47.
 INSERT INTO locale (code, name, active) VALUES
@@ -19,13 +23,15 @@ INSERT INTO locale (code, name, active) VALUES
   ('gu-IN', 'ગુજરાતી',          FALSE),
   ('kn-IN', 'ಕನ್ನಡ',            FALSE),
   ('ml-IN', 'മലയാളം',          FALSE),
-  ('pa-IN', 'ਪੰਜਾਬੀ',           FALSE);
+  ('pa-IN', 'ਪੰਜਾਬੀ',           FALSE)
+ON CONFLICT (code) DO NOTHING;
 
 -- ============================ CURRENCIES ====================================
 INSERT INTO currency (code, display_digits) VALUES
   ('INR', 2),
   ('USD', 2),   -- NRI / international storefront
-  ('AED', 2);   -- Gulf corridor, a common second market for Indian fashion
+  ('AED', 2)    -- Gulf corridor, a common second market for Indian fashion
+ON CONFLICT (code) DO NOTHING;
 
 -- ============================ SEASONS =======================================
 -- A table, not an enum: a new season must never be a schema migration.
@@ -177,7 +183,8 @@ INSERT INTO page_template (code, name) VALUES
   ('product-detail',   'Product detail'),
   ('collection-landing','Collection landing'),
   ('content-page',     'Generic content page'),
-  ('checkout-page',    'Checkout');
+  ('checkout-page',    'Checkout')
+ON CONFLICT (code) DO NOTHING;
 
 INSERT INTO template_slot (template_id, slot_code, position, allowed_component_types)
 SELECT id, v.slot, v.pos, v.types::text[] FROM page_template t,
@@ -194,4 +201,5 @@ SELECT id, v.slot, v.pos, v.types::text[] FROM page_template t,
          ('collection-landing','products',30,'{ProductGrid}'),
          ('content-page','body',10,'{RichText,ImageGrid,Accordion,VideoBanner}')
  ) AS v(tpl,slot,pos,types)
-WHERE t.code = v.tpl;
+WHERE t.code = v.tpl
+ON CONFLICT (template_id, slot_code) DO NOTHING;
