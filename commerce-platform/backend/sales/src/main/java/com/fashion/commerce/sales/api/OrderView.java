@@ -13,6 +13,7 @@ import java.util.UUID;
 public record OrderView(UUID id, String orderNumber, String status,
                         BigDecimal subtotal, BigDecimal discountTotal, BigDecimal taxTotal,
                         BigDecimal deliveryCost, BigDecimal codSurcharge, BigDecimal grandTotal,
+                        String currency,
                         String paymentMethod, Instant placedAt, ShippingAddress shipping,
                         String fulfilmentType, UUID pickupWarehouseId,
                         String guestLookupToken,

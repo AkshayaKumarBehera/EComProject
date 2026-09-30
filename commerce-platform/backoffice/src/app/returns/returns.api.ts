@@ -31,6 +31,7 @@ export interface ReturnView {
   readonly reason: string;
   readonly refundDestination: string;
   readonly refundTotal: number | null;
+  readonly currency: string;
   readonly creditNoteNumber: string | null;
   readonly refundedAt: string | null;
   readonly lines: readonly ReturnLine[];

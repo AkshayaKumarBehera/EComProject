@@ -5,7 +5,8 @@ import { firstValueFrom } from 'rxjs';
 /** Mirrors `DashboardService.Window`. */
 export interface DashboardWindow {
   readonly orderCount: number;
-  readonly revenue: number;
+  /** One figure per currency — never a total across them, which would not be an amount. */
+  readonly revenue: readonly { readonly currency: string; readonly revenue: number }[];
 }
 
 /** Mirrors `DashboardService.DashboardSummary`. */

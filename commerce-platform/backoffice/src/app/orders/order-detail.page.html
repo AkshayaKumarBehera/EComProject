@@ -94,9 +94,9 @@
         <dl>
           <dt>Status</dt><dd><span class="pill">{{ p.status }}</span></dd>
           <dt>Gateway</dt><dd>{{ p.gateway }} ({{ p.methodType }})</dd>
-          <dt>Requested</dt><dd>{{ money(p.requestedAmount) }}</dd>
-          <dt>Captured</dt><dd>{{ money(p.capturedAmount) }}</dd>
-          <dt>Refunded</dt><dd>{{ money(p.refundedAmount) }}</dd>
+          <dt>Requested</dt><dd>{{ money(p.requestedAmount, p.currency) }}</dd>
+          <dt>Captured</dt><dd>{{ money(p.capturedAmount, p.currency) }}</dd>
+          <dt>Refunded</dt><dd>{{ money(p.refundedAmount, p.currency) }}</dd>
         </dl>
 
         <form class="refund-form" (ngSubmit)="refund()">

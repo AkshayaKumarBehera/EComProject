@@ -44,14 +44,20 @@ public interface CustomerOrderQueryRepository extends JpaRepository<CustomerOrde
                                        @Param("productId") UUID productId);
 
     /**
-     * {@code [0]} is the count, {@code [1]} the revenue — a plain row rather
-     * than a projection interface, matching {@code StockLevelRepository}'s own
-     * native-query convention elsewhere in this codebase.
+     * {@code [0]} is the currency, {@code [1]} the order count, {@code [2]} the
+     * revenue — a plain row rather than a projection interface, matching
+     * {@code StockLevelRepository}'s own native-query convention elsewhere.
+     *
+     * <p>Grouped by currency rather than summed across them. One number for
+     * ₹2,999 and $35.99 together is not a smaller truth, it is a false one, and
+     * whichever symbol got put in front of it would make it worse.
      */
     @Query(value = """
-        SELECT count(*), COALESCE(SUM(grand_total), 0)
+        SELECT currency, count(*), COALESCE(SUM(grand_total), 0)
           FROM customer_order
          WHERE placed_at >= :since AND status <> 'CANCELLED'
+         GROUP BY currency
+         ORDER BY COALESCE(SUM(grand_total), 0) DESC, currency
         """, nativeQuery = true)
     List<Object[]> orderStatsSince(@Param("since") java.time.Instant since);
 

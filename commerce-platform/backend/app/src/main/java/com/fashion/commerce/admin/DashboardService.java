@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -47,7 +48,15 @@ public class DashboardService {
         this.coupons = coupons;
     }
 
-    public record Window(long orderCount, BigDecimal revenue) {}
+    /**
+     * @param revenue one figure per currency, never a total across them.
+     *        Summing ₹2,999 and $35.99 gives 3,034.99, which is not an amount of
+     *        anything — and putting either symbol in front of it states a price
+     *        that was never charged. A reporting currency would need a rate and
+     *        a decision about which rate; until then the list is the truth.
+     */
+    public record Window(long orderCount,
+                         List<OrderQueryService.CurrencyRevenue> revenue) {}
 
     public record DashboardSummary(Window today, Window last7Days, long ordersAwaitingFulfilment,
                                    long returnsAwaitingInspection, long lowStockAlerts,

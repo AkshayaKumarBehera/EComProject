@@ -1,4 +1,5 @@
 import { Component, ChangeDetectionStrategy, inject, signal } from '@angular/core';
+import { formatMoney } from '../shared/money';
 import { RouterLink } from '@angular/router';
 import { DashboardAdminApi, DashboardSummary } from './dashboard.api';
 import { LoadingIndicatorComponent } from '../shared/loading-indicator/loading-indicator';
@@ -37,9 +38,9 @@ export class DashboardAdminPageComponent {
     const s = this.summary();
     if (!s) return [];
     return [
-      { label: "Today's orders", value: `${s.today.orderCount} · ${this.money(s.today.revenue)}`,
+      { label: "Today's orders", value: `${s.today.orderCount} · ${this.revenue(s.today.revenue)}`,
         link: '/orders', tone: 'default' },
-      { label: 'Last 7 days', value: `${s.last7Days.orderCount} · ${this.money(s.last7Days.revenue)}`,
+      { label: 'Last 7 days', value: `${s.last7Days.orderCount} · ${this.revenue(s.last7Days.revenue)}`,
         link: '/orders', tone: 'default' },
       { label: 'Awaiting fulfilment', value: String(s.ordersAwaitingFulfilment),
         link: '/orders', tone: s.ordersAwaitingFulfilment > 0 ? 'warn' : 'default' },
@@ -62,7 +63,17 @@ export class DashboardAdminPageComponent {
     this.loading.set(false);
   }
 
-  private money(amount: number): string {
-    return amount.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
+  /**
+   * Revenue, one figure per currency.
+   *
+   * <p>Not a total. Adding ₹2,999 to $35.99 gives a number that is not an amount
+   * of anything, and whichever symbol went in front of it would state a price
+   * nobody was charged. A single reporting figure needs a reporting currency and
+   * a decision about which rate to convert at; neither exists yet, so the tile
+   * shows what was actually taken.
+   */
+  private revenue(lines: readonly { currency: string; revenue: number }[]): string {
+    if (!lines.length) return formatMoney(0, null);
+    return lines.map(l => formatMoney(l.revenue, l.currency)).join(' + ');
   }
 }

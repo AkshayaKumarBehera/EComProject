@@ -11,12 +11,14 @@ import com.fashion.commerce.sales.persistence.CartRepository;
 import com.fashion.commerce.sales.persistence.CustomerOrderRepository;
 import com.fashion.commerce.shared.error.BusinessException;
 import com.fashion.commerce.shared.outbox.OutboxWriter;
+import com.fashion.commerce.store.api.PaymentEligibilityService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.LocalDate;
+import java.math.BigDecimal;
 import java.util.*;
 
 /**
@@ -41,12 +43,16 @@ class DefaultOrderPlacementService implements OrderPlacementService {
     private final WarehouseDirectory warehouses;
     private final InvoiceNumberService invoiceNumbers;
     private final OutboxWriter outbox;
+    private final PaymentEligibilityService paymentEligibility;
+    private final CartCalculationService calculation;
     private final JdbcTemplate jdbc;
 
     DefaultOrderPlacementService(CartRepository carts, CustomerOrderRepository orders,
                                  ProductQueryService products, InventoryService inventory,
                                  WarehouseDirectory warehouses, InvoiceNumberService invoiceNumbers,
-                                 OutboxWriter outbox, JdbcTemplate jdbc) {
+                                 OutboxWriter outbox, JdbcTemplate jdbc,
+                                 PaymentEligibilityService paymentEligibility,
+                                 CartCalculationService calculation) {
         this.carts = carts;
         this.orders = orders;
         this.products = products;
@@ -54,11 +60,13 @@ class DefaultOrderPlacementService implements OrderPlacementService {
         this.warehouses = warehouses;
         this.invoiceNumbers = invoiceNumbers;
         this.outbox = outbox;
+        this.paymentEligibility = paymentEligibility;
+        this.calculation = calculation;
         this.jdbc = jdbc;
     }
 
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = CheckoutPriceChangedException.class)
     public OrderView place(PlaceOrderCommand command) {
         Cart cart = carts.findById(command.cartId())
             .orElseThrow(() -> BusinessException.notFound("Cart", command.cartId()));
@@ -77,6 +85,44 @@ class DefaultOrderPlacementService implements OrderPlacementService {
                 "Cart must be recalculated before it can be placed");
         }
 
+        // A calculated flag proves that no cart mutation followed the previous
+        // calculation. It does not prove that an administrator did not publish
+        // a new price, that a validity window did not end, or that a promotion
+        // did not expire. Resolve the complete pipeline again at the transaction
+        // boundary before creating any historical or payment data.
+        // Keyed by line, not by SKU. A cart's unique key is
+        // (cart_id, variant_id, is_gift), so one variant can legitimately occupy
+        // two lines. Keyed by variant they collapse, and the survivor's amount
+        // becomes the "previous" price of the other — which reads as a change
+        // that never happened and refuses the order. Nothing writes a gift line
+        // today, so this is not reachable yet; it becomes a checkout that stops
+        // working the day free-gift promotions ship, which is the wrong moment
+        // to discover it.
+        Map<UUID, BigDecimal> previousUnitPrices = new LinkedHashMap<>();
+        cart.getEntries().forEach(line -> previousUnitPrices.put(line.getId(), line.getBaseUnitPrice()));
+        BigDecimal previousGrandTotal = cart.getGrandTotal();
+
+        CartCalculationService.CalculatedTotals finalTotals = calculation.calculate(cart);
+        cart.applyTotals(finalTotals.subtotal(), finalTotals.discountTotal(), finalTotals.taxTotal(),
+            finalTotals.deliveryCost(), finalTotals.codSurcharge());
+
+        List<Map<String, Object>> priceChanges = cart.getEntries().stream()
+            .filter(line -> previousUnitPrices.getOrDefault(line.getId(), BigDecimal.ZERO)
+                .compareTo(line.getBaseUnitPrice()) != 0)
+            .map(line -> Map.<String, Object>of(
+                "sku", line.getSku() == null ? line.getVariantId().toString() : line.getSku(),
+                "previousPrice", previousUnitPrices.getOrDefault(line.getId(), BigDecimal.ZERO),
+                "currentPrice", line.getBaseUnitPrice()))
+            .toList();
+        if (!priceChanges.isEmpty() || previousGrandTotal.compareTo(cart.getGrandTotal()) != 0) {
+            throw new CheckoutPriceChangedException(
+                "Prices changed during checkout. Review the recalculated cart before placing the order.",
+                Map.of("priceChanges", priceChanges,
+                    "previousGrandTotal", previousGrandTotal,
+                    "currentGrandTotal", cart.getGrandTotal(),
+                    "currency", cart.getCurrency()));
+        }
+
         WarehouseRef origin = "PICKUP".equals(command.fulfilmentType())
             ? choosePickupOrigin(cart, command.pickupWarehouseId())
             : chooseOrigin(cart);
@@ -91,15 +137,22 @@ class DefaultOrderPlacementService implements OrderPlacementService {
             command.postalCode());
         order.setTotals(cart.getSubtotal(), java.math.BigDecimal.ZERO, cart.getTaxTotal(),
             cart.getDeliveryCost(), cart.getGrandTotal());
-        order.setPayment(cart.getPaymentMethod() == null ? "PREPAID" : cart.getPaymentMethod(),
-            cart.getCodSurcharge());
+        String paymentMethod = cart.getPaymentMethod() == null
+            ? "PREPAID" : cart.getPaymentMethod();
+        // Checked again, not only at selection. A market's payment configuration
+        // can change between filling a basket and paying for it, and an order
+        // taken on a method the market has since withdrawn is money this
+        // platform cannot settle.
+        paymentEligibility.requireAvailable(cart.getStoreId(), cart.getWebsiteId(),
+            cart.getWebsiteMarketId(), paymentMethod);
+        order.setPayment(paymentMethod, cart.getCodSurcharge());
         order.setSourceCart(cart.getId());
         // Frozen from the cart, not re-resolved from current configuration: the
         // cart's market is what priced these lines, and an order whose market
         // could be recomputed later would stop matching its own totals the first
         // time somebody edited that market.
         order.freezeContext(cart.getWebsiteId(), cart.getMarketId(), cart.getWebsiteMarketId(),
-            null, websiteCodeOf(cart.getWebsiteId()), marketCodeOf(cart.getMarketId()));
+            cart.getChannelId(), websiteCodeOf(cart.getWebsiteId()), marketCodeOf(cart.getMarketId()));
         order.setFulfilment(command.fulfilmentType(), command.pickupWarehouseId());
 
         // Wave 2 allocates the whole order to one origin. The consignment layer is
@@ -114,7 +167,9 @@ class DefaultOrderPlacementService implements OrderPlacementService {
 
             OrderEntry entry = order.addEntry(variant.id(), variant.sku(), variant.productName(),
                 line.getQuantity(), line.getBaseUnitPrice(), line.getTaxAmount(), null,
-                line.getLineTotal());
+                line.getLineTotal(), line.getListPrice(), line.getEffectiveUnitPrice(),
+                line.getPriceSource(), line.getPriceListId(), line.getPriceEntryId(),
+                line.getPriceCalculatedAt());
             consignment.addEntry(entry, line.getQuantity());
         }
 
@@ -259,6 +314,7 @@ class DefaultOrderPlacementService implements OrderPlacementService {
         return new OrderView(order.getId(), order.getOrderNumber(), order.getStatus(),
             order.getSubtotal(), order.getDiscountTotal(), order.getTaxTotal(),
             order.getDeliveryCost(), order.getCodSurcharge(), order.getGrandTotal(),
+            order.getCurrency(),
             order.getPaymentMethod(), order.getPlacedAt(), shipping,
             order.getFulfilmentType(), order.getPickupWarehouseId(),
             order.getGuestLookupToken(), lines, consignments);

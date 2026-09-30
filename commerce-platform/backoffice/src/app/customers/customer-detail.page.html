@@ -72,7 +72,7 @@
               <tr class="clickable" (click)="openOrder(o.orderNumber)">
                 <td>{{ o.orderNumber }}</td>
                 <td><span class="pill">{{ o.status }}</span></td>
-                <td>{{ money(o.grandTotal) }}</td>
+                <td>{{ money(o.grandTotal, o.currency) }}</td>
                 <td>{{ dateTime(o.placedAt) }}</td>
               </tr>
             }
