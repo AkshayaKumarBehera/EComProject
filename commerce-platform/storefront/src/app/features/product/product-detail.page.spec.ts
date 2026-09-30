@@ -28,7 +28,7 @@ describe('product detail — variant picker', () => {
     price: { from: 1299, to: 1299, highestMrp: 2199, currency: 'INR', varies: false },
     rating: { average: null, reviewCount: 0, distribution: {},
               fitVerdict: null, fitResponses: 0 },
-    variants, attributes: [], gallery: [], completeTheLook: [],
+    variants, attributes: [], gallery: [], recommendations: [], selectedPrice: null,
   });
 
   let component: ProductDetailPageComponent;
@@ -169,7 +169,7 @@ describe('product detail — add to bag', () => {
     breadcrumb: [],
     price: { from: 1299, to: 1299, highestMrp: 2199, currency: 'INR', varies: false },
     rating: { average: null, reviewCount: 0, distribution: {}, fitVerdict: null, fitResponses: 0 },
-    variants, attributes: [], gallery: [], completeTheLook: [],
+    variants, attributes: [], gallery: [], recommendations: [], selectedPrice: null,
   });
 
   // The page renders the header, which reads the same store for its bag count.
@@ -181,11 +181,24 @@ describe('product detail — add to bag', () => {
   });
 
   const build = async (detail: ProductDetail, cart: ReturnType<typeof bag>) => {
+    const api = {
+      detail: async (_code: string, variantId?: string): Promise<ProductDetail> => ({
+        ...detail,
+        selectedPrice: variantId ? {
+          variantId,
+          listPrice: detail.price?.highestMrp ?? detail.price?.from ?? 0,
+          sellingPrice: detail.price?.from ?? 0,
+          currency: detail.price?.currency ?? 'INR',
+          savingsAmount: 0,
+          savingsPercentage: 0,
+        } : null,
+      }),
+    };
     TestBed.configureTestingModule({
       providers: [
         provideZonelessChangeDetection(),
         provideHttpClient(),
-        { provide: ProductApi, useValue: { detail: async () => detail } },
+        { provide: ProductApi, useValue: api },
         { provide: CartStore, useValue: cart },
       ],
     });
@@ -302,7 +315,7 @@ describe('product detail — gallery follows the variant', () => {
     breadcrumb: [],
     price: { from: 799, to: 799, highestMrp: 1499, currency: 'INR', varies: false },
     rating: { average: null, reviewCount: 0, distribution: {}, fitVerdict: null, fitResponses: 0 },
-    variants, attributes: [], gallery, completeTheLook: [],
+    variants, attributes: [], gallery, recommendations: [], selectedPrice: null,
   });
 
   /** Records every call so the tests can assert what was actually requested. */
@@ -340,6 +353,11 @@ describe('product detail — gallery follows the variant', () => {
       activeImage: () => number;
       show: (i: number) => void;
       activeMedia: () => MediaView | null;
+      loadGallery: (variantId: string | null) => Promise<void>;
+      selectedPrice: () => { variantId: string } | null;
+      priceState: () => string;
+      canAddToBag: () => boolean;
+      retryPrice: () => void;
     };
 
   beforeEach(() => TestBed.resetTestingModule());
@@ -393,5 +411,236 @@ describe('product detail — gallery follows the variant', () => {
 
     expect(products.calls.filter(c => c === 'v-teal')).toHaveLength(1);
     expect(internals(fixture).gallery().map(m => m.mediaId)).toEqual(['teal-1', 'teal-2']);
+  });
+
+  it('ignores a slow price response after returning to a cached variant', async () => {
+    const products = api();
+    const fixture = await build(products);
+    await internals(fixture).loadGallery('v-teal');
+    let finish!: (value: ProductDetail) => void;
+    products.detail.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const pending = internals(fixture).loadGallery('v-maroon');
+    await internals(fixture).loadGallery('v-teal');
+    finish({ ...view([media('maroon-1')]), selectedPrice: {
+      variantId: 'v-maroon', listPrice: 1499, sellingPrice: 999,
+      currency: 'INR', savingsAmount: 500, savingsPercentage: 33.36,
+    } });
+    await pending;
+    expect(internals(fixture).gallery().map(m => m.mediaId)).toEqual(['teal-1', 'teal-2']);
+    expect(internals(fixture).selectedPrice()?.variantId).not.toBe('v-maroon');
+  });
+});
+
+describe('product detail — a missing price is never silent', () => {
+
+  const variants: SellableVariant[] = [
+    { id: 'v-m', sku: 'K-M', axes: { size: 'M' }, available: 8, inStock: true },
+  ];
+
+  const view = (selectedPrice: ProductDetail['selectedPrice']): ProductDetail => ({
+    product: { id: 'p1', code: 'KURTI-001', name: 'Printed kurti', status: 'ACTIVE', gender: null },
+    copy: { name: 'Printed kurti', summary: null, description: null },
+    breadcrumb: [],
+    price: { from: 799, to: 799, highestMrp: 1499, currency: 'INR', varies: false },
+    rating: { average: null, reviewCount: 0, distribution: {}, fitVerdict: null, fitResponses: 0 },
+    variants, attributes: [], gallery: [], recommendations: [], selectedPrice,
+  });
+
+  const priced = {
+    variantId: 'v-m', listPrice: 1499, sellingPrice: 799,
+    currency: 'INR', savingsAmount: 700, savingsPercentage: 46.7,
+  };
+
+  const build = async (detail: ReturnType<typeof vi.fn>) => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideHttpClient(),
+        { provide: ProductApi, useValue: { detail } },
+      ],
+    });
+    const fixture = TestBed.createComponent(ProductDetailPageComponent);
+    fixture.componentRef.setInput('code', 'KURTI-001');
+    await fixture.whenStable();
+    return fixture;
+  };
+
+  const internals = (fixture: { componentInstance: ProductDetailPageComponent }) =>
+    fixture.componentInstance as unknown as {
+      loadGallery: (variantId: string | null) => Promise<void>;
+      priceState: () => string;
+      canAddToBag: () => boolean;
+      retryPrice: () => void;
+      addToBag: () => Promise<void>;
+    };
+
+  beforeEach(() => TestBed.resetTestingModule());
+
+  it('reports a failed price lookup rather than blanking the price', async () => {
+    const detail = vi.fn(async (_code: string, variantId?: string) => {
+      if (variantId) throw new Error('network');
+      return view(null);
+    });
+    const fixture = await build(detail);
+    await internals(fixture).loadGallery('v-m');
+
+    expect(internals(fixture).priceState()).toBe('failed');
+    expect(internals(fixture).canAddToBag()).toBe(false);
+    expect(fixture.nativeElement.textContent).toContain('could not load the price');
+  });
+
+  it('recovers when the shopper retries', async () => {
+    // Driven by a flag rather than a call counter: the page may fetch the
+    // variant on its own before the test does, and a counter would then be
+    // spent on a call the test never made.
+    let mode: 'fail' | 'ok' = 'fail';
+    const detail = vi.fn(async (_code: string, variantId?: string) => {
+      if (!variantId) return view(null);
+      if (mode === 'fail') throw new Error('network');
+      return view(priced);
+    });
+    const fixture = await build(detail);
+    await internals(fixture).loadGallery('v-m');
+    expect(internals(fixture).priceState()).toBe('failed');
+
+    // The failure must not have been cached, or the retry would serve it back.
+    mode = 'ok';
+    await internals(fixture).loadGallery('v-m');
+    expect(internals(fixture).priceState()).toBe('ready');
+    expect(internals(fixture).canAddToBag()).toBe(true);
+  });
+
+  it('distinguishes a SKU with no price here from a failure', async () => {
+    const detail = vi.fn(async () => view(null));
+    const fixture = await build(detail);
+    await internals(fixture).loadGallery('v-m');
+
+    expect(internals(fixture).priceState()).toBe('unpriced');
+    expect(internals(fixture).canAddToBag()).toBe(false);
+    expect(fixture.nativeElement.textContent).toContain('not on sale in your country');
+  });
+
+  it('refuses to add to the bag without an authoritative price', async () => {
+    const cartAdd = vi.fn(async () => true);
+    const detail = vi.fn(async (_code: string, variantId?: string) => {
+      if (variantId) throw new Error('network');
+      return view(null);
+    });
+    // The page renders the header, which reads the same store for its bag count.
+    const cart = {
+      add: cartAdd,
+      error: vi.fn(() => null as string | null),
+      itemCount: () => 0,
+      restore: vi.fn(async () => undefined),
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideHttpClient(),
+        { provide: ProductApi, useValue: { detail } },
+        { provide: CartStore, useValue: cart },
+      ],
+    });
+    const fixture = TestBed.createComponent(ProductDetailPageComponent);
+    fixture.componentRef.setInput('code', 'KURTI-001');
+    await fixture.whenStable();
+    await internals(fixture).loadGallery('v-m');
+
+    await internals(fixture).addToBag();
+    expect(cartAdd).not.toHaveBeenCalled();
+  });
+});
+
+
+/**
+ * Curated recommendations.
+ *
+ * <p>A merchandiser linking two products in the Backoffice was, until now,
+ * writing a row nothing read: only COMPLETE_THE_LOOK was ever fetched, and it
+ * rendered as a list of names with no picture and no price. A curated SIMILAR
+ * link had no effect anywhere, which is indistinguishable from the feature not
+ * existing.
+ */
+describe('product detail — curated recommendations', () => {
+
+  const item = (code: string) => ({
+    id: code, code, name: code, brandName: 'Aranya', imageUrl: '/i.jpg', swatches: [],
+    priceFrom: 999, priceTo: 999, highestMrp: 1499, priceVaries: false,
+    averageRating: null, reviewCount: 0,
+  });
+
+  const view = (recommendations: ProductDetail['recommendations']): ProductDetail => ({
+    product: { id: 'p1', code: 'KURTA-001', name: 'Chikankari kurta', status: 'ACTIVE', gender: null },
+    copy: { name: 'Chikankari kurta', summary: null, description: null },
+    breadcrumb: [],
+    price: { from: 1299, to: 1299, highestMrp: 2199, currency: 'INR', varies: false },
+    rating: { average: null, reviewCount: 0, distribution: {}, fitVerdict: null, fitResponses: 0 },
+    variants: [], attributes: [], gallery: [], recommendations, selectedPrice: null,
+  });
+
+  const build = async (detail: ProductDetail) => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideHttpClient(),
+        { provide: ProductApi, useValue: { detail: async () => detail } },
+      ],
+    });
+    const fixture = TestBed.createComponent(ProductDetailPageComponent);
+    fixture.componentRef.setInput('code', 'KURTA-001');
+    fixture.detectChanges();
+    // The component loads its own detail; poking the signal first is undone the
+    // moment that resolves, so let the real path populate it.
+    await new Promise(resolve => setTimeout(resolve, 0));
+    fixture.detectChanges();
+    return fixture.componentInstance as unknown as {
+      curatedRails: () => readonly { type: string; title: string; products: readonly unknown[] }[];
+      showDerivedSimilar: () => boolean;
+    };
+  };
+
+  it('turns each curated rail into real tiles, not bare links', async () => {
+    const c = await build(view([{ type: 'COMPLETE_THE_LOOK', products: [item('BAG-JUTE-004')] }]));
+    const rail = c.curatedRails()[0];
+
+    expect(rail.title).toBe('Complete the look');
+    // A recommendation with no picture and no price is a link, which is exactly
+    // what the old text list was.
+    expect(rail.products[0]).toMatchObject({ code: 'BAG-JUTE-004', imageUrl: '/i.jpg' });
+  });
+
+  it('labels every reference type the schema allows', async () => {
+    const c = await build(view([
+      { type: 'COMPLETE_THE_LOOK', products: [item('a')] },
+      { type: 'SIMILAR', products: [item('b')] },
+      { type: 'ACCESSORY', products: [item('c')] },
+      { type: 'CROSS_SELL', products: [item('d')] },
+      { type: 'UP_SELL', products: [item('e')] },
+    ]));
+
+    expect(c.curatedRails().map(r => r.title)).toEqual([
+      'Complete the look', 'Similar products', 'Accessories',
+      'Often bought with', 'You might also like',
+    ]);
+  });
+
+  it('still shows an unlabelled type rather than dropping what was curated', async () => {
+    const c = await build(view([{ type: 'FUTURE_TYPE', products: [item('a')] }]));
+
+    expect(c.curatedRails()[0].title).toBe('future type');
+  });
+
+  it('stands the derived rail down when SIMILAR was curated', async () => {
+    // Two rails headed "Similar products" is worse than one, and the curated
+    // one was chosen deliberately.
+    expect((await build(view([{ type: 'SIMILAR', products: [item('a')] }]))).showDerivedSimilar())
+      .toBe(false);
+  });
+
+  it('keeps the derived rail when nothing similar was curated', async () => {
+    expect((await build(view([{ type: 'ACCESSORY', products: [item('a')] }]))).showDerivedSimilar())
+      .toBe(true);
+    expect((await build(view([]))).showDerivedSimilar()).toBe(true);
   });
 });

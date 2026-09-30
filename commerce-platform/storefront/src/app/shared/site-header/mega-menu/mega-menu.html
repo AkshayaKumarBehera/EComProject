@@ -1,25 +1,52 @@
 <nav class="mainnav" aria-label="Main">
   <div class="container mainnav-inner">
-    @for (department of tree(); track department.code) {
+    @for (item of items(); track item.key) {
       <div class="item"
-           (mouseenter)="open.set(department.code)"
+           (mouseenter)="open.set(item.key)"
            (mouseleave)="open.set(null)">
-        <a class="top" [href]="href(department)"
-           [class.sale]="department.code === 'sale'"
-           [attr.aria-expanded]="department.children.length ? open() === department.code : null"
-           (focus)="open.set(department.code)"
-           (click)="toggle($event, department)">{{ department.name }}</a>
+        @if (href(item); as top) {
+          <a class="top" [href]="top"
+             [class.sale]="isSale(item)"
+             [attr.target]="item.openInNewTab ? '_blank' : null"
+             [attr.rel]="item.openInNewTab ? 'noopener noreferrer' : null"
+             [attr.aria-expanded]="item.children.length ? open() === item.key : null"
+             (focus)="open.set(item.key)"
+             (click)="toggle($event, item)">{{ item.label }}</a>
+        } @else {
+          <!-- A heading that only opens a panel. Still a button, so it is
+               reachable by keyboard rather than hover-only. -->
+          <button type="button" class="top"
+                  [attr.aria-expanded]="open() === item.key"
+                  (focus)="open.set(item.key)"
+                  (click)="open.set(open() === item.key ? null : item.key)">{{ item.label }}</button>
+        }
 
-        @if (department.children.length && open() === department.code) {
+        @if (item.children.length && open() === item.key) {
           <div class="panel">
             <div class="container panel-inner">
-              @for (group of department.children; track group.code) {
+              @for (group of item.children; track group.key) {
                 <section class="group">
-                  <h3><a [href]="href(group)">{{ group.name }}</a></h3>
+                  <h3>
+                    @if (href(group); as groupHref) {
+                      <a [href]="groupHref"
+                         [attr.target]="group.openInNewTab ? '_blank' : null"
+                         [attr.rel]="group.openInNewTab ? 'noopener noreferrer' : null">{{ group.label }}</a>
+                    } @else {
+                      {{ group.label }}
+                    }
+                  </h3>
                   @if (group.children.length) {
                     <ul>
-                      @for (leaf of group.children; track leaf.code) {
-                        <li><a [href]="href(leaf)">{{ leaf.name }}</a></li>
+                      @for (leaf of group.children; track leaf.key) {
+                        <li>
+                          @if (href(leaf); as leafHref) {
+                            <a [href]="leafHref"
+                               [attr.target]="leaf.openInNewTab ? '_blank' : null"
+                               [attr.rel]="leaf.openInNewTab ? 'noopener noreferrer' : null">{{ leaf.label }}</a>
+                          } @else {
+                            <span>{{ leaf.label }}</span>
+                          }
+                        </li>
                       }
                     </ul>
                   }

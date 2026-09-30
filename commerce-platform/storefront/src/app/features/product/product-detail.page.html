@@ -95,7 +95,7 @@
           </button>
         }
 
-        @if (view.price; as price) {
+        @if (displayPrice(); as price) {
           <p class="price">
             <span class="now">{{ money(price.from) }}</span>
             @if (highestMrp(price); as mrp) {
@@ -104,6 +104,21 @@
             }
           </p>
           <p class="tax">Inclusive of all taxes</p>
+        } @else if (priceState() === 'loading') {
+          <p class="price price-pending" aria-live="polite">Checking the price for this size…</p>
+        } @else if (priceState() === 'failed') {
+          <!-- Failing closed on price is right; failing silently is not. Without
+               this the price simply vanished and Add to bag died with no reason
+               given and nothing to try. -->
+          <p class="price-problem" role="alert">
+            We could not load the price for this size.
+            <button type="button" class="link" (click)="retryPrice()">Try again</button>
+          </p>
+        } @else if (priceState() === 'unpriced') {
+          <p class="price-problem" role="status">
+            This size is not on sale in your country right now. Pick another size, or
+            change where you are shopping from.
+          </p>
         }
 
         @for (axis of axes(); track axis.code) {
@@ -173,7 +188,7 @@
 
         <div class="actions">
           <button type="button" class="btn primary" (click)="addToBag()"
-                  [disabled]="!selected()?.inStock || adding()">
+                  [disabled]="!canAddToBag()">
             {{ buttonLabel() }}
           </button>
 
@@ -249,20 +264,18 @@
           </section>
         }
 
-        @if (view.completeTheLook.length) {
-          <section class="ctl" aria-labelledby="ctl-h">
-            <h2 id="ctl-h">Complete the look</h2>
-            <ul>
-              @for (item of view.completeTheLook; track item.code) {
-                <li><a [href]="productHref(item.code)">{{ item.name }}</a></li>
-              }
-            </ul>
-          </section>
-        }
+
       </section>
     </div>
 
-    <app-product-rail title="Similar products" [products]="similar()" />
+    <!-- Curated first: a merchandiser who linked two products said something
+         deliberate, and it outranks anything derived from the category. -->
+    @for (rail of curatedRails(); track rail.type) {
+      <app-product-rail [title]="rail.title" [products]="rail.products" />
+    }
+    @if (showDerivedSimilar()) {
+      <app-product-rail title="Similar products" [products]="similar()" />
+    }
     <app-product-rail title="Recently viewed" [products]="recentlyViewed()" />
 
     <!-- Full width, below the fold: the buying decision is made in the column

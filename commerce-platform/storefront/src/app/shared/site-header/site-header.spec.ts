@@ -7,6 +7,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SiteHeaderComponent } from './site-header';
+import { adoptTestStore } from '../../core/store-context.fixture';
 
 /**
  * The header search box.
@@ -36,6 +37,7 @@ describe('site header — search', () => {
         provideHttpClientTesting(),
       ],
     });
+    adoptTestStore();
     const harness = await RouterTestingHarness.create('/in');
     await harness.fixture.whenStable();
     return harness;
@@ -61,7 +63,7 @@ describe('site header — search', () => {
     expect(url).toContain('q=kurta');
   });
 
-  it('keeps the market prefix, so the results page exists', async () => {
+  it('keeps the country/storefront scope, so the results page exists', async () => {
     const harness = await open();
     await submit(harness, 'saree');
 

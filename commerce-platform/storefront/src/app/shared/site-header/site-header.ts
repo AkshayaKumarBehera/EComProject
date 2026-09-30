@@ -5,6 +5,7 @@ import { AuthStore } from '../../features/user/auth.store';
 import { CartStore } from '../../features/cart/cart.store';
 import { MegaMenuComponent } from './mega-menu/mega-menu';
 import { SearchBoxComponent } from '../search-box/search-box';
+import { MarketSelectorComponent } from '../market-selector/market-selector';
 
 /**
  * The site header.
@@ -22,7 +23,7 @@ import { SearchBoxComponent } from '../search-box/search-box';
 @Component({
   selector: 'app-site-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MegaMenuComponent, SearchBoxComponent],
+  imports: [MegaMenuComponent, SearchBoxComponent, MarketSelectorComponent],
   templateUrl: './site-header.html',
   styleUrl: './site-header.scss',
 })
@@ -39,13 +40,18 @@ export class SiteHeaderComponent {
     return this.marketPath(this.auth.isSignedIn() ? 'account' : 'sign-in');
   }
 
+  /** The root of another storefront, for the switcher — not a link inside this one. */
+  protected rootOf(urlPrefix: string): string {
+    return this.context.rootOf(urlPrefix);
+  }
+
   protected marketPath(path: string): string {
-    return `/${this.context.market().urlPrefix}/${path}`;
+    return this.context.path(path);
   }
 
   protected signOut(): void {
     this.auth.signOut();
-    location.href = `/${this.context.market().urlPrefix}`;
+    location.href = this.context.path();
   }
 
   constructor() {
