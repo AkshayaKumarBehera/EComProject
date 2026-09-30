@@ -1,0 +1,199 @@
+<div class="head">
+  <h1>Catalogs</h1>
+  <p>
+    Every catalog on the platform. A catalog holds categories, categories hold products,
+    and a storefront carries one or more catalogs — which is how two brands share a
+    department without it existing twice.
+  </p>
+</div>
+
+<div class="card">
+  <!-- The trail is the model: catalog, then its categories, then their products. -->
+  <nav class="drill-trail" aria-label="Catalog hierarchy">
+    <button type="button" class="crumb" [class.here]="!openCatalog()"
+            (click)="openCatalogLevel(null)">All catalogs</button>
+    @if (openCatalog(); as catalog) {
+      <span class="sep" aria-hidden="true">›</span>
+      <button type="button" class="crumb" [class.here]="!openCategory()"
+              (click)="openCategoryLevel(null)">{{ catalog.name }}</button>
+    }
+    @if (openCategory(); as category) {
+      <span class="sep" aria-hidden="true">›</span>
+      <span class="crumb here">{{ category.name }}</span>
+    }
+  </nav>
+
+  @if (error(); as message) { <p class="error" role="alert">{{ message }}</p> }
+
+  @if (loading()) {
+    <app-loading-indicator />
+  } @else if (!openCatalog()) {
+    @if (!catalogs().length) {
+      <p class="empty">No catalogs yet.</p>
+    } @else {
+      <table class="grid">
+        <thead>
+          <tr>
+            <th>Catalog</th><th>Carried by</th>
+            <th class="num">Categories</th><th class="num">Products</th><th>Status</th><th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (catalog of catalogs(); track catalog.code) {
+            <tr>
+              <td>
+                <button type="button" class="link name" (click)="openCatalogLevel(catalog)">
+                  {{ catalog.name }}
+                </button>
+                <span class="code">{{ catalog.code }}</span>
+                @if (catalog.defaultCatalog) {
+                  <!-- Where a category goes when its creator names no catalog. -->
+                  <span class="pill">DEFAULT</span>
+                }
+              </td>
+              <td>
+                @if (catalog.storeCodes.length) {
+                  {{ catalog.storeCodes.join(', ') }}
+                } @else {
+                  <!-- Not a cosmetic gap: nothing here can be sold anywhere. -->
+                  <span class="warn-text">No store carries this</span>
+                }
+              </td>
+              <td class="num">{{ catalog.categoryCount }}</td>
+              <td class="num">{{ catalog.productCount }}</td>
+              <td><span class="pill" [class.inactive]="catalog.status !== 'ACTIVE'">
+                {{ catalog.status }}</span></td>
+              <td class="row-actions">
+                <button type="button" class="link" [disabled]="busy()"
+                        (click)="openAssign(catalog)">Add to store</button>
+                @if (!catalog.defaultCatalog && catalog.status === 'ACTIVE') {
+                  <button type="button" class="link" [disabled]="busy()"
+                          (click)="makeDefault(catalog)">Make default</button>
+                }
+                @if (catalog.status === 'ACTIVE' && !catalog.defaultCatalog
+                     && !catalog.storeCodes.length) {
+                  <!-- Only offered when it is actually archivable: the server
+                       refuses otherwise, and a button that always fails is worse
+                       than no button. -->
+                  <button type="button" class="link danger-link" [disabled]="busy()"
+                          (click)="archive(catalog)">Archive</button>
+                }
+              </td>
+            </tr>
+            @if (assigning() === catalog.code) {
+              <tr class="edit-row">
+                <td colspan="6">
+                  <form class="inline-form" (ngSubmit)="assignToStore(catalog)">
+                    <label>Store
+                      <select name="assignStore" [(ngModel)]="assignStore">
+                        <option value="">Choose a store…</option>
+                        @for (store of storeCodes(); track store) {
+                          @if (!catalog.storeCodes.includes(store)) {
+                            <option [value]="store">{{ store }}</option>
+                          }
+                        }
+                      </select>
+                    </label>
+                    <button type="submit" class="btn" [disabled]="busy() || !assignStore">
+                      Add to store
+                    </button>
+                    <button type="button" class="btn ghost" (click)="openAssign(catalog)">Cancel</button>
+                  </form>
+                  @if (catalog.storeCodes.length) {
+                    <p class="hint">
+                      Carried by:
+                      @for (store of catalog.storeCodes; track store) {
+                        <button type="button" class="link danger-link" [disabled]="busy()"
+                                (click)="removeFromStore(catalog, store)">{{ store }} ✕</button>
+                      }
+                    </p>
+                  }
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+
+      <form class="inline-form new-catalog" (ngSubmit)="createCatalog()">
+        <label>Code <input name="newCode" [(ngModel)]="newCode" placeholder="homeware" required></label>
+        <label>Name <input name="newName" [(ngModel)]="newName" placeholder="Homeware" required></label>
+        <button type="submit" class="btn" [disabled]="busy() || !newCode.trim() || !newName.trim()">
+          New catalog
+        </button>
+      </form>
+    }
+  } @else if (!openCategory()) {
+    <p class="hint">Categories in {{ openCatalog()!.name }}. Open one to see its products.</p>
+    @if (!flattenedTree().length) {
+      <p class="empty">This catalog holds no categories.</p>
+    } @else {
+      <ul class="drill-list">
+        @for (node of flattenedTree(); track node.code) {
+          <li>
+            <button type="button" class="drill-row" [style.padding-left.px]="12 + node.depth * 22"
+                    (click)="openCategoryLevel(node)">
+              <span class="drill-name">
+                {{ node.name }}
+                <span class="code">{{ node.code }}</span>
+              </span>
+              @if (node.status !== 'ACTIVE') { <span class="pill inactive">{{ node.status }}</span> }
+              <span class="drill-meta">
+                {{ node.productCount }} {{ node.productCount === 1 ? 'product' : 'products' }}
+              </span>
+              <span class="chev" aria-hidden="true">›</span>
+            </button>
+            <button type="button" class="link move" [disabled]="busy()"
+                    (click)="openMove(node.code)">Move</button>
+            @if (movingCategory() === node.code) {
+              <form class="inline-form" (ngSubmit)="moveCategory(node.code)">
+                <label>Move to
+                  <select name="moveTarget" [(ngModel)]="moveTarget">
+                    <option value="">Choose a catalog…</option>
+                    @for (target of moveTargets(); track target.code) {
+                      <option [value]="target.code">{{ target.name }}</option>
+                    }
+                  </select>
+                </label>
+                <button type="submit" class="btn" [disabled]="busy() || !moveTarget">Move</button>
+                <button type="button" class="btn ghost" (click)="openMove(node.code)">Cancel</button>
+                @if (node.children.length) {
+                  <p class="hint">
+                    {{ node.children.length }} child categor{{ node.children.length === 1 ? 'y' : 'ies' }}
+                    stay where they are — a category can hang under more than one parent, so moving
+                    them along would pull them out from under parents nobody touched.
+                  </p>
+                }
+              </form>
+            }
+          </li>
+        }
+      </ul>
+    }
+  } @else {
+    <p class="hint">
+      Products in {{ openCategory()!.name }}. Whether each is live is a question about a
+      storefront, so it is answered on that store's own Catalog tab rather than here.
+    </p>
+    @if (!products().length) {
+      <p class="empty">No products in this category.</p>
+    } @else {
+      <table class="grid">
+        <thead>
+          <tr><th>Product</th><th>Brand</th><th class="num">Variants</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+          @for (row of products(); track row.code) {
+            <tr>
+              <td>{{ row.name }} <span class="code">{{ row.code }}</span></td>
+              <td>{{ row.brandCode ?? '—' }}</td>
+              <td class="num">{{ row.variantCount }}</td>
+              <td><span class="pill" [class.inactive]="row.status !== 'ACTIVE'">
+                {{ row.status }}</span></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  }
+</div>

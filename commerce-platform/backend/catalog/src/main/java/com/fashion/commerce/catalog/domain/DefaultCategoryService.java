@@ -3,6 +3,7 @@ package com.fashion.commerce.catalog.domain;
 import com.fashion.commerce.catalog.api.CategoryAdminView;
 import com.fashion.commerce.catalog.api.CategoryService;
 import com.fashion.commerce.catalog.api.ProductSummary;
+import com.fashion.commerce.catalog.persistence.CatalogRepository;
 import com.fashion.commerce.catalog.persistence.CategoryRepository;
 import com.fashion.commerce.catalog.persistence.CategoryTranslationRepository;
 import com.fashion.commerce.catalog.persistence.ProductRepository;
@@ -19,15 +20,18 @@ class DefaultCategoryService implements CategoryService {
     private static final String DEFAULT_LOCALE = "en-IN";
 
     private final CategoryRepository categories;
+    private final CatalogRepository catalogs;
     private final ProductRepository products;
     private final ProductTranslationRepository translations;
     private final CategoryTranslationRepository categoryTranslations;
     private final CatalogEvents events;
 
-    DefaultCategoryService(CategoryRepository categories, ProductRepository products,
+    DefaultCategoryService(CategoryRepository categories, CatalogRepository catalogs,
+                           ProductRepository products,
                            ProductTranslationRepository translations,
                            CategoryTranslationRepository categoryTranslations,
                            CatalogEvents events) {
+        this.catalogs = catalogs;
         this.categories = categories;
         this.products = products;
         this.translations = translations;
@@ -65,10 +69,32 @@ class DefaultCategoryService implements CategoryService {
     @Override
     @Transactional
     public UUID create(String code) {
+        return create(code, null);
+    }
+
+    @Override
+    @Transactional
+    public UUID create(String code, String catalogCode) {
         categories.findByCode(code).ifPresent(c -> {
             throw BusinessException.conflict("category.exists", "Category " + code + " already exists");
         });
-        return categories.save(new Category(code)).getId();
+        return categories.save(new Category(code, catalogFor(catalogCode))).getId();
+    }
+
+    /**
+     * @param catalogCode null means "the default catalog", which is how a caller
+     *        that has no opinion — most of them — still produces a category that
+     *        belongs somewhere. A category cannot exist outside a catalog.
+     */
+    private Catalog catalogFor(String catalogCode) {
+        if (catalogCode == null || catalogCode.isBlank()) {
+            return catalogs.findByDefaultCatalogTrue().orElseThrow(() ->
+                BusinessException.unprocessable("catalog.no_default",
+                    "No default catalog is set, so there is nowhere to put a category "
+                    + "created without naming one"));
+        }
+        return catalogs.findByCode(catalogCode).orElseThrow(() ->
+            BusinessException.notFound("catalog.not_found", "No catalog " + catalogCode));
     }
 
     @Override
