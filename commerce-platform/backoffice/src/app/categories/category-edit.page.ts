@@ -1,7 +1,7 @@
 import { Component, ChangeDetectionStrategy, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { CatalogAdminApi, AdminCategoryView } from '../catalog/catalog.api';
+import { CatalogAdminApi, AdminCategoryView, CatalogSummary } from '../catalog/catalog.api';
 import { ConfirmationService } from '../core/confirmation.service';
 import { NotificationService } from '../core/notification.service';
 import { LoadingIndicatorComponent } from '../shared/loading-indicator/loading-indicator';
@@ -36,8 +36,31 @@ export class CategoryEditPageComponent {
   protected parentCode = '';
   protected newParentCode = '';
 
+  /**
+   * Which catalog a new category goes in.
+   *
+   * <p>Offered because without it everything created here landed in the default
+   * catalog and could only be moved out afterwards — which is how an electronics
+   * category ended up needing SQL to reach the electronics catalog.
+   */
+  protected catalogCode = '';
+  protected readonly catalogs = signal<readonly CatalogSummary[]>([]);
+
   constructor() {
     if (this.code) void this.load();
+    if (this.isNew) void this.loadCatalogs();
+  }
+
+  private async loadCatalogs(): Promise<void> {
+    try {
+      const all = await this.api.allCatalogs();
+      this.catalogs.set(all.filter(c => c.status === 'ACTIVE'));
+      this.catalogCode = all.find(c => c.defaultCatalog)?.code ?? '';
+    } catch {
+      // The picker is absent rather than the form broken; omitting a catalog
+      // still lands the category in the default one, which is the old behaviour.
+      this.catalogs.set([]);
+    }
   }
 
   protected async save(): Promise<void> {
@@ -47,7 +70,8 @@ export class CategoryEditPageComponent {
     try {
       if (this.isNew) {
         await this.api.createCategory(this.newCode.trim(), this.name.trim(),
-          this.description.trim() || null, this.parentCode.trim() || null);
+          this.description.trim() || null, this.parentCode.trim() || null,
+          this.catalogCode || null);
         this.notifications.success('Category created.');
         void this.router.navigate(['/categories', this.newCode.trim()]);
       } else {

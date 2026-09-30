@@ -1,0 +1,56 @@
+<div class="head">
+  <h1>Menu order</h1>
+  <p>
+    The order departments appear in on the storefront's main menu, top to bottom.
+    Only active departments are listed — an archived category is not in the menu,
+    and sub-categories are ordered within their parent.
+  </p>
+  <a class="btn ghost" routerLink="/categories">Back to categories</a>
+</div>
+
+@if (error(); as message) {
+  <p class="error" role="alert">{{ message }}</p>
+}
+
+<div class="card">
+  @if (loading()) {
+    <app-loading-indicator />
+  } @else if (!departments().length) {
+    <p class="empty">No active departments yet.</p>
+  } @else {
+    <ol class="order-list">
+      @for (department of departments(); track department.code; let i = $index;
+            let first = $first; let last = $last) {
+        <li>
+          <span class="rank" aria-hidden="true">{{ i + 1 }}</span>
+          <span class="name">
+            {{ department.name }}
+            <span class="code">{{ department.code }}</span>
+          </span>
+          <span class="moves">
+            <button type="button" [disabled]="first || busy()"
+                    [attr.aria-label]="'Move ' + department.name + ' up'"
+                    (click)="move(i, -1)">↑</button>
+            <button type="button" [disabled]="last || busy()"
+                    [attr.aria-label]="'Move ' + department.name + ' down'"
+                    (click)="move(i, 1)">↓</button>
+          </span>
+        </li>
+      }
+    </ol>
+
+    <div class="actions">
+      <!-- The whole ordering goes at once. Saving each move would write
+           half-finished orderings to a menu customers are looking at. -->
+      <button type="button" class="btn" [disabled]="!dirty() || busy()" (click)="save()">
+        {{ busy() ? 'Saving…' : 'Save order' }}
+      </button>
+      <button type="button" class="btn ghost" [disabled]="!dirty() || busy()" (click)="revert()">
+        Discard changes
+      </button>
+      @if (dirty()) {
+        <span class="unsaved">Unsaved changes</span>
+      }
+    </div>
+  }
+</div>

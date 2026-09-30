@@ -14,196 +14,560 @@
     <app-error-state [message]="message" />
   }
 
-  <div class="card">
-    <form (ngSubmit)="save()">
-      @if (isNew) {
-        <label>Code
-          <input type="text" name="code" [(ngModel)]="newCode" required placeholder="KURTA-004">
-        </label>
-      }
-
-      <label>Name
-        <input type="text" name="name" [(ngModel)]="name" required>
-      </label>
-
-      <label>Summary
-        <input type="text" name="summary" [(ngModel)]="summary">
-      </label>
-
-      <label>Description
-        <textarea name="description" rows="4" [(ngModel)]="description"></textarea>
-      </label>
-
-      <div class="row">
-        <label>Gender
-          <select name="gender" [(ngModel)]="gender">
-            <option value="">—</option>
-            <option value="WOMEN">Women</option>
-            <option value="MEN">Men</option>
-            <option value="UNISEX">Unisex</option>
-            <option value="GIRLS">Girls</option>
-            <option value="BOYS">Boys</option>
-            <option value="BABY">Baby</option>
-          </select>
-        </label>
-
-        <label>Age group
-          <select name="ageGroup" [(ngModel)]="ageGroup">
-            <option value="">—</option>
-            <option value="ADULT">Adult</option>
-            <option value="TEEN">Teen</option>
-            <option value="KIDS">Kids</option>
-            <option value="INFANT">Infant</option>
-          </select>
-        </label>
-      </div>
-
-      <label class="checkbox">
-        <input type="checkbox" name="returnable" [(ngModel)]="returnable">
-        Returnable
-      </label>
-
-      <div class="actions">
-        <button type="submit" class="btn" [disabled]="busy() || !name.trim() || (isNew && !newCode.trim())">
-          {{ isNew ? 'Create product' : 'Save' }}
-        </button>
-
-        @if (!isNew) {
-          @if (status() !== 'ACTIVE' && status() !== 'ARCHIVED') {
-            <button type="button" class="btn ghost" [disabled]="busy()" (click)="activate()">Activate</button>
-          }
-          @if (status() !== 'ARCHIVED') {
-            <button type="button" class="btn danger" [disabled]="busy()" (click)="archive()">Archive</button>
-          }
-        }
-      </div>
-    </form>
-  </div>
-
+  <!-- A new product has nothing to tab through: it has no variants, no media
+       and no categories until it exists. The strip appears once it does. -->
   @if (!isNew) {
-    <div class="card wide">
-      <h2>Variants</h2>
+    <app-tabs [items]="tabs" [active]="activeTab()" (activeChange)="selectTab($event)" />
+  }
 
-      @if (variantsLoading()) {
-        <app-loading-indicator />
-      } @else {
-        <app-data-grid [columns]="variantColumns" [rows]="variants()" [rowKey]="variantRowKey"
-                        [totalCount]="variants().length" [page]="0" [size]="variants().length || 1"
-                        [selectable]="true" [bulkActions]="variantBulkActions"
-                        emptyMessage="No variants yet." />
-
-        <form class="variant-form" (ngSubmit)="createVariant()">
-          <label>SKU
-            <input type="text" name="sku" [(ngModel)]="newSku" required placeholder="KURTA-001-L">
-          </label>
-          <label>EAN (optional)
-            <input type="text" name="ean" [(ngModel)]="newEan">
-          </label>
-
-          @for (axis of axes(); track axis.code) {
-            <label>{{ axis.name }}
-              <select [name]="'axis-' + axis.code" [(ngModel)]="newAxisValues[axis.code]">
-                <option value="">—</option>
-                @for (value of axis.values; track value.code) {
-                  <option [value]="value.code">{{ value.name }}</option>
-                }
-              </select>
+  @if (isNew) {
+      <div class="card">
+        <form (ngSubmit)="save()">
+          @if (isNew) {
+            <label>Code
+              <input type="text" name="code" [(ngModel)]="newCode" required placeholder="KURTA-004">
             </label>
           }
 
-          <button type="submit" class="btn ghost" [disabled]="busy() || !newSku.trim()">Add variant</button>
-        </form>
+          <label>Name
+            <input type="text" name="name" [(ngModel)]="name" required>
+          </label>
 
-        <details class="axis-admin">
-          <summary>Manage axes</summary>
+          <label>Summary
+            <input type="text" name="summary" [(ngModel)]="summary">
+          </label>
 
-          <form class="inline-form" (ngSubmit)="createAxis()">
-            <input type="text" name="axisCode" [(ngModel)]="newAxisCode" placeholder="Axis code (size)">
-            <input type="text" name="axisName" [(ngModel)]="newAxisName" placeholder="Axis name (Size)">
-            <button type="submit" class="btn ghost"
-                    [disabled]="!newAxisCode.trim() || !newAxisName.trim()">New axis</button>
-          </form>
+          <label>Description
+            <textarea name="description" rows="4" [(ngModel)]="description"></textarea>
+          </label>
 
-          <form class="inline-form" (ngSubmit)="addAxisValue()">
-            <select name="targetAxis" [(ngModel)]="targetAxisForNewValue">
-              <option value="">Choose axis…</option>
-              @for (axis of axes(); track axis.code) {
-                <option [value]="axis.code">{{ axis.name }}</option>
-              }
-            </select>
-            <input type="text" name="valueCode" [(ngModel)]="newAxisValueCode" placeholder="Value code (m)">
-            <input type="text" name="valueName" [(ngModel)]="newAxisValueName" placeholder="Value name (Medium)">
-            <button type="submit" class="btn ghost"
-                    [disabled]="!targetAxisForNewValue || !newAxisValueCode.trim() || !newAxisValueName.trim()">
-              Add value
+          <div class="row">
+            <label>Gender
+              <select name="gender" [(ngModel)]="gender">
+                <option value="">—</option>
+                <option value="WOMEN">Women</option>
+                <option value="MEN">Men</option>
+                <option value="UNISEX">Unisex</option>
+                <option value="GIRLS">Girls</option>
+                <option value="BOYS">Boys</option>
+                <option value="BABY">Baby</option>
+              </select>
+            </label>
+
+            <label>Age group
+              <select name="ageGroup" [(ngModel)]="ageGroup">
+                <option value="">—</option>
+                <option value="ADULT">Adult</option>
+                <option value="TEEN">Teen</option>
+                <option value="KIDS">Kids</option>
+                <option value="INFANT">Infant</option>
+              </select>
+            </label>
+          </div>
+
+          <label class="checkbox">
+            <input type="checkbox" name="returnable" [(ngModel)]="returnable">
+            Returnable
+          </label>
+
+          <div class="actions">
+            <button type="submit" class="btn" [disabled]="busy() || !name.trim() || (isNew && !newCode.trim())">
+              {{ isNew ? 'Create product' : 'Save' }}
             </button>
-          </form>
-        </details>
-      }
-    </div>
 
-    <div class="card wide">
-      <h2>Media</h2>
-
-      @if (galleryLoading()) {
-        <app-loading-indicator />
-      } @else {
-        @if (gallery().length === 0) {
-          <p class="empty">No images yet.</p>
-        } @else {
-          <ul class="gallery">
-            @for (item of gallery(); track item.mediaId) {
-              <li>
-                <img [src]="item.url" [alt]="item.usage" loading="lazy">
-                <button type="button" (click)="removeMedia(item.mediaId)">Remove</button>
-              </li>
+            @if (!isNew) {
+              @if (status() !== 'ACTIVE' && status() !== 'ARCHIVED') {
+                <button type="button" class="btn ghost" [disabled]="busy()" (click)="activate()">Activate</button>
+              }
+              @if (status() !== 'ARCHIVED') {
+                <button type="button" class="btn danger" [disabled]="busy()" (click)="archive()">Archive</button>
+              }
             }
-          </ul>
-        }
+          </div>
+        </form>
+      </div>
+  } @else {
+    @switch (activeTab()) {
+      @case ('details') {
+          <div class="card">
+            <form (ngSubmit)="save()">
+              @if (isNew) {
+                <label>Code
+                  <input type="text" name="code" [(ngModel)]="newCode" required placeholder="KURTA-004">
+                </label>
+              }
 
-        <label class="upload">
-          <input type="file" accept="image/*" [disabled]="uploading()" (change)="onFileSelected($event)">
-          {{ uploading() ? 'Uploading…' : 'Upload an image' }}
-        </label>
-      }
-    </div>
+              <label>Name
+                <input type="text" name="name" [(ngModel)]="name" required>
+              </label>
 
-    <div class="card wide">
-      <h2>Prices</h2>
+              <label>Summary
+                <input type="text" name="summary" [(ngModel)]="summary">
+              </label>
 
-      @if (variants().length === 0) {
-        <p class="empty">Add a variant first — prices are set per SKU.</p>
-      } @else {
-        <label>Variant
-          <select name="pricingVariant" [(ngModel)]="pricingVariantId" (ngModelChange)="onPricingVariantChange()">
-            <option value="">Choose a SKU…</option>
-            @for (v of variants(); track v.id) {
-              <option [value]="v.id">{{ v.sku }}</option>
-            }
-          </select>
-        </label>
+              <label>Description
+                <textarea name="description" rows="4" [(ngModel)]="description"></textarea>
+              </label>
 
-        @if (pricingVariantId) {
-          @if (pricesLoading()) {
-            <app-loading-indicator />
-          } @else {
-            <app-data-grid [columns]="priceColumns" [rows]="priceRows()" [rowKey]="priceRowKey"
-                            [totalCount]="priceRows().length" [page]="0" [size]="priceRows().length || 1"
-                            [selectable]="true" [bulkActions]="priceBulkActions"
-                            emptyMessage="No prices yet for this SKU." />
+              <div class="row">
+                <label>Gender
+                  <select name="gender" [(ngModel)]="gender">
+                    <option value="">—</option>
+                    <option value="WOMEN">Women</option>
+                    <option value="MEN">Men</option>
+                    <option value="UNISEX">Unisex</option>
+                    <option value="GIRLS">Girls</option>
+                    <option value="BOYS">Boys</option>
+                    <option value="BABY">Baby</option>
+                  </select>
+                </label>
 
-            <form class="price-form" (ngSubmit)="createPrice()">
-              <label>Amount <input type="number" name="priceAmount" step="0.01" [(ngModel)]="newPriceAmount" required></label>
-              <label>MRP (optional) <input type="number" name="priceMrp" step="0.01" [(ngModel)]="newPriceMrp"></label>
-              <label>Currency <input type="text" name="priceCurrency" [(ngModel)]="newPriceCurrency" required></label>
-              <label>Min qty <input type="number" name="priceMinQty" [(ngModel)]="newPriceMinQty"></label>
-              <button type="submit" class="btn ghost" [disabled]="busy() || newPriceAmount === null">
-                Add price
-              </button>
+                <label>Age group
+                  <select name="ageGroup" [(ngModel)]="ageGroup">
+                    <option value="">—</option>
+                    <option value="ADULT">Adult</option>
+                    <option value="TEEN">Teen</option>
+                    <option value="KIDS">Kids</option>
+                    <option value="INFANT">Infant</option>
+                  </select>
+                </label>
+              </div>
+
+              <label class="checkbox">
+                <input type="checkbox" name="returnable" [(ngModel)]="returnable">
+                Returnable
+              </label>
+
+              <div class="actions">
+                <button type="submit" class="btn" [disabled]="busy() || !name.trim() || (isNew && !newCode.trim())">
+                  {{ isNew ? 'Create product' : 'Save' }}
+                </button>
+
+                @if (!isNew) {
+                  @if (status() !== 'ACTIVE' && status() !== 'ARCHIVED') {
+                    <button type="button" class="btn ghost" [disabled]="busy()" (click)="activate()">Activate</button>
+                  }
+                  @if (status() !== 'ARCHIVED') {
+                    <button type="button" class="btn danger" [disabled]="busy()" (click)="archive()">Archive</button>
+                  }
+                }
+              </div>
             </form>
-          }
-        }
+          </div>
       }
-    </div>
+      @case ('attributes') {
+        <div class="card wide">
+          <h2>Attributes</h2>
+          <p class="hint">
+            The descriptive facets this product carries — fabric, fit, occasion. Saving
+            replaces the attribute's values rather than adding to them.
+          </p>
+
+          @if (compositionLoading()) {
+            <app-loading-indicator />
+          } @else if (!attributes().length) {
+            <p class="empty">No attributes set yet.</p>
+          } @else {
+            <ul class="fact-list">
+              @for (attribute of attributes(); track attribute.code) {
+                <li>
+                  <span class="fact-name">
+                    {{ attribute.name }}
+                    <span class="fact-code">{{ attribute.code }} · {{ attribute.dataType }}</span>
+                  </span>
+                  <span class="fact-value">
+                    {{ attribute.values.length ? attribute.values.join(', ') : '—' }}
+                    @if (attribute.unit) { <span class="fact-code">{{ attribute.unit }}</span> }
+                  </span>
+                  @if (attribute.facetable) { <span class="pill">FACET</span> }
+                </li>
+              }
+            </ul>
+          }
+
+          <form class="inline-form" (ngSubmit)="saveAttribute()">
+            <label>Attribute code
+              <input name="attrCode" [(ngModel)]="attrCode" placeholder="fabric" required>
+            </label>
+            <label>Type
+              <select name="attrType" [(ngModel)]="attrType">
+                <option value="OPTION">Option</option>
+                <option value="TEXT">Text</option>
+                <option value="NUMBER">Number</option>
+                <option value="FLAG">Flag</option>
+                <option value="DATE">Date</option>
+              </select>
+            </label>
+            <label>Value
+              <input name="attrValue" [(ngModel)]="attrValue"
+                     [placeholder]="attrType === 'OPTION' ? 'cotton' : 'value'">
+            </label>
+            <button type="submit" class="btn" [disabled]="busy()">Save attribute</button>
+          </form>
+        </div>
+      }
+      @case ('media') {
+            <div class="card wide">
+              <h2>Media</h2>
+
+              @if (galleryLoading()) {
+                <app-loading-indicator />
+              } @else {
+                @if (gallery().length === 0) {
+                  <p class="empty">No images yet.</p>
+                } @else {
+                  <ul class="gallery">
+                    @for (item of gallery(); track item.mediaId) {
+                      <li>
+                        <img [src]="item.url" [alt]="item.usage" loading="lazy">
+                        <button type="button" (click)="removeMedia(item.mediaId)">Remove</button>
+                      </li>
+                    }
+                  </ul>
+                }
+
+                <label class="upload">
+                  <input type="file" accept="image/*" [disabled]="uploading()" (change)="onFileSelected($event)">
+                  {{ uploading() ? 'Uploading…' : 'Upload an image' }}
+                </label>
+              }
+            </div>
+      }
+      @case ('categories') {
+        <div class="card wide">
+          <h2>Categories</h2>
+          <p class="hint">
+            Where this product sits in the merchandising hierarchy. A product may be in
+            several categories — and through them, in more than one catalog.
+          </p>
+
+          @if (compositionLoading()) {
+            <app-loading-indicator />
+          } @else if (!productCategories().length) {
+            <p class="empty">Not in any category yet, so nothing will find it by browsing.</p>
+          } @else {
+            <ul class="fact-list">
+              @for (category of productCategories(); track category.code) {
+                <li>
+                  <span class="fact-name">
+                    {{ category.name }}
+                    <span class="fact-code">{{ category.code }}</span>
+                  </span>
+                  <span class="fact-value">{{ category.catalogName }}</span>
+                  @if (category.status !== 'ACTIVE') { <span class="pill">{{ category.status }}</span> }
+                </li>
+              }
+            </ul>
+          }
+
+          <form class="inline-form" (ngSubmit)="addToCategory()">
+            <label>Category code
+              <input name="newCategory" [(ngModel)]="newCategory" placeholder="kurtas" required>
+            </label>
+            <button type="submit" class="btn" [disabled]="busy()">Add to category</button>
+          </form>
+        </div>
+      }
+      @case ('references') {
+        <div class="card wide">
+          <h2>Cross-references</h2>
+          <p class="hint">
+            What this product points at — the source of "similar items" and "complete the
+            look". The type is what makes the link mean something.
+          </p>
+
+          @if (compositionLoading()) {
+            <app-loading-indicator />
+          } @else if (!references().length) {
+            <p class="empty">No cross-references.</p>
+          } @else {
+            <ul class="fact-list">
+              @for (reference of references(); track reference.targetCode + reference.referenceType) {
+                <li>
+                  <span class="fact-name">
+                    {{ reference.targetName }}
+                    <span class="fact-code">{{ reference.targetCode }}</span>
+                  </span>
+                  <span class="fact-value">{{ reference.referenceType }}</span>
+                  <button type="button" class="ghost" [disabled]="busy()"
+                          (click)="removeReference(reference)">Remove</button>
+                </li>
+              }
+            </ul>
+          }
+
+          <form class="inline-form" (ngSubmit)="addReference()">
+            <label>Target product
+              <input name="refTarget" [(ngModel)]="refTarget" placeholder="SAREE-BAN-014" required>
+            </label>
+            <label>Type
+              <select name="refType" [(ngModel)]="refType">
+                <!-- These values are the product_reference CHECK constraint
+                     verbatim. UPSELL and CROSSSELL without the underscore were
+                     rejected by the database, so the option simply failed. -->
+                <option value="SIMILAR">Similar</option>
+                <option value="ACCESSORY">Accessory</option>
+                <option value="UP_SELL">Upsell</option>
+                <option value="CROSS_SELL">Cross-sell</option>
+                <option value="COMPLETE_THE_LOOK">Complete the look</option>
+              </select>
+            </label>
+            <button type="submit" class="btn" [disabled]="busy()">Add reference</button>
+          </form>
+        </div>
+      }
+      @case ('variants') {
+            <div class="card wide">
+              <h2>Variants</h2>
+
+              @if (variantsLoading()) {
+                <app-loading-indicator />
+              } @else {
+                <!-- A table rather than the data grid: each row needs its own Edit
+                     control, and the grid's columns render text only. Discontinue
+                     moves from a bulk action to a per-row one. -->
+                @if (!variants().length) {
+                  <p class="empty">No variants yet. This product sells at its style price.</p>
+                } @else {
+                  <table class="mini-table">
+                    <thead>
+                      <tr>
+                        <th>SKU</th><th>Axes</th><th>Status</th>
+                        <th class="num">Price</th><th></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (variant of variants(); track variant.id) {
+                        <tr>
+                          <td>{{ variant.sku }}</td>
+                          <td class="fact-code">{{ axisSummary(variant) }}</td>
+                          <td><span class="pill">{{ variant.status }}</span></td>
+                          <td class="num">
+                            @if (effectivePrice(variant.id); as price) {
+                              {{ price.text }}
+                              @if (price.inherited) {
+                                <!-- No price of its own; this is the style's. -->
+                                <span class="fact-code">from style</span>
+                              }
+                            } @else { — }
+                          </td>
+                          <td class="row-actions">
+                            <button type="button" class="link" [disabled]="busy()"
+                                    (click)="startEditingPrice(variant.id)">Edit price</button>
+                            <button type="button" class="link danger-link" [disabled]="busy()"
+                                    (click)="discontinue(variant)">Discontinue</button>
+                          </td>
+                        </tr>
+                        @if (editingVariantId() === variant.id) {
+                          <tr class="edit-row">
+                            <td colspan="5">
+                              <form class="inline-form" (ngSubmit)="saveVariantPrice()">
+                                <label>Amount
+                                  <input type="number" step="0.01" name="editAmount"
+                                         [(ngModel)]="editAmount" required autofocus>
+                                </label>
+                                <label>MRP (optional)
+                                  <input type="number" step="0.01" name="editMrp" [(ngModel)]="editMrp">
+                                </label>
+                                @if (!priceFor(variant.id)) {
+                                  <label>Currency
+                                    <input type="text" name="editCurrency" [(ngModel)]="editCurrency" required>
+                                  </label>
+                                }
+                                <button type="submit" class="btn"
+                                        [disabled]="busy() || editAmount === null">
+                                  {{ priceFor(variant.id) ? 'Save price' : 'Set price for this SKU' }}
+                                </button>
+                                <button type="button" class="btn ghost"
+                                        (click)="cancelEditingPrice()">Cancel</button>
+                              </form>
+                              @if (!priceFor(variant.id)) {
+                                <p class="hint">
+                                  This SKU has no price of its own and is selling at the style
+                                  price. Saving here overrides it for this SKU only.
+                                </p>
+                              }
+                            </td>
+                          </tr>
+                        }
+                      }
+                    </tbody>
+                  </table>
+                }
+
+                <form class="variant-form" (ngSubmit)="createVariant()">
+                  <label>SKU
+                    <input type="text" name="sku" [(ngModel)]="newSku" required placeholder="KURTA-001-L">
+                  </label>
+                  <label>EAN (optional)
+                    <input type="text" name="ean" [(ngModel)]="newEan">
+                  </label>
+
+                  @for (axis of axes(); track axis.code) {
+                    <label>{{ axis.name }}
+                      <select [name]="'axis-' + axis.code" [(ngModel)]="newAxisValues[axis.code]">
+                        <option value="">—</option>
+                        @for (value of axis.values; track value.code) {
+                          <option [value]="value.code">{{ value.name }}</option>
+                        }
+                      </select>
+                    </label>
+                  }
+
+                  <button type="submit" class="btn ghost" [disabled]="busy() || !newSku.trim()">Add variant</button>
+                </form>
+
+                <details class="axis-admin">
+                  <summary>Manage axes</summary>
+
+                  <form class="inline-form" (ngSubmit)="createAxis()">
+                    <input type="text" name="axisCode" [(ngModel)]="newAxisCode" placeholder="Axis code (size)">
+                    <input type="text" name="axisName" [(ngModel)]="newAxisName" placeholder="Axis name (Size)">
+                    <button type="submit" class="btn ghost"
+                            [disabled]="!newAxisCode.trim() || !newAxisName.trim()">New axis</button>
+                  </form>
+
+                  <form class="inline-form" (ngSubmit)="addAxisValue()">
+                    <select name="targetAxis" [(ngModel)]="targetAxisForNewValue">
+                      <option value="">Choose axis…</option>
+                      @for (axis of axes(); track axis.code) {
+                        <option [value]="axis.code">{{ axis.name }}</option>
+                      }
+                    </select>
+                    <input type="text" name="valueCode" [(ngModel)]="newAxisValueCode" placeholder="Value code (m)">
+                    <input type="text" name="valueName" [(ngModel)]="newAxisValueName" placeholder="Value name (Medium)">
+                    <button type="submit" class="btn ghost"
+                            [disabled]="!targetAxisForNewValue || !newAxisValueCode.trim() || !newAxisValueName.trim()">
+                      Add value
+                    </button>
+                  </form>
+                </details>
+              }
+            </div>
+      }
+      @case ('stock') {
+        <div class="card wide">
+          <h2>Stock</h2>
+          <p class="hint">
+            Available is on hand minus reserved minus safety stock. A negative figure is
+            real — more has been sold than a stock count found — and is shown rather than
+            hidden, because it is the discrepancy that needs acting on.
+          </p>
+
+          @if (stockLoading()) {
+            <app-loading-indicator />
+          } @else if (!stockLevels().length) {
+            <p class="empty">
+              No stock anywhere. Nothing will be sellable until a warehouse holds some.
+            </p>
+          } @else {
+            <p class="hint">
+              {{ stockTotals().available }} available of {{ stockTotals().onHand }} on hand
+              across {{ stockTotals().warehouses }}
+              {{ stockTotals().warehouses === 1 ? 'warehouse' : 'warehouses' }}<!--
+              -->@if (stockTotals().reserved) { , {{ stockTotals().reserved }} reserved }.
+            </p>
+
+            <table class="mini-table">
+              <thead>
+                <tr>
+                  <th>SKU</th>
+                  <th>Warehouse</th>
+                  <th class="num">On hand</th>
+                  <th class="num">Reserved</th>
+                  <th class="num">Safety</th>
+                  <th class="num">Available</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of stockLevels(); track row.variantId + row.warehouseId) {
+                  <tr>
+                    <td>{{ row.sku }}</td>
+                    <td>
+                      {{ row.warehouseName ?? row.warehouseCode }}
+                      <span class="fact-code">{{ row.warehouseCode }}</span>
+                      @if (!row.warehouseActive) {
+                        <!-- The stock is there; nothing is sold from it. -->
+                        <span class="pill">OFF</span>
+                      }
+                    </td>
+                    <td class="num">{{ row.quantityOnHand }}</td>
+                    <td class="num">{{ row.quantityReserved }}</td>
+                    <td class="num">{{ row.safetyStock }}</td>
+                    <td class="num" [class.short]="row.quantityAvailable <= 0">
+                      {{ row.quantityAvailable }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        </div>
+      }
+      @case ('prices') {
+            <div class="card wide">
+              <h2>Prices</h2>
+              <p class="hint">
+                @if (variants().length) {
+                  The style price. Every variant sells at this unless it carries one of its
+                  own — set those on the Variants tab, beside the SKU they belong to.
+                } @else {
+                  This product has no variants, so this is its price.
+                }
+              </p>
+
+              @if (pricesLoading()) {
+                <app-loading-indicator />
+              } @else {
+                <app-data-grid [columns]="priceColumns" [rows]="priceRows()" [rowKey]="priceRowKey"
+                                [totalCount]="priceRows().length" [page]="0" [size]="priceRows().length || 1"
+                                [selectable]="true" [bulkActions]="priceBulkActions"
+                                emptyMessage="No style price yet." />
+
+                <form class="price-form" (ngSubmit)="createPrice()">
+                  <label>Amount <input type="number" name="priceAmount" step="0.01" [(ngModel)]="newPriceAmount" required></label>
+                  <label>MRP (optional) <input type="number" name="priceMrp" step="0.01" [(ngModel)]="newPriceMrp"></label>
+                  <label>Currency <input type="text" name="priceCurrency" [(ngModel)]="newPriceCurrency" required></label>
+                  <label>Market id (optional) <input type="text" name="priceMarketId" [(ngModel)]="newPriceMarketId"></label>
+                  <label>Min qty <input type="number" name="priceMinQty" [(ngModel)]="newPriceMinQty"></label>
+                  <button type="submit" class="btn ghost" [disabled]="busy() || newPriceAmount === null">
+                    Add price
+                  </button>
+                </form>
+              }
+            </div>
+      }
+      @case ('catalog') {
+        <div class="card wide">
+          <h2>Catalog</h2>
+          <p class="hint">
+            A product has no catalog of its own. It is in one because a category it sits
+            in belongs to that catalog — so this is the same information as the Categories
+            tab, grouped by the answer it gives.
+          </p>
+
+          @if (compositionLoading()) {
+            <app-loading-indicator />
+          } @else if (!catalogsOfProduct().length) {
+            <p class="empty">
+              In no catalog, because it is in no category. It cannot be reached by browsing
+              any storefront until that changes.
+            </p>
+          } @else {
+            <ul class="fact-list">
+              @for (entry of catalogsOfProduct(); track entry.code) {
+                <li>
+                  <span class="fact-name">
+                    {{ entry.name }}
+                    <span class="fact-code">{{ entry.code }}</span>
+                  </span>
+                  <span class="fact-value">via {{ entry.viaCategories.join(', ') }}</span>
+                </li>
+              }
+            </ul>
+          }
+        </div>
+      }
+    }
   }
 }

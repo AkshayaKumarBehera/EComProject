@@ -176,4 +176,30 @@ public interface StockLevelRepository extends JpaRepository<StockLevel, UUID> {
         }
         return available;
     }
+
+    /**
+     * Every stock row for one product's variants, with its warehouse.
+     *
+     * <p>One query rather than a level lookup per variant: a style with five
+     * sizes in three colours is fifteen SKUs, and asking per SKU is the N+1 that
+     * only shows itself once a catalogue is real.
+     *
+     * <p>Ordered by SKU then warehouse so the list reads as a grid, and includes
+     * warehouses that are switched off — their stock exists, it just cannot be
+     * sold, which is a thing the screen has to be able to say.
+     */
+    @Query(value = """
+        SELECT pv.id AS variant_id, pv.sku AS sku,
+               w.id AS warehouse_id, w.code AS warehouse_code, w.name AS warehouse_name,
+               w.active AS warehouse_active,
+               s.quantity_on_hand, s.quantity_reserved, s.safety_stock,
+               (s.quantity_on_hand - s.quantity_reserved - s.safety_stock) AS quantity_available
+          FROM stock_level s
+          JOIN product_variant pv ON pv.id = s.variant_id
+          JOIN product p          ON p.id = pv.product_id
+          JOIN warehouse w        ON w.id = s.warehouse_id
+         WHERE p.code = :productCode
+         ORDER BY pv.sku, w.code
+        """, nativeQuery = true)
+    List<Object[]> findByProductCode(@Param("productCode") String productCode);
 }
