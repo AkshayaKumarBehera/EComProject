@@ -1,6 +1,7 @@
 package com.fashion.commerce.pricing.domain;
 
 import com.fashion.commerce.shared.domain.BaseEntity;
+import com.fashion.commerce.pricing.api.PriceSource;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -18,6 +19,10 @@ import java.util.UUID;
 @Table(name = "price_row")
 public class PriceRow extends BaseEntity {
 
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "price_list_id", nullable = false)
+    private PriceList priceList;
+
     @Column(name = "variant_id")      private UUID variantId;
     @Column(name = "product_id")      private UUID productId;
     @Column(name = "price_group_id")  private UUID priceGroupId;
@@ -32,6 +37,9 @@ public class PriceRow extends BaseEntity {
     @Column(name = "min_qty", nullable = false)
     private int minQty = 1;
 
+    @Column(name = "max_qty")
+    private Integer maxQty;
+
     @Column(name = "valid_from") private Instant validFrom;
     @Column(name = "valid_to")   private Instant validTo;
 
@@ -40,6 +48,18 @@ public class PriceRow extends BaseEntity {
 
     @Column(name = "mrp", precision = 19, scale = 4)
     private BigDecimal mrp;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "price_source", nullable = false, length = 30)
+    private PriceSource priceSource = PriceSource.MANUAL;
+
+    @Column(name = "base_price_entry_id") private UUID basePriceEntryId;
+    @Column(name = "fx_rate_id") private UUID fxRateId;
+    @Column(name = "fx_rate_used", precision = 24, scale = 12) private BigDecimal fxRateUsed;
+    @Column(name = "fx_calculated_price", precision = 19, scale = 4) private BigDecimal fxCalculatedPrice;
+    @Column(name = "merchant_override", nullable = false) private boolean merchantOverride;
+    @Column(name = "created_by", length = 120) private String createdBy;
+    @Column(name = "updated_by", length = 120) private String updatedBy;
 
     protected PriceRow() {}
 
@@ -65,10 +85,14 @@ public class PriceRow extends BaseEntity {
     public PriceRow store(UUID s)   { this.storeId = s; return this; }
     public PriceRow market(UUID m)  { this.marketId = m; return this; }
     public PriceRow minQty(int q)   { this.minQty = q; return this; }
+    public PriceRow maxQty(Integer q) { this.maxQty = q; return this; }
+    public PriceRow inList(PriceList list) { this.priceList = list; return this; }
     public PriceRow mrp(BigDecimal m) { this.mrp = m; return this; }
     public PriceRow window(Instant from, Instant to) { this.validFrom = from; this.validTo = to; return this; }
+    public PriceRow authoredBy(String actor) { this.createdBy = actor; this.updatedBy = actor; return this; }
 
     public UUID getVariantId() { return variantId; }
+    public PriceList getPriceList() { return priceList; }
     public UUID getProductId() { return productId; }
     public UUID getPriceGroupId() { return priceGroupId; }
     public UUID getSegmentId() { return segmentId; }
@@ -76,15 +100,38 @@ public class PriceRow extends BaseEntity {
     public UUID getStoreId() { return storeId; }
     public String getCurrency() { return currency; }
     public int getMinQty() { return minQty; }
+    public Integer getMaxQty() { return maxQty; }
     public Instant getValidFrom() { return validFrom; }
     public Instant getValidTo() { return validTo; }
     public BigDecimal getAmount() { return amount; }
     public BigDecimal getMrp() { return mrp; }
+    public PriceSource getPriceSource() { return priceSource; }
+    public UUID getBasePriceEntryId() { return basePriceEntryId; }
+    public UUID getFxRateId() { return fxRateId; }
+    public BigDecimal getFxRateUsed() { return fxRateUsed; }
+    public BigDecimal getFxCalculatedPrice() { return fxCalculatedPrice; }
+    public boolean isMerchantOverride() { return merchantOverride; }
+
+    public PriceRow source(PriceSource source, UUID baseEntryId, UUID rateId,
+                           BigDecimal rateUsed, BigDecimal calculatedPrice,
+                           boolean merchantOverride) {
+        this.priceSource = source;
+        this.basePriceEntryId = baseEntryId;
+        this.fxRateId = rateId;
+        this.fxRateUsed = rateUsed;
+        this.fxCalculatedPrice = calculatedPrice;
+        this.merchantOverride = merchantOverride;
+        return this;
+    }
 
     /** Corrects the money on an existing row, leaving its targeting alone. */
-    public void reprice(BigDecimal amount, BigDecimal mrp) {
+    public void reprice(BigDecimal amount, BigDecimal mrp, String actor) {
         this.amount = amount;
         this.mrp = mrp;
+        this.updatedBy = actor;
+        // Editing a generated value is a commercial decision. Preserve its
+        // lineage for audit, but protect it from automatic regeneration.
+        if (priceSource == PriceSource.FX_DERIVED) this.merchantOverride = true;
     }
 
     /**
@@ -93,13 +140,19 @@ public class PriceRow extends BaseEntity {
      * <p>Closes the window rather than deleting the row, so what something cost
      * last Tuesday survives a dispute, a chargeback or a tax query.
      */
-    public void withdraw(Instant at) {
+    public void withdraw(Instant at, String actor) {
         this.validTo = at;
+        this.updatedBy = actor;
     }
 
     public boolean isValidAt(Instant at) {
-        return (validFrom == null || !at.isBefore(validFrom))
+        return (priceList == null || priceList.isValidAt(at))
+            && (validFrom == null || !at.isBefore(validFrom))
             && (validTo   == null || at.isBefore(validTo));
+    }
+
+    public boolean containsQuantity(int quantity) {
+        return quantity >= minQty && (maxQty == null || quantity <= maxQty);
     }
 
     /**
