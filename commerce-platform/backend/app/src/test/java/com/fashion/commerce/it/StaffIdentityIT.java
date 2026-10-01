@@ -335,4 +335,30 @@ class StaffIdentityIT extends AbstractIntegrationTest {
         mvc.perform(get("/staff/operators"))
             .andExpect(status().isUnauthorized());
     }
+
+    @Test
+    @DisplayName("a shopper's token cannot reach routes open to every operator")
+    void any_operator_routes_refuse_a_shopper_token() throws Exception {
+        // The dashboard and /staff/me need no particular role, only a staff
+        // principal. A customer token is signed with the same key and is just as
+        // "authenticated", so being signed in must not be enough on its own.
+        String secret = environment.getRequiredProperty("commerce.user.jwt-secret");
+        var claims = new com.nimbusds.jwt.JWTClaimsSet.Builder()
+            .subject(UUID.randomUUID().toString())
+            .claim("typ", "customer")
+            .issueTime(new java.util.Date())
+            .expirationTime(new java.util.Date(System.currentTimeMillis() + 600_000))
+            .build();
+        var jwt = new com.nimbusds.jwt.SignedJWT(
+            new com.nimbusds.jose.JWSHeader(com.nimbusds.jose.JWSAlgorithm.HS256), claims);
+        jwt.sign(new com.nimbusds.jose.crypto.MACSigner(
+            secret.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+
+        mvc.perform(get("/admin/v1/dashboard").header("Authorization", "Bearer " + jwt.serialize()))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/admin/v1/environment").header("Authorization", "Bearer " + jwt.serialize()))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/staff/me").header("Authorization", "Bearer " + jwt.serialize()))
+            .andExpect(status().isForbidden());
+    }
 }

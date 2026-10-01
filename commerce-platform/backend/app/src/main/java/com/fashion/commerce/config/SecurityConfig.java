@@ -37,6 +37,13 @@ import org.springframework.security.web.SecurityFilterChain;
 @Configuration
 class SecurityConfig {
 
+    /**
+     * Granted to every staff token whatever its roles, so routes meant for "any
+     * operator" can say so. Not a role or a permission code, so it can never be
+     * assigned from the role administration screens.
+     */
+    static final String STAFF_PRINCIPAL = "PRINCIPAL_STAFF";
+
     private final StaffPermissionDirectory permissions;
 
     SecurityConfig(StaffPermissionDirectory permissions) { this.permissions = permissions; }
@@ -105,7 +112,9 @@ class SecurityConfig {
                 // operator management: an operator must not be able to widen
                 // their own or anyone else's capabilities.
                 .requestMatchers("/staff/roles/**", "/staff/permissions/**").hasRole("ADMIN")
-                .requestMatchers("/staff/**").authenticated()
+                // Any staff member, but only staff: a shopper's token is signed by
+                // the same key, so "authenticated" alone would let it through.
+                .requestMatchers("/staff/**").hasAuthority(STAFF_PRINCIPAL)
 
                 // Back-office writes, guarded by role rather than merely by
                 // being logged in: the person counting a shelf should not be
@@ -350,7 +359,10 @@ class SecurityConfig {
                 .requestMatchers("/admin/v1/customers/**")
                     .hasAnyRole("ADMIN", "CUSTOMER_SERVICE")
 
-                .requestMatchers("/admin/**").authenticated()
+                // Admin routes with no role rule of their own (the dashboard, the
+                // environment badge) are open to every operator — never to a
+                // shopper, whose token is otherwise just as "authenticated".
+                .requestMatchers("/admin/**").hasAuthority(STAFF_PRINCIPAL)
 
                 // Product imagery, served as static resources. An <img src>
                 // cannot carry an Authorization header, and requiring one would
@@ -435,6 +447,7 @@ class SecurityConfig {
             Collection<GrantedAuthority> authorities =
                 new JwtGrantedAuthoritiesConverter().convert(jwt);
             if (!"staff".equals(jwt.getClaimAsString("typ"))) return authorities;
+            authorities.add(new SimpleGrantedAuthority(STAFF_PRINCIPAL));
 
             List<String> roles = jwt.getClaimAsStringList("roles");
             if (roles == null) return authorities;
