@@ -182,11 +182,12 @@ class StaffIdentityIT extends AbstractIntegrationTest {
     void customer_token_is_not_staff() throws Exception {
         AuthTokens customer = shopper();
 
-        // Signed by the same key and perfectly valid — it simply carries no roles,
-        // so every guarded route refuses it.
+        // Signed by the same key and perfectly valid — it simply carries no roles
+        // and is not a staff principal, so every guarded route refuses it. That
+        // is a 403, not a 401: the caller is authenticated, just not as staff.
         mvc.perform(get("/staff/me")
                 .header("Authorization", "Bearer " + customer.accessToken()))
-            .andExpect(status().isUnauthorized());
+            .andExpect(status().isForbidden());
         mvc.perform(post("/admin/v1/catalog/products/X/publish")
                 .header("Authorization", "Bearer " + customer.accessToken())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"storeCode\":\"IN-WEB\"}"))
