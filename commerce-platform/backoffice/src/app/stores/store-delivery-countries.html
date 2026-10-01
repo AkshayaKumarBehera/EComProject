@@ -1,0 +1,102 @@
+<div class="card wide">
+  <div class="section-head"><h2>Delivery Methods</h2></div>
+  <p class="hint">
+    Shipping per country. A country follows the store-wide setup unless you override it —
+    whether a method is offered there, and what it costs. Countries come from the markets this
+    store's websites sell into.
+  </p>
+
+  @if (!countries().length) {
+    <p class="empty">This store sells into no country yet — attach a market to one of its websites.</p>
+  } @else {
+    <div class="country-picker" role="tablist" aria-label="Country">
+      @for (c of countries(); track c.country) {
+        <button type="button" role="tab" [class.on]="c.country === selected()"
+                [attr.aria-selected]="c.country === selected()" (click)="choose(c.country)">
+          {{ c.country }} <span class="ccy">{{ c.currency }}</span>
+        </button>
+      }
+    </div>
+
+    @if (error(); as message) { <p class="error" role="alert">{{ message }}</p> }
+
+    @if (loading()) {
+      <app-loading-indicator />
+    } @else {
+      <table class="grid">
+        <thead>
+          <tr><th>Method</th><th>In {{ selected() }}</th><th>Price</th><th></th></tr>
+        </thead>
+        <tbody>
+          @for (m of methods(); track m.modeCode) {
+            <tr>
+              <td>
+                {{ m.name }}
+                <span class="sub">{{ m.modeCode }} · {{ m.leadTimeDays }} day(s)</span>
+              </td>
+              <td>
+                <select [ngModel]="m.availability" (ngModelChange)="setAvailability(m, $event)"
+                        [disabled]="busy()" [attr.aria-label]="'Availability of ' + m.name">
+                  <option value="INHERIT">Follow store</option>
+                  <option value="OFFERED">Offered</option>
+                  <option value="NOT_OFFERED">Not offered</option>
+                </select>
+                <span class="pill" [class.on]="m.offered" [class.off]="!m.offered">
+                  {{ m.offered ? 'SHOWN AT CHECKOUT' : 'NOT SHOWN' }}
+                </span>
+              </td>
+              <td>
+                {{ summary(m) }}
+                <span class="sub">
+                  @switch (m.ratesSource) {
+                    @case ('COUNTRY') { {{ selected() }}'s own tiers }
+                    @case ('STORE') { store-wide tiers }
+                    @case ('NONE') { not priced in {{ m.currency }} — cannot be offered }
+                  }
+                </span>
+              </td>
+              <td class="row-actions">
+                <button type="button" class="link" [disabled]="busy()" (click)="startEditing(m)">
+                  Edit tiers
+                </button>
+              </td>
+            </tr>
+            @if (editing() === m.modeCode) {
+              <tr class="edit-row">
+                <td colspan="4">
+                  <p class="hint">
+                    Price tiers for {{ m.name }} in {{ selected() }}, in {{ m.currency }}. Each tier
+                    applies from its amount upward; the first must start at 0. A cost of 0 is free
+                    shipping. These replace the store-wide tiers in {{ selected() }} entirely.
+                  </p>
+                  @for (d of draft; track $index; let i = $index) {
+                    <div class="tier">
+                      <label>From order value
+                        <input type="number" min="0" step="0.01" [(ngModel)]="d.from" [name]="'from' + i">
+                      </label>
+                      <label>Shipping cost
+                        <input type="number" min="0" step="0.01" [(ngModel)]="d.cost" [name]="'cost' + i">
+                      </label>
+                      <button type="button" class="link danger-link" (click)="removeTier(i)"
+                              [attr.aria-label]="'Remove tier ' + (i + 1)">Remove</button>
+                    </div>
+                  }
+                  <div class="actions">
+                    <button type="button" class="link" (click)="addTier()">+ Add tier</button>
+                    <button type="button" class="btn" [disabled]="busy()" (click)="saveTiers(m)">Save tiers</button>
+                    @if (m.ratesSource === 'COUNTRY') {
+                      <button type="button" class="btn ghost" [disabled]="busy()" (click)="useStoreWide(m)">
+                        Use store-wide tiers
+                      </button>
+                    }
+                    <button type="button" class="btn ghost" (click)="editing.set(null)">Cancel</button>
+                  </div>
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    }
+  }
+</div>

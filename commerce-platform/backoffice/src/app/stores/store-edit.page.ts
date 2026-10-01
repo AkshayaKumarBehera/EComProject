@@ -14,6 +14,8 @@ import { NotificationService } from '../core/notification.service';
 import { LoadingIndicatorComponent } from '../shared/loading-indicator/loading-indicator';
 import { ErrorStateComponent } from '../shared/error-state/error-state';
 import { TabsComponent, TabItem } from '../shared/tabs/tabs';
+import { StoreDeliveryCountriesComponent } from './store-delivery-countries';
+import { StoreTaxCountriesComponent } from './store-tax-countries';
 import { DataGridComponent } from '../shared/data-grid/data-grid';
 import { DataGridColumn, BulkAction } from '../shared/data-grid/data-grid.model';
 import { CatalogAdminApi, CatalogView, CatalogCategoryNode, CatalogProductRow, Variant }
@@ -31,7 +33,7 @@ const TABS: readonly TabItem[] = [
   { id: 'currencies', label: 'Currencies', comingSoon: true },
   { id: 'warehouses', label: 'Warehouses' },
   { id: 'payment', label: 'Payment Methods', comingSoon: true },
-  { id: 'delivery', label: 'Delivery Methods', comingSoon: true },
+  { id: 'delivery', label: 'Delivery Methods' },
   { id: 'promotions', label: 'Promotions' },
   { id: 'tax', label: 'Tax' },
   { id: 'configuration', label: 'Configuration' },
@@ -62,7 +64,8 @@ const EMPTY_CHANNEL_FORM: ChannelFields = {
   selector: 'app-store-edit-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, RouterLink, LoadingIndicatorComponent, ErrorStateComponent, TabsComponent,
-            DataGridComponent],
+            DataGridComponent,
+            StoreDeliveryCountriesComponent, StoreTaxCountriesComponent],
   templateUrl: './store-edit.page.html',
   styleUrl: './store-edit.page.scss',
 })

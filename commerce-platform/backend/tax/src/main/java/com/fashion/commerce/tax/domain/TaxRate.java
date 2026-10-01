@@ -21,7 +21,7 @@ public class TaxRate {
     @Column(name = "region", length = 80)
     private String region;
 
-    @Column(name = "rate", nullable = false, precision = 7, scale = 4)
+    @Column(name = "rate", nullable = false, precision = 9, scale = 6)
     private BigDecimal rate;
 
     /**
@@ -38,6 +38,10 @@ public class TaxRate {
     @Column(name = "valid_to")
     private Instant validTo;
 
+    /** Null is the platform rate; set, it belongs to one store and overrides it there. */
+    @Column(name = "store_id")
+    private UUID storeId;
+
     protected TaxRate() {}
     public TaxRate(UUID taxClassId, BigDecimal rate, BigDecimal minItemValue, Instant validFrom) {
         this.taxClassId = taxClassId; this.rate = rate;
@@ -53,6 +57,8 @@ public class TaxRate {
     }
 
     public UUID getId() { return id; }
+    public UUID getStoreId() { return storeId; }
+    public void assignToStore(UUID storeId) { this.storeId = storeId; }
     public UUID getTaxClassId() { return taxClassId; }
     public String getCountry() { return country; }
     public String getRegion() { return region; }

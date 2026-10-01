@@ -14,7 +14,9 @@ SELECT 'gst-electronics', 'Consumer electronics', '8518'
  WHERE NOT EXISTS (SELECT 1 FROM tax_class WHERE code = 'gst-electronics');
 
 INSERT INTO tax_rate (tax_class_id, country, rate, valid_from)
-SELECT tc.id, 'IN', 18.00, now() - interval '1 day'
+-- 0.18, not 18.00: rates are fractions. 18.00 was read as 1800% by the
+-- calculator, and V66 now rejects anything at or above 1.
+SELECT tc.id, 'IN', 0.18, now() - interval '1 day'
   FROM tax_class tc
  WHERE tc.code = 'gst-electronics'
    AND NOT EXISTS (SELECT 1 FROM tax_rate tr

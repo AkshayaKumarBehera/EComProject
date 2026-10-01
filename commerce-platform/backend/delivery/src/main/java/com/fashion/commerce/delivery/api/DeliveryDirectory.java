@@ -47,6 +47,31 @@ public class DeliveryDirectory {
      * <p>Has three {@code ?} placeholders, so every caller binds the market id
      * three times after its own arguments.
      */
+
+    /**
+     * Per-country shipping inside a store. Three parameters, all the country.
+     *
+     * <p>A country's own ladder replaces the store-wide one whole — it is used
+     * only if one exists for that method and currency, so two ladders never
+     * interleave into thresholds nobody configured. And a method switched off
+     * for a country is excluded however it is priced.
+     *
+     * <p>A null country matches only the store-wide ladder and excludes nothing,
+     * which is exactly the behaviour before countries existed.
+     */
+    private static final String COUNTRY_FILTER = """
+           AND ( dc.country = CAST(? AS varchar)
+              OR (dc.country IS NULL AND NOT EXISTS (
+                    SELECT 1 FROM delivery_cost own
+                     WHERE own.store_id = dc.store_id
+                       AND own.delivery_mode_id = dc.delivery_mode_id
+                       AND own.currency = dc.currency
+                       AND own.country = CAST(? AS varchar))) )
+           AND NOT EXISTS (SELECT 1 FROM store_delivery_mode_country off
+                            WHERE off.store_id = dc.store_id AND off.delivery_mode_id = dm.id
+                              AND off.country = CAST(? AS varchar) AND NOT off.offered)
+        """;
+
     private static final String MARKET_FILTER = """
            AND ( CAST(? AS uuid) IS NULL
               OR NOT EXISTS (SELECT 1 FROM website_market_delivery_method any_row
@@ -75,7 +100,12 @@ public class DeliveryDirectory {
      */
     public List<Rung> applicableRungs(UUID storeId, String currency, BigDecimal subtotal,
                                       UUID websiteMarketId) {
-        Object[] args = new Object[] { storeId, currency, subtotal,
+        return applicableRungs(storeId, currency, subtotal, websiteMarketId, null);
+    }
+
+    public List<Rung> applicableRungs(UUID storeId, String currency, BigDecimal subtotal,
+                                      UUID websiteMarketId, String country) {
+        Object[] args = new Object[] { storeId, currency, subtotal, country, country, country,
             websiteMarketId, websiteMarketId, websiteMarketId };
         return jdbc.query("""
             SELECT DISTINCT ON (dm.code)
@@ -84,7 +114,7 @@ public class DeliveryDirectory {
               JOIN delivery_mode dm ON dm.id = dc.delivery_mode_id
              WHERE dc.store_id = ? AND dc.currency = ? AND dm.active
                AND dc.min_order_value <= ?
-            """ + MARKET_FILTER + """
+            """ + COUNTRY_FILTER + MARKET_FILTER + """
              ORDER BY dm.code, dc.min_order_value DESC
             """,
             (rs, n) -> new Rung(rs.getString("mode_code"),
@@ -98,16 +128,21 @@ public class DeliveryDirectory {
      * to, so it is read from the ladder rather than assumed by the caller.
      */
     public Map<String, BigDecimal> baseCosts(UUID storeId, String currency) {
+        return baseCosts(storeId, currency, null);
+    }
+
+    public Map<String, BigDecimal> baseCosts(UUID storeId, String currency, String country) {
         Map<String, BigDecimal> costs = new HashMap<>();
         jdbc.query("""
             SELECT DISTINCT ON (dm.code) dm.code AS mode_code, dc.cost
               FROM delivery_cost dc
               JOIN delivery_mode dm ON dm.id = dc.delivery_mode_id
              WHERE dc.store_id = ? AND dc.currency = ? AND dm.active
+            """ + COUNTRY_FILTER + """
              ORDER BY dm.code, dc.min_order_value ASC
             """,
             rs -> { costs.put(rs.getString("mode_code"), rs.getBigDecimal("cost")); },
-            storeId, currency);
+            storeId, currency, country, country, country);
         return costs;
     }
 
@@ -122,14 +157,21 @@ public class DeliveryDirectory {
     /** The cheapest rung above the current subtotal — powers "spend ₹X more for free delivery". */
     public Optional<BigDecimal> nextFreeThreshold(UUID storeId, String currency,
                                                   String modeCode, BigDecimal subtotal) {
+        return nextFreeThreshold(storeId, currency, modeCode, subtotal, null);
+    }
+
+    public Optional<BigDecimal> nextFreeThreshold(UUID storeId, String currency,
+                                                  String modeCode, BigDecimal subtotal,
+                                                  String country) {
         return jdbc.queryForList("""
             SELECT dc.min_order_value
               FROM delivery_cost dc
               JOIN delivery_mode dm ON dm.id = dc.delivery_mode_id
              WHERE dc.store_id = ? AND dc.currency = ? AND dm.code = ?
                AND dc.cost = 0 AND dc.min_order_value > ?
+            """ + COUNTRY_FILTER + """
              ORDER BY dc.min_order_value ASC LIMIT 1
-            """, BigDecimal.class, storeId, currency, modeCode, subtotal)
+            """, BigDecimal.class, storeId, currency, modeCode, subtotal, country, country, country)
             .stream().findFirst();
     }
 
@@ -147,13 +189,18 @@ public class DeliveryDirectory {
      */
     public boolean storeOffers(UUID storeId, String currency, String modeCode,
                                UUID websiteMarketId) {
-        Object[] args = new Object[] { storeId, currency, modeCode,
+        return storeOffers(storeId, currency, modeCode, websiteMarketId, null);
+    }
+
+    public boolean storeOffers(UUID storeId, String currency, String modeCode,
+                               UUID websiteMarketId, String country) {
+        Object[] args = new Object[] { storeId, currency, modeCode, country, country, country,
             websiteMarketId, websiteMarketId, websiteMarketId };
         Integer n = jdbc.queryForObject("""
             SELECT count(*) FROM delivery_cost dc
               JOIN delivery_mode dm ON dm.id = dc.delivery_mode_id
              WHERE dc.store_id = ? AND dc.currency = ? AND dm.code = ? AND dm.active
-            """ + MARKET_FILTER, Integer.class, args);
+            """ + COUNTRY_FILTER + MARKET_FILTER, Integer.class, args);
         return n != null && n > 0;
     }
 
@@ -188,6 +235,10 @@ public class DeliveryDirectory {
      * contract for, because the ladder it would be priced from does not exist.
      */
     public List<DeliveryMode> storeModes(UUID storeId, UUID websiteMarketId) {
+        return storeModes(storeId, websiteMarketId, null);
+    }
+
+    public List<DeliveryMode> storeModes(UUID storeId, UUID websiteMarketId, String country) {
         return jdbc.query("""
             SELECT DISTINCT ON (dm.code)
                    dm.code, dm.lead_time_days, dc.cost, dc.currency,
@@ -197,13 +248,13 @@ public class DeliveryDirectory {
               LEFT JOIN delivery_mode_translation dmt
                      ON dmt.delivery_mode_id = dm.id AND dmt.locale = 'en-IN'
              WHERE dc.store_id = ? AND dm.active
-            """ + MARKET_FILTER + """
+            """ + COUNTRY_FILTER + MARKET_FILTER + """
              ORDER BY dm.code, dc.min_order_value ASC
             """,
             (rs, n) -> new DeliveryMode(rs.getString("code"),
                 rs.getString("name"), rs.getString("description"),
                 rs.getBigDecimal("cost"), rs.getString("currency"),
                 rs.getInt("lead_time_days")),
-            storeId, websiteMarketId, websiteMarketId, websiteMarketId);
+            storeId, country, country, country, websiteMarketId, websiteMarketId, websiteMarketId);
     }
 }

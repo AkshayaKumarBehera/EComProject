@@ -32,7 +32,7 @@ class CartDeliveryStage {
 
         String modeCode = deliveryModeCode(cart.getDeliveryModeId());
         return delivery.applicableRungs(cart.getStoreId(), cart.getCurrency(), subtotal,
-                cart.getWebsiteMarketId()).stream()
+                cart.getWebsiteMarketId(), cart.getCountry()).stream()
             .filter(r -> r.modeCode().equals(modeCode))
             .map(DeliveryDirectory.Rung::cost)
             .findFirst()

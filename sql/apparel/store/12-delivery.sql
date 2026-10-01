@@ -19,6 +19,6 @@ SELECT dm.id, s.id, 'INR', v.min_value, v.cost
   JOIN delivery_mode dm ON dm.code = v.mode
   CROSS JOIN store s
  WHERE s.code = 'IN-WEB'
-ON CONFLICT (delivery_mode_id, store_id, currency, min_order_value) DO NOTHING;
+ON CONFLICT (delivery_mode_id, store_id, currency, country, min_order_value) DO NOTHING;
 
 COMMIT;

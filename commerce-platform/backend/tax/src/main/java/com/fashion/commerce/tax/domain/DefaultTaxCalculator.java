@@ -10,6 +10,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -32,9 +33,24 @@ class DefaultTaxCalculator implements TaxCalculator {
     @Transactional(readOnly = true)
     public TaxBreakdown onGrossLine(UUID taxClassId, Money lineTotal, Destination destination,
                                     Instant at) {
-        BigDecimal rate = rates.findByTaxClassId(taxClassId).stream()
-            .filter(r -> r.appliesTo(lineTotal.amount(), at))
+        return onGrossLine(taxClassId, lineTotal, destination, at, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public TaxBreakdown onGrossLine(UUID taxClassId, Money lineTotal, Destination destination,
+                                    Instant at, UUID storeId) {
+        List<TaxRate> forDestination = rates.findByTaxClassId(taxClassId).stream()
+            .filter(r -> r.getStoreId() == null || r.getStoreId().equals(storeId))
             .filter(r -> matchesDestination(r, destination))
+            .toList();
+        // If this store has its own rates for this class and country, they are
+        // the whole schedule there. Otherwise the platform's are. Never a mix.
+        boolean storeOwns = storeId != null
+            && forDestination.stream().anyMatch(r -> storeId.equals(r.getStoreId()));
+        BigDecimal rate = forDestination.stream()
+            .filter(r -> storeOwns ? storeId.equals(r.getStoreId()) : r.getStoreId() == null)
+            .filter(r -> r.appliesTo(lineTotal.amount(), at))
             // Destination specificity first, then the quantity break. A
             // state-specific rate must beat a country-wide one for the same
             // value band, or a state rate would only ever apply by accident of

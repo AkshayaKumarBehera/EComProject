@@ -46,4 +46,15 @@ public interface TaxCalculator {
      * wrong tax to the wrong authority.
      */
     TaxBreakdown onGrossLine(UUID taxClassId, Money lineTotal, Destination destination, Instant at);
+
+    /**
+     * The same, for a line sold by one store.
+     *
+     * <p>A store's own rate for this class and country replaces the platform's
+     * there entirely; with none, the platform rate applies. Replacing rather
+     * than mixing means a store cannot set a 5% band and silently inherit a
+     * platform 12% band above it that it never chose.
+     */
+    TaxBreakdown onGrossLine(UUID taxClassId, Money lineTotal, Destination destination,
+                             Instant at, UUID storeId);
 }

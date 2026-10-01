@@ -38,18 +38,19 @@ class DefaultCheckoutOptionsService implements CheckoutOptionsService {
     public List<DeliveryOption> deliveryOptions(UUID cartId) {
         Cart cart = require(cartId);
         BigDecimal subtotal = cart.getSubtotal();
-        Map<String, BigDecimal> baseCosts = delivery.baseCosts(cart.getStoreId(), cart.getCurrency());
+        Map<String, BigDecimal> baseCosts = delivery.baseCosts(cart.getStoreId(), cart.getCurrency(),
+            cart.getCountry());
         Map<String, Integer> leadTimes = delivery.leadTimes();
 
         return delivery.applicableRungs(cart.getStoreId(), cart.getCurrency(), subtotal,
-                cart.getWebsiteMarketId()).stream()
+                cart.getWebsiteMarketId(), cart.getCountry()).stream()
             .map(rung -> {
                 boolean free = rung.cost().signum() == 0;
                 // Only worth computing when they are currently paying: telling a
                 // customer who already has free delivery to spend more is noise.
                 BigDecimal toFree = free ? null
                     : delivery.nextFreeThreshold(cart.getStoreId(), cart.getCurrency(),
-                            rung.modeCode(), subtotal)
+                            rung.modeCode(), subtotal, cart.getCountry())
                         .map(threshold -> threshold.subtract(subtotal))
                         .orElse(null);
                 // Quoted from the server clock rather than the browser's: the
@@ -115,8 +116,10 @@ class DefaultCheckoutOptionsService implements CheckoutOptionsService {
         // The market from the request, because there is no cart here to read it
         // from. Null when the caller resolved no market — a pre-market client —
         // and the store's full set is then the right answer.
-        return delivery.storeModes(storeId, CommerceContextHolder.find()
-            .map(CommerceContext::websiteMarketId).orElse(null));
+        var context = CommerceContextHolder.find();
+        return delivery.storeModes(storeId,
+            context.map(CommerceContext::websiteMarketId).orElse(null),
+            context.map(CommerceContext::country).orElse(null));
     }
 
     private Cart require(UUID cartId) {

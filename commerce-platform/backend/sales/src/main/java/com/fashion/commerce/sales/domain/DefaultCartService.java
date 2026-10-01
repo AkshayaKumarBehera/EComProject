@@ -251,7 +251,7 @@ class DefaultCartService implements CartService {
             return recalculate(cart);
         }
         if (!delivery.storeOffers(cart.getStoreId(), cart.getCurrency(), deliveryModeCode,
-                cart.getWebsiteMarketId())) {
+                cart.getWebsiteMarketId(), cart.getCountry())) {
             // "here", not "for this store": the mode may well be one the store
             // runs and this market does not, and telling an operator the store
             // lacks it sends them to the wrong screen to fix it.
@@ -348,7 +348,7 @@ class DefaultCartService implements CartService {
 
         String modeCode = deliveryModeCode(cart.getDeliveryModeId());
         return delivery.applicableRungs(cart.getStoreId(), cart.getCurrency(), subtotal,
-                cart.getWebsiteMarketId()).stream()
+                cart.getWebsiteMarketId(), cart.getCountry()).stream()
             .filter(r -> r.modeCode().equals(modeCode))
             .map(DeliveryDirectory.Rung::cost)
             .findFirst()

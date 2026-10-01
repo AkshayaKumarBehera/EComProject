@@ -317,6 +317,10 @@
           </div>
         </form>
       </div>
+      @if (storeId) { <app-store-tax-countries [storeId]="storeId" /> }
+    }
+    @case ('delivery') {
+      @if (storeId) { <app-store-delivery-countries [storeId]="storeId" /> }
     }
     @case ('configuration') {
       <div class="card wide">

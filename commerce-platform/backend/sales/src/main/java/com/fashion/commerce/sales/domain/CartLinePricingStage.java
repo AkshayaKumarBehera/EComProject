@@ -66,7 +66,8 @@ class CartLinePricingStage {
             Money lineGross = price.sellingPrice().multiply(entry.getQuantity());
             TaxBreakdown breakdown = variant.taxClassId() == null
                 ? null
-                : tax.onGrossLine(variant.taxClassId(), lineGross, destination, Instant.now());
+                : tax.onGrossLine(variant.taxClassId(), lineGross, destination, Instant.now(),
+                    cart.getStoreId());
 
             BigDecimal lineTax = breakdown == null ? BigDecimal.ZERO : breakdown.tax().amount();
 

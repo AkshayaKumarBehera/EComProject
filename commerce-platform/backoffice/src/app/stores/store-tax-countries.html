@@ -1,0 +1,89 @@
+<div class="card wide">
+  <div class="section-head"><h2>Tax rates by country</h2></div>
+  <p class="hint">
+    Platform rates apply unless this store sets its own for a tax class in a country — then the
+    store's rates replace the platform's there entirely. Rates are percentages: enter 18 for 18%.
+  </p>
+
+  @if (!countries().length) {
+    <p class="empty">This store sells into no country yet — attach a market to one of its websites.</p>
+  } @else {
+    <div class="country-picker" role="tablist" aria-label="Country">
+      @for (c of countries(); track c.country) {
+        <button type="button" role="tab" [class.on]="c.country === selected()"
+                [attr.aria-selected]="c.country === selected()" (click)="choose(c.country)">
+          {{ c.country }}
+        </button>
+      }
+    </div>
+
+    @if (error(); as message) { <p class="error" role="alert">{{ message }}</p> }
+
+    @if (loading()) {
+      <app-loading-indicator />
+    } @else {
+      @if (untaxed()) {
+        <p class="warn" role="status">
+          {{ untaxed() }} tax class{{ untaxed() === 1 ? ' has' : 'es have' }} no rate in
+          {{ selected() }}, so {{ untaxed() === 1 ? 'it is' : 'they are' }} taxed at 0% here.
+        </p>
+      }
+      <table class="grid">
+        <thead>
+          <tr><th>Tax class</th><th>Applies in {{ selected() }}</th><th>Platform rate</th></tr>
+        </thead>
+        <tbody>
+          @for (c of classes(); track c.taxClassCode) {
+            <tr>
+              <td>{{ c.taxClassName }} <span class="sub">{{ c.taxClassCode }}</span></td>
+              <td>
+                @switch (c.source) {
+                  @case ('STORE') {
+                    @for (r of c.effective; track r.id) {
+                      <div class="rate">
+                        {{ describe(r) }}
+                        <button type="button" class="link danger-link" [disabled]="busy()"
+                                (click)="removeRate(c, r)">Remove</button>
+                      </div>
+                    }
+                    <span class="pill on">STORE RATE</span>
+                  }
+                  @case ('PLATFORM') {
+                    @for (r of c.effective; track r.id) { <div class="rate">{{ describe(r) }}</div> }
+                    <span class="pill">PLATFORM</span>
+                  }
+                  @case ('NONE') { <span class="pill off">0% — NO RATE</span> }
+                }
+              </td>
+              <td [class.overridden]="c.source === 'STORE'">
+                @for (r of c.platformRates; track r.id) { <div class="rate">{{ describe(r) }}</div> }
+                @empty { <span class="sub">none</span> }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+
+      <form class="inline-form" (ngSubmit)="addRate()">
+        <label>Tax class
+          <select name="newClass" [(ngModel)]="newClass">
+            @for (c of classes(); track c.taxClassCode) {
+              <option [value]="c.taxClassCode">{{ c.taxClassName }}</option>
+            }
+          </select>
+        </label>
+        <label>Rate %
+          <input type="number" name="newRate" min="0" max="99.999999" step="0.001"
+                 [(ngModel)]="newRate" placeholder="18">
+        </label>
+        <label>Region (optional)
+          <input name="newRegion" [(ngModel)]="newRegion" placeholder="state code">
+        </label>
+        <label>Above item value (optional)
+          <input type="number" name="newFrom" min="0" step="0.01" [(ngModel)]="newFrom" placeholder="1000">
+        </label>
+        <button type="submit" class="btn" [disabled]="busy()">Add store rate for {{ selected() }}</button>
+      </form>
+    }
+  }
+</div>
