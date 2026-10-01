@@ -14,7 +14,7 @@ import { AuthStore } from '../../features/user/auth.store';
  * grid never reflows as photography loads — layout shift on a product grid is
  * both a ranking penalty and the reason people tap the wrong item.
  *
- * <p>The link carries the market prefix. Every route below the root is
+ * <p>The link carries the country/storefront scope. Every route below the root is
  * `:market/...`, so a bare `/p/CODE` matches nothing and every tile on the site
  * led to an empty page.
  *
@@ -43,10 +43,10 @@ export class ProductCardComponent {
   private readonly auth = inject(AuthStore);
 
   protected readonly href = computed(() =>
-    `/${this.context.market().urlPrefix}/p/${this.product().code}`);
+    this.context.path('p', this.product().code));
 
   protected readonly cartHref = computed(() =>
-    `/${this.context.market().urlPrefix}/cart`);
+    this.context.path('cart'));
 
   /** Checked against the default list only — a card has no "which list" of its own. */
   protected readonly saved = computed(() => this.wishlist.saved()(this.product().code, null));
@@ -217,7 +217,7 @@ export class ProductCardComponent {
     event.preventDefault();
     event.stopPropagation();
     if (!this.auth.isSignedIn()) {
-      location.href = `/${this.context.market().urlPrefix}/sign-in`;
+      location.href = this.context.path('sign-in');
       return;
     }
     await this.wishlist.toggleDefault(this.product().code, null);

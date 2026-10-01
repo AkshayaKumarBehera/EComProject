@@ -27,12 +27,12 @@ export class PriceComponent {
   private readonly context = inject(StoreContextService);
 
   protected readonly now = computed(() =>
-    formatMoney(this.range().from, this.context.currency(), this.context.locale()));
+    formatMoney(this.range().from, this.range().currency, this.context.locale()));
 
   protected readonly was = computed(() => {
     const mrp = this.range().highestMrp;
     return mrp && mrp > this.range().from
-      ? formatMoney(mrp, this.context.currency(), this.context.locale())
+      ? formatMoney(mrp, this.range().currency, this.context.locale())
       : null;
   });
 

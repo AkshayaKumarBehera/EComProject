@@ -5,6 +5,7 @@ import { ProductReviewsComponent } from './product-reviews';
 import { ReviewApi, CustomerReview } from './review.api';
 import { RatingSummary } from '../product/product.api';
 import { AuthStore } from '../user/auth.store';
+import { adoptTestStore } from '../../core/store-context.fixture';
 
 /**
  * The reviews section, through the DOM.
@@ -40,6 +41,7 @@ describe('product reviews', () => {
         { provide: AuthStore, useValue: { isSignedIn: () => signedIn } },
       ],
     });
+    adoptTestStore();
     const fixture = TestBed.createComponent(ProductReviewsComponent);
     fixture.componentRef.setInput('code', 'KURTA-001');
     fixture.componentRef.setInput('summary', view);

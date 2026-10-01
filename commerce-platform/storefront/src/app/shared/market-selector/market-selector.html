@@ -1,0 +1,99 @@
+<!-- Hidden where there is nothing to choose: a selector with one option is a
+     control that cannot do anything, and it invites a click that does nothing. -->
+@if (hasChoices()) {
+  <div class="selector">
+    <button type="button" class="selector-toggle"
+            [attr.aria-expanded]="open()" (click)="toggle()">
+      <span class="pin" aria-hidden="true">⌖</span>
+      {{ summary() }}
+      <span class="caret" aria-hidden="true">▾</span>
+      <span class="visually-hidden">Change shipping country, currency and language</span>
+    </button>
+
+    @if (open()) {
+      <div class="panel" role="dialog" aria-label="Shipping country, currency and language">
+        @if (countries().length > 1) {
+          <fieldset>
+            <legend>Shipping to</legend>
+            <div class="country-list">
+            @for (option of countries(); track option.code) {
+              <label class="choice">
+                <input type="radio" name="country" [value]="option.code"
+                       [checked]="option.code === country()"
+                       (change)="chooseCountry(option)">
+                <span class="name">{{ option.name }}</span>
+                <span class="meta">{{ option.currency }}</span>
+              </label>
+            }
+            </div>
+          </fieldset>
+        }
+
+        @if (currencies().length > 1) {
+          <label class="field">
+            <span>Currency</span>
+            <select [value]="currency()"
+                    (change)="draftCurrency.set($any($event.target).value)">
+              @for (code of currencies(); track code) {
+                <option [value]="code" [selected]="code === currency()">{{ code }}</option>
+              }
+            </select>
+          </label>
+        }
+
+        @if (languages().length > 1) {
+          <label class="field">
+            <span>Language</span>
+            <select [value]="language()"
+                    (change)="draftLanguage.set($any($event.target).value)">
+              @for (code of languages(); track code) {
+                <option [value]="code" [selected]="code === language()">{{ code }}</option>
+              }
+            </select>
+          </label>
+        }
+
+        @if (commerce.error(); as message) {
+          <p class="error" role="alert">{{ message }}</p>
+        }
+
+        <div class="actions">
+          <button type="button" class="apply" [disabled]="commerce.busy()" (click)="apply()">
+            {{ commerce.busy() ? 'Applying…' : 'Apply' }}
+          </button>
+          <button type="button" class="cancel" (click)="open.set(false)">Cancel</button>
+        </div>
+      </div>
+    }
+  </div>
+
+  <!-- Shown only when something in the bag actually changed. Nothing is removed
+       on the shopper's behalf; this says what happened and lets them look. -->
+  @if (impact(); as changed) {
+    <div class="impact" role="alertdialog" aria-label="Your bag changed">
+      <div class="impact-inner">
+        <h2>Your bag was repriced in {{ changed.toCurrency }}</h2>
+        <ul>
+          @for (line of changed.lines; track line.cartEntryId) {
+            @if (line.outcome !== 'KEPT') {
+              <li [class]="line.outcome.toLowerCase()">
+                <span class="sku">{{ line.sku }}</span>
+                <span class="what">{{ outcomeLabel(line.outcome) }}</span>
+                @if (line.outcome === 'REPRICED') {
+                  <span class="amounts">
+                    {{ changed.fromCurrency }} {{ line.previousAmount }}
+                    → {{ changed.toCurrency }} {{ line.newAmount }}
+                  </span>
+                }
+                @if (line.outcome === 'OUT_OF_STOCK') {
+                  <span class="amounts">{{ line.availableQuantity }} available</span>
+                }
+              </li>
+            }
+          }
+        </ul>
+        <button type="button" class="apply" (click)="acknowledge()">Review my bag</button>
+      </div>
+    </div>
+  }
+}

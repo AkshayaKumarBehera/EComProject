@@ -39,7 +39,7 @@ export class SiteFooterComponent {
   protected readonly subscribed = signal(false);
 
   protected marketPath(path: string): string {
-    return `/${this.context.market().urlPrefix}/${path}`;
+    return this.context.path(path);
   }
 
   /**

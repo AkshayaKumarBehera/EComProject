@@ -14,29 +14,40 @@ import { OrderDetailPageComponent } from './features/orders/order-detail.page';
 import { StoreLocatorPageComponent } from './features/store-locator/store-locator.page';
 
 /**
- * Market-prefixed routes: /in, /in/c/kurtas, /ae, /ae/c/sarees.
+ * Canonical routes carry country and storefront:
+ * /in/apparel and /us/apparel/c/sarees.
  *
- * <p>The market is a path segment rather than a cookie so each one is
- * separately crawlable, shareable and cacheable. `withComponentInputBinding`
- * feeds :code straight into the page's `input()`.
+ * <p>The country is explicit while the backend resolves the applicable market
+ * for that country and storefront. `withComponentInputBinding` feeds :code
+ * straight into the page's `input()`.
  */
-export const routes: Routes = [
+const storefrontChildren: Routes = [
   // The back office is a separate Angular application (commerce-platform/backoffice), not
   // a route here — an operator is not shopping a store, and this app should
   // not build, deploy, or auth like one just because it once shared a bundle.
   { path: '', component: HomePageComponent },
-  { path: ':market/c/:code', component: CategoryPageComponent },
-  { path: ':market/stores', component: StoreLocatorPageComponent },
-  { path: ':market/wishlist', component: WishlistPageComponent },
-  { path: ':market/sign-in', component: SignInPageComponent },
-  { path: ':market/sign-up', component: SignUpPageComponent },
-  { path: ':market/p/:code', component: ProductDetailPageComponent },
-  { path: ':market/search', component: SearchPageComponent },
-  { path: ':market/cart', component: CartPageComponent },
-  { path: ':market/checkout', component: CheckoutPageComponent },
-  { path: ':market/account', component: AccountPageComponent,
+  { path: 'c/:code', component: CategoryPageComponent },
+  { path: 'stores', component: StoreLocatorPageComponent },
+  { path: 'wishlist', component: WishlistPageComponent },
+  { path: 'sign-in', component: SignInPageComponent },
+  { path: 'sign-up', component: SignUpPageComponent },
+  { path: 'p/:code', component: ProductDetailPageComponent },
+  { path: 'search', component: SearchPageComponent },
+  { path: 'cart', component: CartPageComponent },
+  { path: 'checkout', component: CheckoutPageComponent },
+  { path: 'account', component: AccountPageComponent,
     canActivate: [signedInGuard] },
-  { path: ':market/orders/:orderNumber', component: OrderDetailPageComponent,
+  { path: 'orders/:orderNumber', component: OrderDetailPageComponent,
     canActivate: [signedInGuard] },
-  { path: ':market', component: HomePageComponent },
+];
+
+export const routes: Routes = [
+  // Compatibility for old bookmarks. Bootstrap replaces these with the canonical
+  // URL after the server has resolved the default country and market. It comes
+  // first so an old two-letter storefront such as /in/c/kurtas is not mistaken
+  // for country=in, storefront=c; the router backtracks to the
+  // canonical route when the remaining path is not a storefront child.
+  { path: ':storefront', children: storefrontChildren },
+  { path: ':country/:storefront', children: storefrontChildren },
+  { path: '', component: HomePageComponent },
 ];

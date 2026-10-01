@@ -6,6 +6,7 @@ import { provideLocationMocks } from '@angular/common/testing';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { SearchBoxComponent } from './search-box';
 import { SearchApi, Suggestion } from '../../features/search/search.api';
+import { adoptTestStore } from '../../core/store-context.fixture';
 
 /**
  * The header type-ahead.
@@ -41,6 +42,7 @@ describe('search box', () => {
         { provide: SearchApi, useValue: api },
       ],
     });
+    adoptTestStore();
     const harness = await RouterTestingHarness.create('/in');
     await harness.fixture.whenStable();
     return harness;

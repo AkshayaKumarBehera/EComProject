@@ -1,6 +1,7 @@
 import { HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { StoreContextService } from './store-context';
+import { CommerceContextService } from './commerce-context';
 
 /**
  * Attaches the store to every API call.
@@ -22,10 +23,16 @@ export const storeContextInterceptor: HttpInterceptorFn = (req, next) => {
   }
 
   const context = inject(StoreContextService);
+  const commerce = inject(CommerceContextService);
   return next(req.clone({
     setHeaders: {
       'X-Store': context.storeCode(),
       'Accept-Language': context.locale(),
+      // The shopper's own market, currency and language, when they have chosen
+      // any. Sent as headers rather than held in a cookie so the same URL still
+      // serves the same page to a shared cache; the server treats each one as a
+      // candidate and validates it against the market before honouring it.
+      ...commerce.selectionHeaders(),
     },
   }));
 };
