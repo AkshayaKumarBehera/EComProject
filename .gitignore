@@ -47,3 +47,11 @@ outputs/
 # commerce-platform/backend/app/src/main/resources/db/migration and are resolved
 # from the classpath, so moving them would break every environment's schema
 # history.
+
+# Raw photography and vendor archives. 321 .CR2 files and a Spartacus zip were
+# committed once and deleted again, which left 8.2 GB in history that no
+# checkout ever used and every clone would have paid for. Deleting a large file
+# does not remove it from history; keeping it out is the only cheap moment.
+dam/
+*.CR2
+*.zip
