@@ -31,7 +31,8 @@ class CartDeliveryStage {
         if (cart.getDeliveryModeId() == null) return BigDecimal.ZERO;
 
         String modeCode = deliveryModeCode(cart.getDeliveryModeId());
-        return delivery.applicableRungs(cart.getStoreId(), cart.getCurrency(), subtotal).stream()
+        return delivery.applicableRungs(cart.getStoreId(), cart.getCurrency(), subtotal,
+                cart.getWebsiteMarketId()).stream()
             .filter(r -> r.modeCode().equals(modeCode))
             .map(DeliveryDirectory.Rung::cost)
             .findFirst()

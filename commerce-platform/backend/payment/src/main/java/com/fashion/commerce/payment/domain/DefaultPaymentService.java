@@ -37,7 +37,15 @@ class DefaultPaymentService implements PaymentService {
     @Transactional
     public PaymentView authorize(UUID orderId, UUID storeId, String methodType,
                                  BigDecimal amount, String currency) {
-        var candidates = merchants.candidatesForStore(storeId, methodType);
+        return authorize(orderId, storeId, methodType, amount, currency, null);
+    }
+
+    @Override
+    @Transactional
+    public PaymentView authorize(UUID orderId, UUID storeId, String methodType,
+                                 BigDecimal amount, String currency,
+                                 UUID merchantAccountId) {
+        var candidates = merchants.candidatesForStore(storeId, methodType, merchantAccountId);
         if (candidates.isEmpty()) {
             throw BusinessException.unprocessable("payment.no_merchant_account",
                 "This store has no active merchant account for method '%s'; payment cannot be taken"

@@ -114,4 +114,13 @@ public interface ProductQueryService {
 
     /** {@link #publicationsIn}'s own shape, one level down at the Website. */
     AdminPublicationPage publicationsInWebsite(UUID websiteId, int page, int size, String q);
+
+    /**
+     * The same shape for a market, where {@code visible} means "still sold here".
+     *
+     * <p>Reads the opposite way round from the other two: a product is in a
+     * market's assortment unless a row withdraws it, so most rows come back
+     * available with no {@code product_market} row behind them at all.
+     */
+    AdminPublicationPage assortmentInMarket(UUID marketId, int page, int size, String q);
 }

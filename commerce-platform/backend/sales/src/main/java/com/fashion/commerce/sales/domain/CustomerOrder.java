@@ -98,6 +98,9 @@ public class CustomerOrder extends BaseEntity {
     }
 
     public String getOrderNumber() { return orderNumber; }
+
+    /** The currency every total on this order is denominated in. */
+    public String getCurrency() { return currency; }
     public UUID getStoreId() { return storeId; }
     public String getStatus() { return status; }
     public String getFulfilmentType() { return fulfilmentType; }
@@ -197,9 +200,12 @@ public class CustomerOrder extends BaseEntity {
 
     OrderEntry addEntry(UUID variantId, String sku, String productName, int quantity,
                         BigDecimal unitPrice, BigDecimal taxAmount, BigDecimal taxRate,
-                        BigDecimal lineTotal) {
+                        BigDecimal lineTotal, BigDecimal listPrice, BigDecimal effectiveUnitPrice,
+                        String priceSource, UUID priceListId, UUID priceEntryId,
+                        Instant priceCalculatedAt) {
         OrderEntry entry = new OrderEntry(this, variantId, sku, productName, quantity,
-            unitPrice, taxAmount, taxRate, lineTotal, entries.size() * 10);
+            unitPrice, taxAmount, taxRate, lineTotal, listPrice, effectiveUnitPrice,
+            priceSource, priceListId, priceEntryId, priceCalculatedAt, entries.size() * 10);
         entries.add(entry);
         return entry;
     }

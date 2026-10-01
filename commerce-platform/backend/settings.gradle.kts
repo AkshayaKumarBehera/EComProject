@@ -10,6 +10,7 @@ include(
     "pricing",
     "tax",
     "delivery",
+    "content",
     "promotion",
     "inventory",
     "billing",

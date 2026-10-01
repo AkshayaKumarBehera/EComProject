@@ -26,6 +26,7 @@ public class GlobalExceptionHandler {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(ex.getStatus(), ex.getMessage());
         pd.setTitle(ex.getCode());
         pd.setProperty("code", ex.getCode());
+        ex.getProperties().forEach(pd::setProperty);
         return pd;
     }
 

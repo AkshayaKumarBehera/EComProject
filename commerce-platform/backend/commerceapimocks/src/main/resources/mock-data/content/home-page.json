@@ -1,0 +1,27 @@
+{
+  "slug": "{{slug}}",
+  "title": "{{title}}",
+  "published": true,
+  "components": [
+    {
+      "id": "{{heroId}}",
+      "type": "hero",
+      "position": 0,
+      "fields": {
+        "headline": "{{heroHeadline}}",
+        "subhead": "{{heroSubhead}}",
+        "ctaLabel": "{{heroCtaLabel}}",
+        "ctaHref": "{{heroCtaHref}}"
+      }
+    },
+    {
+      "id": "{{railId}}",
+      "type": "rail",
+      "position": 1,
+      "fields": {
+        "heading": "{{railHeading}}",
+        "categoryCode": "{{railCategory}}"
+      }
+    }
+  ]
+}

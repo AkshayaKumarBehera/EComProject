@@ -82,6 +82,14 @@ public interface CartMarketChangeService {
     MarketChangeResult changeMarket(UUID cartId, UUID websiteMarketId);
 
     /**
+     * Revalidates under the selected country and currency as well as the market.
+     * Both may change inside one WebsiteMarket, so market id alone is not a
+     * complete cart-pricing context.
+     */
+    MarketChangeResult changeMarket(UUID cartId, UUID websiteMarketId,
+                                    String country, String currency);
+
+    /**
      * Whether this cart was priced in a different market than the one supplied.
      *
      * <p>Cheap enough to call on every checkout entry: the alternative is

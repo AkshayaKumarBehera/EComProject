@@ -27,17 +27,24 @@ public class MerchantAccountRepository {
      * candidates" and "no eligible candidates" look the same to the caller.
      */
     public List<MerchantAccount> candidatesForStore(UUID storeId, String methodType) {
+        return candidatesForStore(storeId, methodType, null);
+    }
+
+    /** The store routes for a method, optionally narrowed to a market-pinned account. */
+    public List<MerchantAccount> candidatesForStore(UUID storeId, String methodType,
+                                                     UUID merchantAccountId) {
         return jdbc.query("""
             SELECT ma.id, ma.gateway, ma.merchant_id, ma.active
               FROM store_merchant_account sma
               JOIN merchant_account ma ON ma.id = sma.merchant_account_id
              WHERE sma.store_id = ? AND sma.active AND ma.active
                AND (sma.method_types IS NULL OR ? = ANY(sma.method_types))
+               AND (CAST(? AS uuid) IS NULL OR ma.id = CAST(? AS uuid))
              ORDER BY sma.priority ASC
             """,
             (rs, n) -> new MerchantAccount(rs.getObject("id", UUID.class), rs.getString("gateway"),
                 rs.getString("merchant_id"), rs.getBoolean("active")),
-            storeId, methodType);
+            storeId, methodType, merchantAccountId, merchantAccountId);
     }
 
     public Optional<MerchantAccount> byId(UUID id) {

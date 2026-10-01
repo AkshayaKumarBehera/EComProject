@@ -5,6 +5,9 @@ import jakarta.persistence.*;
 
 import java.math.BigDecimal;
 import java.util.UUID;
+import java.time.Instant;
+import com.fashion.commerce.pricing.api.ContextualPrice;
+import com.fashion.commerce.pricing.api.PromotionPolicy;
 
 @Entity
 @Table(name = "cart_entry")
@@ -21,6 +24,24 @@ public class CartEntry extends BaseEntity {
     @Column(name = "discount_amount", nullable = false) private BigDecimal discountAmount = BigDecimal.ZERO;
     @Column(name = "tax_amount",      nullable = false) private BigDecimal taxAmount      = BigDecimal.ZERO;
     @Column(name = "line_total",      nullable = false) private BigDecimal lineTotal      = BigDecimal.ZERO;
+    @Column(name = "list_price", nullable = false) private BigDecimal listPrice = BigDecimal.ZERO;
+    @Column(name = "effective_unit_price", nullable = false) private BigDecimal effectiveUnitPrice = BigDecimal.ZERO;
+    @Column(name = "price_source", nullable = false, length = 30) private String priceSource = "MANUAL";
+    @Column(name = "price_list_id") private UUID priceListId;
+    @Column(name = "price_entry_id") private UUID priceEntryId;
+    @Column(name = "price_calculated_at") private Instant priceCalculatedAt;
+    /**
+     * Whether a cart-level voucher may touch this line.
+     *
+     * <p>Persisted, not derived. It was @Transient, which made the promotion
+     * suppression depend on pricing having run earlier in the same in-memory
+     * pass — true today by the pipeline's ordering, and silently false for any
+     * future path that discounts a cart loaded from the database. The failure
+     * would be a contract price discounted twice, with plausible-looking totals.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "promotion_policy", nullable = false, length = 40)
+    private PromotionPolicy promotionPolicy = PromotionPolicy.ALLOW_PROMOTIONS;
 
     /**
      * What this line is, as last priced.
@@ -55,6 +76,13 @@ public class CartEntry extends BaseEntity {
     public BigDecimal getBaseUnitPrice() { return baseUnitPrice; }
     public BigDecimal getTaxAmount() { return taxAmount; }
     public BigDecimal getLineTotal() { return lineTotal; }
+    public BigDecimal getListPrice() { return listPrice; }
+    public BigDecimal getEffectiveUnitPrice() { return effectiveUnitPrice; }
+    public String getPriceSource() { return priceSource; }
+    public UUID getPriceListId() { return priceListId; }
+    public UUID getPriceEntryId() { return priceEntryId; }
+    public Instant getPriceCalculatedAt() { return priceCalculatedAt; }
+    public PromotionPolicy getPromotionPolicy() { return promotionPolicy; }
     public boolean isGift() { return gift; }
 
     void setQuantity(int quantity) {
@@ -88,5 +116,19 @@ public class CartEntry extends BaseEntity {
         this.discountAmount = discount;
         this.taxAmount = tax;
         this.lineTotal = unitPrice.multiply(BigDecimal.valueOf(quantity)).subtract(discount);
+    }
+
+    void applyPricing(ContextualPrice price, BigDecimal discount, BigDecimal tax) {
+        this.listPrice = price.listPrice().amount();
+        this.baseUnitPrice = price.sellingPrice().amount();
+        this.effectiveUnitPrice = price.sellingPrice().amount();
+        this.discountAmount = discount;
+        this.taxAmount = tax;
+        this.lineTotal = effectiveUnitPrice.multiply(BigDecimal.valueOf(quantity)).subtract(discount);
+        this.priceSource = price.source().name();
+        this.priceListId = price.priceListId();
+        this.priceEntryId = price.priceEntryId();
+        this.priceCalculatedAt = price.calculatedAt();
+        this.promotionPolicy = price.promotionPolicy();
     }
 }

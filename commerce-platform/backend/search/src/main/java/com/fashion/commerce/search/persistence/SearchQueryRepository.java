@@ -59,6 +59,14 @@ public class SearchQueryRepository {
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
 
+    private static final String CONTEXT_FROM = """
+         FROM search_document d
+         LEFT JOIN search_price_projection sp
+           ON sp.product_id = d.product_id AND sp.store_id = d.store_id
+          AND sp.website_market_id IS NOT DISTINCT FROM ?
+          AND sp.market_id IS NOT DISTINCT FROM ? AND sp.currency = ?
+        """;
+
     public SearchQueryRepository(JdbcTemplate jdbc, ObjectMapper json) {
         this.jdbc = jdbc;
         this.json = json;
@@ -66,6 +74,32 @@ public class SearchQueryRepository {
 
     /** A WHERE clause and the parameters it expects, kept together. */
     private record Where(String sql, List<Object> params) {}
+
+    private List<Object> contextParams(SearchQuery query) {
+        List<Object> params = new ArrayList<>(3);
+        params.add(query.websiteMarketId());
+        params.add(query.marketId());
+        params.add(query.currency());
+        return params;
+    }
+
+    private Object[] params(SearchQuery query, List<Object> tail) {
+        List<Object> all = new ArrayList<>(contextParams(query));
+        all.addAll(tail);
+        return all.toArray();
+    }
+
+    private String priceFrom(SearchQuery query) {
+        return query.websiteMarketId() != null ? "sp.price_from" : "d.price_from";
+    }
+
+    private String priceTo(SearchQuery query) {
+        return query.websiteMarketId() != null ? "sp.price_to" : "d.price_to";
+    }
+
+    private String highestMrp(SearchQuery query) {
+        return query.websiteMarketId() != null ? "sp.highest_mrp" : "d.highest_mrp";
+    }
 
     /**
      * Built by concatenation rather than {@code String.formatted}, because the
@@ -122,14 +156,18 @@ public class SearchQueryRepository {
             params.add(values.toArray(String[]::new));
         });
 
-        if (query.priceMin() != null) { sql.append(" AND d.price_from >= ?"); params.add(query.priceMin()); }
-        if (query.priceMax() != null) { sql.append(" AND d.price_from <= ?"); params.add(query.priceMax()); }
+        if (query.websiteMarketId() != null) sql.append(" AND sp.price_from IS NOT NULL");
+        if (query.priceMin() != null) { sql.append(" AND ").append(priceFrom(query)).append(" >= ?"); params.add(query.priceMin()); }
+        if (query.priceMax() != null) { sql.append(" AND ").append(priceFrom(query)).append(" <= ?"); params.add(query.priceMax()); }
         if (query.minDiscountPercent() != null) {
             // Guarded against a missing or non-positive MRP: a product with no
             // "was" price has no discount to compute, and must never read as
             // 100% off just because the denominator is null.
-            sql.append(" AND d.highest_mrp IS NOT NULL AND d.highest_mrp > 0")
-               .append(" AND (d.highest_mrp - d.price_from) * 100 / d.highest_mrp >= ?");
+            sql.append(" AND ").append(highestMrp(query)).append(" IS NOT NULL AND ")
+               .append(highestMrp(query)).append(" > 0")
+               .append(" AND (").append(highestMrp(query)).append(" - ")
+               .append(priceFrom(query)).append(") * 100 / ")
+               .append(highestMrp(query)).append(" >= ?");
             params.add(query.minDiscountPercent());
         }
         if (Boolean.TRUE.equals(query.inStockOnly())) sql.append(" AND d.in_stock");
@@ -156,8 +194,8 @@ public class SearchQueryRepository {
     public long count(SearchQuery query) {
         Where where = where(query);
         Long total = jdbc.queryForObject(
-            "SELECT count(*) FROM search_document d" + where.sql(),
-            Long.class, where.params().toArray());
+            "SELECT count(*)" + CONTEXT_FROM + where.sql(),
+            Long.class, params(query, where.params()));
         return total == null ? 0 : total;
     }
 
@@ -166,8 +204,8 @@ public class SearchQueryRepository {
         List<Object> params = new ArrayList<>(where.params());
 
         String order = switch (query.sort()) {
-            case "price_asc"  -> "d.price_from ASC, d.product_id";
-            case "price_desc" -> "d.price_from DESC, d.product_id";
+            case "price_asc"  -> priceFrom(query) + " ASC, d.product_id";
+            case "price_desc" -> priceFrom(query) + " DESC, d.product_id";
             case "rating"     -> "d.rating DESC NULLS LAST, d.review_count DESC, d.product_id";
             case "name"       -> "d.name ASC, d.product_id";
             // Relevance means nothing without a query to be relevant to — a
@@ -198,8 +236,10 @@ public class SearchQueryRepository {
         if (!relevance.isEmpty()) {
             ordered.add(params.get(params.size() - 2));
             ordered.add(params.get(params.size() - 1));
+            ordered.addAll(contextParams(query));
             ordered.addAll(where.params());
         } else {
+            ordered.addAll(contextParams(query));
             ordered.addAll(where.params());
         }
         ordered.add(query.size());
@@ -207,9 +247,10 @@ public class SearchQueryRepository {
 
         return jdbc.query(
             "SELECT d.product_id, d.code, d.name, d.brand, d.image_url, d.document,"
-          + "       d.price_from, d.price_to, d.highest_mrp, d.rating, d.review_count,"
+          + "       " + priceFrom(query) + " AS price_from, " + priceTo(query) + " AS price_to, "
+          + highestMrp(query) + " AS highest_mrp, d.rating, d.review_count,"
           + "       d.in_stock" + relevance
-          + "  FROM search_document d" + where.sql()
+          + CONTEXT_FROM + where.sql()
           + " ORDER BY " + order
           + " LIMIT ? OFFSET ?",
             (rs, n) -> {
@@ -258,7 +299,7 @@ public class SearchQueryRepository {
         if (nameKey != null) {
             return jdbc.query(
                 "SELECT vc.value AS option_code, vn.value AS option_label, count(*) AS n"
-              + "  FROM search_document d,"
+              + CONTEXT_FROM + ","
               + "       LATERAL jsonb_array_elements_text(COALESCE(d.document -> '" + virtualKey
               + "', '[]'::jsonb)) WITH ORDINALITY AS vc(value, ord)"
               + "  JOIN LATERAL jsonb_array_elements_text(COALESCE(d.document -> '" + nameKey
@@ -267,7 +308,7 @@ public class SearchQueryRepository {
               + " GROUP BY vc.value, vn.value ORDER BY n DESC, vc.value",
                 (rs, n) -> new FacetCount(attributeCode, rs.getString("option_code"),
                     rs.getLong("n"), rs.getString("option_label")),
-                where.params().toArray());
+                params(queryWithoutThisFacet, where.params()));
         }
 
         // Size and colour have no separate name array — the code is what is
@@ -275,13 +316,13 @@ public class SearchQueryRepository {
         if (virtualKey != null) {
             return jdbc.query(
                 "SELECT value AS option_code, count(*) AS n"
-              + "  FROM search_document d,"
+              + CONTEXT_FROM + ","
               + "       LATERAL jsonb_array_elements_text("
               + "           COALESCE(d.document -> '" + virtualKey + "', '[]'::jsonb)) AS t(value)"
               + where.sql()
               + " GROUP BY value ORDER BY n DESC, value",
                 (rs, n) -> new FacetCount(attributeCode, rs.getString("option_code"), rs.getLong("n")),
-                where.params().toArray());
+                params(queryWithoutThisFacet, where.params()));
         }
 
         List<Object> params = new ArrayList<>(where.params());
@@ -289,14 +330,14 @@ public class SearchQueryRepository {
 
         return jdbc.query(
             "SELECT value AS option_code, count(*) AS n"
-          + "  FROM search_document d,"
+          + CONTEXT_FROM + ","
           + "       LATERAL jsonb_array_elements_text("
           + "           COALESCE(d.document -> 'attributes' -> ?, '[]'::jsonb)) AS t(value)"
           + where.sql()
           + " GROUP BY value ORDER BY n DESC, value",
             (rs, n) -> new FacetCount(attributeCode, rs.getString("option_code"),
                 rs.getLong("n")),
-            spliceAttributeFirst(params, where.params()));
+            spliceAttributeAfterContext(queryWithoutThisFacet, attributeCode, where.params()));
     }
 
     /** The facetable attributes actually present in this result set, real and virtual alike. */
@@ -304,23 +345,31 @@ public class SearchQueryRepository {
         Where where = where(query);
         List<String> codes = new ArrayList<>(jdbc.queryForList(
             "SELECT DISTINCT t.key"
-          + "  FROM search_document d,"
+          + CONTEXT_FROM + ","
           + "       LATERAL jsonb_each(COALESCE(d.document -> 'attributes', '{}'::jsonb)) AS t"
           + where.sql()
-          + " ORDER BY t.key", String.class, where.params().toArray()));
+          + " ORDER BY t.key", String.class, params(query, where.params())));
 
         VIRTUAL_FACETS.forEach((code, jsonKey) -> {
-            if (anyNonEmpty(where, jsonKey)) codes.add(code);
+            if (anyNonEmpty(query, where, jsonKey)) codes.add(code);
         });
         return codes;
     }
 
-    private boolean anyNonEmpty(Where where, String jsonKey) {
+    private boolean anyNonEmpty(SearchQuery query, Where where, String jsonKey) {
         Boolean exists = jdbc.queryForObject(
-            "SELECT EXISTS (SELECT 1 FROM search_document d" + where.sql()
+            "SELECT EXISTS (SELECT 1" + CONTEXT_FROM + where.sql()
           + " AND jsonb_array_length(COALESCE(d.document -> '" + jsonKey + "', '[]'::jsonb)) > 0)",
-            Boolean.class, where.params().toArray());
+            Boolean.class, params(query, where.params()));
         return Boolean.TRUE.equals(exists);
+    }
+
+    private Object[] spliceAttributeAfterContext(SearchQuery query, String attributeCode,
+                                                  List<Object> whereParams) {
+        List<Object> params = new ArrayList<>(contextParams(query));
+        params.add(attributeCode);
+        params.addAll(whereParams);
+        return params.toArray();
     }
 
     /**

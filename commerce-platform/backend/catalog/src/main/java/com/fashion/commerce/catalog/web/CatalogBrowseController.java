@@ -40,19 +40,26 @@ class CatalogBrowseController {
     /** The whole tree in one call — the mega menu needs it on first paint. */
     @GetMapping("/navigation")
     List<CategoryNode> navigation() {
-        return navigation.navigationTree(StoreContextHolder.require().locale().toLanguageTag());
+        StoreContext context = StoreContextHolder.require();
+        return navigation.navigationTree(storeIdOf(context), context.locale().toLanguageTag());
     }
 
     @GetMapping("/categories/{code}")
     CategoryNode category(@PathVariable String code) {
-        String locale = StoreContextHolder.require().locale().toLanguageTag();
-        return navigation.category(code, locale)
+        StoreContext context = StoreContextHolder.require();
+        return navigation.category(code, storeIdOf(context), context.locale().toLanguageTag())
             .orElseThrow(() -> BusinessException.notFound("Category", code));
     }
 
     @GetMapping("/categories/{code}/breadcrumb")
     List<CategoryNode> breadcrumb(@PathVariable String code) {
-        return navigation.breadcrumb(code, StoreContextHolder.require().locale().toLanguageTag());
+        StoreContext context = StoreContextHolder.require();
+        return navigation.breadcrumb(code, storeIdOf(context), context.locale().toLanguageTag());
+    }
+
+    private UUID storeIdOf(StoreContext context) {
+        return stores.idForCode(context.storeCode())
+            .orElseThrow(() -> BusinessException.notFound("Store", context.storeCode()));
     }
 
     /**
@@ -68,6 +75,26 @@ class CatalogBrowseController {
      * that 400s because of a {@code utm_source} is worse than one that quietly
      * disregards it.
      */
+    /**
+     * Tiles for products the client names, priced for the current market.
+     *
+     * <p>Serves the "recently viewed" rail, whose membership lives in the
+     * shopper's browser. The browser remembers <em>which</em> products; it must
+     * not remember what they cost. A stored price is stale the moment a
+     * merchandiser edits it and wrong the moment the shopper changes country —
+     * which is how a rail came to show $33.99 beside ₹2,999.
+     */
+    @GetMapping("/products")
+    ProductPage byCodes(@RequestParam List<String> codes) {
+        StoreContext context = StoreContextHolder.require();
+        UUID storeId = stores.idForCode(context.storeCode())
+            .orElseThrow(() -> BusinessException.notFound("Store", context.storeCode()));
+        UUID marketId = CommerceContextHolder.find().map(CommerceContext::marketId).orElse(null);
+
+        return listings.byCodes(codes, storeId, marketId,
+            context.currency().getCurrencyCode(), context.locale().toLanguageTag());
+    }
+
     @GetMapping("/categories/{code}/products")
     ProductPage products(@PathVariable String code,
                          @RequestParam(defaultValue = "newest") String sort,
@@ -84,7 +111,8 @@ class CatalogBrowseController {
         // Null on the legacy X-Store path, where the listing stays store-wide.
         UUID marketId = CommerceContextHolder.find().map(CommerceContext::marketId).orElse(null);
 
-        return listings.inCategoryForMarket(code, storeId, marketId, context.locale().toLanguageTag(),
+        return listings.inCategoryForMarket(code, storeId, marketId,
+            context.currency().getCurrencyCode(), context.locale().toLanguageTag(),
             filterFrom(allParams, priceMin, priceMax, minDiscountPercent), sort, page, size);
     }
 

@@ -16,17 +16,18 @@ import java.util.UUID;
  * {@code X-Store} path — has no market, and that is a supported contract rather
  * than an error: such a cart prices store-wide, as it always did.
  */
-public record CartContext(UUID websiteId, UUID marketId, UUID websiteMarketId, String country) {
+public record CartContext(UUID websiteId, UUID marketId, UUID websiteMarketId,
+                          UUID channelId, String country) {
 
     /** No market resolved; the cart prices store-wide. */
-    public static final CartContext NONE = new CartContext(null, null, null, null);
+    public static final CartContext NONE = new CartContext(null, null, null, null, null);
 
     /** Adapts the request-scoped context, so callers do not unpack it themselves. */
     public static CartContext from(CommerceContext context) {
         return context == null
             ? NONE
             : new CartContext(context.websiteId(), context.marketId(),
-                context.websiteMarketId(), context.country());
+                context.websiteMarketId(), context.channelId(), context.country());
     }
 
     public boolean hasMarket() { return marketId != null; }

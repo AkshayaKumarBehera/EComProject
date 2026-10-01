@@ -1,12 +1,17 @@
 package com.fashion.commerce.search.domain;
 
 import com.fashion.commerce.catalog.api.AttributeLabels;
+import com.fashion.commerce.catalog.api.ProductQueryService;
+import com.fashion.commerce.pricing.api.PriceQuery;
+import com.fashion.commerce.pricing.api.PriceRange;
+import com.fashion.commerce.pricing.api.PriceRangeService;
 import com.fashion.commerce.search.api.*;
 import com.fashion.commerce.search.persistence.SearchQueryRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
+import java.time.Instant;
 
 /**
  * The search port, over PostgreSQL.
@@ -22,17 +27,25 @@ class PostgresProductSearchService implements ProductSearchService {
 
     private final SearchQueryRepository index;
     private final AttributeLabels labels;
+    private final ProductQueryService products;
+    private final PriceRangeService prices;
 
-    PostgresProductSearchService(SearchQueryRepository index, AttributeLabels labels) {
+    PostgresProductSearchService(SearchQueryRepository index, AttributeLabels labels,
+                                 ProductQueryService products, PriceRangeService prices) {
         this.index = index;
         this.labels = labels;
+        this.products = products;
+        this.prices = prices;
     }
 
     @Override
     @Transactional(readOnly = true)
     public SearchResult search(SearchQuery query) {
         long total = index.count(query);
-        List<SearchHit> hits = total == 0 ? List.of() : index.hits(query);
+        List<SearchHit> hits = total == 0 ? List.of() : index.hits(query).stream()
+            .map(hit -> priced(hit, query))
+            .flatMap(Optional::stream)
+            .toList();
 
         // Only offered when nothing was found. Suggesting an alternative to
         // someone who already has what they asked for is noise.
@@ -42,6 +55,24 @@ class PostgresProductSearchService implements ProductSearchService {
 
         return new SearchResult(hits, facets(query), total,
             query.page(), query.size(), query.sort(), didYouMean);
+    }
+
+    /**
+     * Search documents own discovery fields, not the authoritative selling
+     * amount. Resolve that amount under the live market/currency before a hit
+     * leaves the service; an unpriced hit is not sellable in this context.
+     */
+    private Optional<SearchHit> priced(SearchHit hit, SearchQuery query) {
+        PriceQuery template = new PriceQuery(null, hit.productId(), null, Set.of(),
+            query.storeId(), query.marketId(), query.currency(), 1, Instant.now());
+        return prices.rangeFor(template, products.sellableVariantIds(hit.code()))
+            .map(range -> withPrice(hit, range));
+    }
+
+    private static SearchHit withPrice(SearchHit hit, PriceRange price) {
+        return new SearchHit(hit.productId(), hit.code(), hit.name(), hit.brand(), hit.imageUrl(),
+            hit.swatches(), price.from(), price.to(), price.highestMrp(), price.varies(),
+            hit.rating(), hit.reviewCount(), hit.inStock());
     }
 
     @Override

@@ -1,0 +1,6 @@
+{
+  "error": "NOT_FOUND",
+  "slug": "{{slug}}",
+  "market": "{{market}}",
+  "message": "No page published for this slug in this market"
+}

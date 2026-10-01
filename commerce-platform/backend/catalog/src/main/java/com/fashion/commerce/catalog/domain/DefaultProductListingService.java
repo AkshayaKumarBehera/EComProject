@@ -16,7 +16,7 @@ class DefaultProductListingService implements ProductListingService {
 
     private static final String FALLBACK_LOCALE = "en-IN";
     private static final int MAX_PAGE_SIZE = 96;
-    private static final String CURRENCY = "INR";
+    private static final String LEGACY_CURRENCY = "INR";
 
     /**
      * Sort options, as an allow-list mapped to SQL.
@@ -55,6 +55,15 @@ class DefaultProductListingService implements ProductListingService {
     public ProductPage inCategoryForMarket(String categoryCode, UUID storeId, UUID marketId,
                                            String locale, ProductFilter filter, String sort,
                                            int page, int size) {
+        return inCategoryForMarket(categoryCode, storeId, marketId, LEGACY_CURRENCY, locale,
+            filter, sort, page, size);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ProductPage inCategoryForMarket(String categoryCode, UUID storeId, UUID marketId,
+                                           String currency, String locale, ProductFilter filter,
+                                           String sort, int page, int size) {
         var category = categories.findByCode(categoryCode)
             .orElseThrow(() -> BusinessException.notFound("Category", categoryCode));
 
@@ -67,9 +76,9 @@ class DefaultProductListingService implements ProductListingService {
 
         // Both calls apply the same sellable definition — visible, active and
         // publicly priced — so the total always describes the rows that follow.
-        long total = listings.countInCategories(scope, storeId, marketId, CURRENCY, filter);
+        long total = listings.countInCategories(scope, storeId, marketId, currency, filter);
 
-        List<ListingRow> rows = listings.listInCategories(scope, storeId, marketId, CURRENCY, filter,
+        List<ListingRow> rows = listings.listInCategories(scope, storeId, marketId, currency, filter,
             locale == null ? FALLBACK_LOCALE : locale, FALLBACK_LOCALE,
             SORTS.get(resolvedSort), safeSize, safePage * safeSize);
 
@@ -80,8 +89,34 @@ class DefaultProductListingService implements ProductListingService {
             .map(row -> toItem(row, swatches.getOrDefault(row.id(), List.of())))
             .toList();
 
-        return new ProductPage(items, facets(scope, storeId, marketId, filter, locale),
+        return new ProductPage(items, facets(scope, storeId, marketId, currency, filter, locale),
             safePage, safeSize, total, resolvedSort);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ProductPage byCodes(List<String> codes, UUID storeId, UUID marketId,
+                               String currency, String locale) {
+        if (codes == null || codes.isEmpty()) {
+            return new ProductPage(List.of(), List.of(), 0, 0, 0, "relevance");
+        }
+        // Bounded, so a tampered-with browser store cannot walk the catalogue
+        // one request at a time.
+        List<String> requested = codes.stream().filter(c -> c != null && !c.isBlank())
+            .distinct().limit(MAX_PAGE_SIZE).toList();
+
+        List<ListingRow> rows = listings.listByCodes(requested, storeId, marketId,
+            currency == null ? LEGACY_CURRENCY : currency,
+            locale == null ? FALLBACK_LOCALE : locale, FALLBACK_LOCALE);
+
+        Map<UUID, List<String>> swatches =
+            listings.swatches(rows.stream().map(ListingRow::id).toList());
+
+        List<ProductListItem> items = rows.stream()
+            .map(row -> toItem(row, swatches.getOrDefault(row.id(), List.of())))
+            .toList();
+
+        return new ProductPage(items, List.of(), 0, items.size(), items.size(), "relevance");
     }
 
     /**
@@ -100,7 +135,7 @@ class DefaultProductListingService implements ProductListingService {
      * offered — a "Sleeve" filter on a handbag listing is noise, and one that
      * every product shares filters nothing.
      */
-    private List<Facet> facets(Set<UUID> scope, UUID storeId, UUID marketId,
+    private List<Facet> facets(Set<UUID> scope, UUID storeId, UUID marketId, String currency,
                                ProductFilter filter, String locale) {
         Map<String, String> attributeLabels = labels.attributeLabels(locale);
         Map<String, String> optionLabels = labels.optionLabels(locale);
@@ -110,7 +145,7 @@ class DefaultProductListingService implements ProductListingService {
             .map(code -> {
                 Set<String> selected = filter.selected(code);
                 List<Facet.Value> values =
-                    listings.facetCounts(scope, storeId, marketId, CURRENCY, filter, code,
+                    listings.facetCounts(scope, storeId, marketId, currency, filter, code,
                             resolvedLocale, FALLBACK_LOCALE).stream()
                         .map(c -> new Facet.Value(c.optionCode(),
                             // A zipped facet (category, collection) already

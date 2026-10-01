@@ -1,6 +1,7 @@
 package com.fashion.commerce.sales.domain;
 
 import com.fashion.commerce.promotion.api.VoucherService;
+import com.fashion.commerce.pricing.api.PromotionPolicy;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -27,6 +28,15 @@ class CartPromotionStage {
     record Applied(BigDecimal discountTotal, BigDecimal deliveryCost) {}
 
     Applied apply(Cart cart, BigDecimal subtotal, BigDecimal deliveryCost) {
+        // A cart-level voucher cannot be safely apportioned around a protected
+        // contract line. Until selected-promotion allow-lists are modelled, both
+        // restrictive policies fail closed and suppress cart promotions.
+        boolean promotionProtected = cart.getEntries().stream().anyMatch(entry ->
+            entry.getPromotionPolicy() == PromotionPolicy.NO_PROMOTIONS
+                || entry.getPromotionPolicy() == PromotionPolicy.SELECTED_PROMOTIONS_ONLY);
+        if (promotionProtected) {
+            return new Applied(BigDecimal.ZERO, deliveryCost);
+        }
         VoucherService.Discount discount = vouchers.discountFor(
             cart.getId(), cart.getStoreId(), subtotal, deliveryCost);
         return new Applied(discount.amount(),

@@ -86,8 +86,11 @@ class SearchController {
 
         // Null on the legacy X-Store path, where the search stays store-wide.
         UUID marketId = CommerceContextHolder.find().map(CommerceContext::marketId).orElse(null);
+        UUID websiteMarketId = CommerceContextHolder.find()
+            .map(CommerceContext::websiteMarketId).orElse(null);
 
-        return search.search(new SearchQuery(storeId, marketId, q, category,
+        return search.search(new SearchQuery(storeId, marketId, websiteMarketId,
+            context.currency().getCurrencyCode(), q, category,
             attributesFrom(allParams), priceMin, priceMax, minDiscountPercent, inStock,
             sort, page, size));
     }

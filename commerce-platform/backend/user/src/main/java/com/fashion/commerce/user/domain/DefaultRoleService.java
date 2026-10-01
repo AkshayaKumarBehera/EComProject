@@ -5,6 +5,7 @@ import com.fashion.commerce.user.api.StaffAudit;
 import com.fashion.commerce.user.persistence.PermissionRepository;
 import com.fashion.commerce.user.persistence.RoleRepository;
 import com.fashion.commerce.shared.error.BusinessException;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -74,6 +75,7 @@ class DefaultRoleService implements RoleService {
 
     @Override
     @Transactional
+    @CacheEvict(cacheNames = DefaultStaffPermissionDirectory.CACHE, allEntries = true)
     public RoleView grantPermission(String roleCode, String permissionCode) {
         Role role = require(roleCode);
         Permission permission = permissions.findById(permissionCode)
@@ -85,6 +87,7 @@ class DefaultRoleService implements RoleService {
 
     @Override
     @Transactional
+    @CacheEvict(cacheNames = DefaultStaffPermissionDirectory.CACHE, allEntries = true)
     public RoleView revokePermission(String roleCode, String permissionCode) {
         Role role = require(roleCode);
         role.revoke(permissionCode);
