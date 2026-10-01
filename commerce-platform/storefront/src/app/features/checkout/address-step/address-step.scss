@@ -82,3 +82,9 @@ small { font-size: var(--t-xs); color: var(--c-ink-muted); }
 .notice { background: var(--c-accent-soft); border-inline-start: 3px solid var(--c-accent);
           font-size: var(--t-sm); padding: var(--s-3) var(--s-4);
           margin-bottom: var(--s-4); }
+
+// Outside India: says which country the form is for, and where to change it.
+.country-note { margin: 0 0 var(--s-5); padding: var(--s-3) var(--s-4);
+                border: 1px solid var(--c-border); border-radius: var(--radius);
+                font-size: var(--t-sm); color: var(--c-ink-soft); line-height: 1.5; }
+.country-note strong { color: var(--c-ink); }

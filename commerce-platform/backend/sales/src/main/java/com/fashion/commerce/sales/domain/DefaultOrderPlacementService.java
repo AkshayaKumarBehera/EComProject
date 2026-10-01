@@ -1,5 +1,6 @@
 package com.fashion.commerce.sales.domain;
 
+import com.fashion.commerce.delivery.api.DeliveryDirectory;
 import com.fashion.commerce.billing.api.InvoiceNumberService;
 import com.fashion.commerce.catalog.api.ProductQueryService;
 import com.fashion.commerce.catalog.api.VariantSummary;
@@ -46,13 +47,14 @@ class DefaultOrderPlacementService implements OrderPlacementService {
     private final PaymentEligibilityService paymentEligibility;
     private final CartCalculationService calculation;
     private final JdbcTemplate jdbc;
+    private final DeliveryDirectory delivery;
 
     DefaultOrderPlacementService(CartRepository carts, CustomerOrderRepository orders,
                                  ProductQueryService products, InventoryService inventory,
                                  WarehouseDirectory warehouses, InvoiceNumberService invoiceNumbers,
                                  OutboxWriter outbox, JdbcTemplate jdbc,
                                  PaymentEligibilityService paymentEligibility,
-                                 CartCalculationService calculation) {
+                                 CartCalculationService calculation, DeliveryDirectory delivery) {
         this.carts = carts;
         this.orders = orders;
         this.products = products;
@@ -63,6 +65,7 @@ class DefaultOrderPlacementService implements OrderPlacementService {
         this.paymentEligibility = paymentEligibility;
         this.calculation = calculation;
         this.jdbc = jdbc;
+        this.delivery = delivery;
     }
 
     @Override
@@ -84,6 +87,21 @@ class DefaultOrderPlacementService implements OrderPlacementService {
             throw BusinessException.unprocessable("order.stale_cart",
                 "Cart must be recalculated before it can be placed");
         }
+
+        // The cart was priced, taxed and quoted delivery for one country. An
+        // address anywhere else would ship at the wrong price under the wrong
+        // tax, so it is refused before anything is calculated or reserved.
+        String shipCountry = ShippingAddressRules.countryOf(command.shipCountry());
+        String cartCountry = cart.getCountry() != null ? cart.getCountry() : storeCountry(cart);
+        if (!shipCountry.equalsIgnoreCase(cartCountry)) {
+            throw BusinessException.unprocessable("order.address_country_mismatch",
+                "This cart is for delivery in %s; the address is in %s. Change the country of the "
+                    .formatted(cartCountry, shipCountry)
+                + "shop to deliver there, so prices, tax and delivery are quoted for it.");
+        }
+        ShippingAddressRules.validate(shipCountry, command.phone(), command.postalCode(),
+            command.shipStateCode(), command.shipRegion());
+        requireCodAllowed(cart, cartCountry);
 
         // A calculated flag proves that no cart mutation followed the previous
         // calculation. It does not prove that an administrator did not publish
@@ -126,15 +144,18 @@ class DefaultOrderPlacementService implements OrderPlacementService {
         WarehouseRef origin = "PICKUP".equals(command.fulfilmentType())
             ? choosePickupOrigin(cart, command.pickupWarehouseId())
             : chooseOrigin(cart);
-        String stateName = stateNameFor(command.shipStateCode());
+        boolean domestic = ShippingAddressRules.INDIA.equals(shipCountry);
+        String stateName = domestic
+            ? stateNameFor(command.shipStateCode())
+            : command.shipRegion() == null ? "" : command.shipRegion().trim();
 
         CustomerOrder order = new CustomerOrder(nextOrderNumber(), cart.getStoreId(),
             cart.getCurrency(), "en-IN");
         order.setCustomer(command.customerId(), command.guestEmail(),
             command.customerId() == null ? UUID.randomUUID().toString().replace("-", "") : null);
-        order.setShippingAddress(command.recipientName(), command.phone(), command.line1(),
-            command.line2(), command.city(), stateName, command.shipStateCode(),
-            command.postalCode());
+        order.setShippingAddress(command.recipientName(), command.phone().trim(), command.line1(),
+            command.line2(), command.city(), stateName, domestic ? command.shipStateCode() : null,
+            command.postalCode() == null ? "" : command.postalCode().trim(), shipCountry);
         order.setTotals(cart.getSubtotal(), java.math.BigDecimal.ZERO, cart.getTaxTotal(),
             cart.getDeliveryCost(), cart.getGrandTotal());
         String paymentMethod = cart.getPaymentMethod() == null
@@ -173,7 +194,7 @@ class DefaultOrderPlacementService implements OrderPlacementService {
             consignment.addEntry(entry, line.getQuantity());
         }
 
-        assignTaxAndInvoice(consignment, origin, command.shipStateCode());
+        assignTaxAndInvoice(consignment, origin, domestic ? command.shipStateCode() : null);
 
         cart.markOrdered();
         CustomerOrder saved = orders.save(order);
@@ -225,6 +246,7 @@ class DefaultOrderPlacementService implements OrderPlacementService {
      */
     private void assignTaxAndInvoice(Consignment consignment, WarehouseRef origin,
                                      String destinationStateCode) {
+        // destinationStateCode is null exactly when the address is outside India.
         if (origin.stateCode() == null || origin.gstRegistrationId() == null) {
             // Configuration gap rather than a customer problem — but an order that
             // cannot be invoiced must not be accepted silently.
@@ -232,7 +254,11 @@ class DefaultOrderPlacementService implements OrderPlacementService {
                 "Warehouse %s has no GST registration; it cannot dispatch orders"
                     .formatted(origin.code()));
         }
-        consignment.assignTax(origin.gstRegistrationId(), origin.stateCode(), destinationStateCode);
+        if (destinationStateCode == null) {
+            consignment.assignExport(origin.gstRegistrationId());
+        } else {
+            consignment.assignTax(origin.gstRegistrationId(), origin.stateCode(), destinationStateCode);
+        }
         consignment.assignInvoice(
             invoiceNumbers.allocate(origin.gstRegistrationId(), LocalDate.now()));
     }
@@ -260,6 +286,27 @@ class DefaultOrderPlacementService implements OrderPlacementService {
             }
         }
         return pickup;
+    }
+
+    /** The store's home country — what a cart from before carts carried a country was for. */
+    private String storeCountry(Cart cart) {
+        return jdbc.queryForObject("SELECT country FROM store WHERE id = ?", String.class,
+            cart.getStoreId());
+    }
+
+    /**
+     * Re-checks cash on delivery at the boundary, as the payment method is.
+     *
+     * <p>A cart can choose COD in its home market and then switch country or
+     * currency; the surcharge it would carry is a home-currency amount, so the
+     * order is refused rather than charged a number in the wrong currency.
+     */
+    private void requireCodAllowed(Cart cart, String cartCountry) {
+        if (!"COD".equals(cart.getPaymentMethod())) return;
+        var policy = delivery.codPolicy(cart.getStoreId(), cart.getCurrency(), cartCountry);
+        if (!policy.enabled()) {
+            throw BusinessException.unprocessable("order.cod_unavailable", policy.reason());
+        }
     }
 
     /** Codes captured at placement so an order stays readable if the market is renamed. */

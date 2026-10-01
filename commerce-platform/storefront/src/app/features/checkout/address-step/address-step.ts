@@ -1,8 +1,10 @@
-import { Component, ChangeDetectionStrategy, inject, signal, output, afterNextRender } from '@angular/core';
+import { Component, ChangeDetectionStrategy, inject, signal, output, afterNextRender, computed } from '@angular/core';
+import { CommerceContextService } from '../../../core/commerce-context';
 import { AuthStore } from '../../user/auth.store';
 import { UserApi } from '../../user/user.api';
 import { Address } from '../../user/user.models';
 import { INDIAN_STATES, ShippingAddress } from '../checkout.models';
+import { addressFormatFor, countryName } from '../address-formats';
 
 /**
  * Step one: where the parcel goes.
@@ -10,6 +12,12 @@ import { INDIAN_STATES, ShippingAddress } from '../checkout.models';
  * <p>A signed-in customer picks from their address book; a guest types one.
  * Both produce the same {@link ShippingAddress}, because the order API takes
  * the address inline either way — a guest has nowhere to save one to.
+ *
+ * <p>The address is always in the country the shop is set to. The cart was
+ * priced, taxed and given delivery options for that country, so the form does
+ * not offer another; changing country is done in the header, which re-prices
+ * the cart. Outside India the form asks for that country's postcode and region
+ * instead of a PIN and a GST state.
  */
 @Component({
   selector: 'app-address-step',
@@ -23,9 +31,19 @@ export class AddressStepComponent {
 
   protected readonly auth = inject(AuthStore);
   private readonly users = inject(UserApi);
+  private readonly commerce = inject(CommerceContextService);
+
+  /** Where this cart delivers. A site with no market resolved is the Indian one. */
+  protected readonly country = computed(() => this.commerce.country() ?? 'IN');
+  protected readonly domestic = computed(() => this.country() === 'IN');
+  protected readonly countryName = computed(() => countryName(this.country()));
+  protected readonly format = computed(() => addressFormatFor(this.country()));
 
   protected readonly states = INDIAN_STATES;
-  protected readonly saved = signal<readonly Address[]>([]);
+  private readonly book = signal<readonly Address[]>([]);
+  /** Only addresses in this cart's country: any other would be refused at placement. */
+  protected readonly saved = computed(() =>
+    this.book().filter(a => (a.country || 'IN').toUpperCase() === this.country()));
   protected readonly selectedId = signal<string | null>(null);
   protected readonly adding = signal(false);
   protected readonly saving = signal(false);
@@ -37,8 +55,8 @@ export class AddressStepComponent {
 
   private async load(): Promise<void> {
     try {
-      const addresses = await this.users.addresses();
-      this.saved.set(addresses);
+      this.book.set(await this.users.addresses());
+      const addresses = this.saved();
       const preferred = addresses.find(a => a.defaultShipping) ?? addresses[0];
       if (preferred) this.selectedId.set(preferred.id);
       this.adding.set(addresses.length === 0);
@@ -64,7 +82,7 @@ export class AddressStepComponent {
     if (!address) return;
 
     const stateCode = this.stateCodeFor(address.state);
-    if (!stateCode) {
+    if (this.domestic() && !stateCode) {
       // Better to make them confirm the state than to guess it: the code
       // decides whether this sale is CGST+SGST or IGST.
       this.formError.set('We could not recognise the state on this address. '
@@ -76,7 +94,9 @@ export class AddressStepComponent {
     this.confirmed.emit({
       recipientName: address.recipientName, phone: address.phone,
       line1: address.line1, line2: address.line2, city: address.city,
-      shipStateCode: stateCode, postalCode: address.postalCode, guestEmail: null,
+      shipStateCode: this.domestic() ? stateCode : null, postalCode: address.postalCode,
+      guestEmail: null, shipCountry: this.country(),
+      shipRegion: this.domestic() ? null : address.state || null,
     });
   }
 
@@ -96,21 +116,25 @@ export class AddressStepComponent {
       line1: field('line1'),
       line2: field('line2') || null,
       city: field('city'),
-      shipStateCode: field('shipStateCode'),
+      shipStateCode: this.domestic() ? field('shipStateCode') : null,
       postalCode: field('postalCode'),
       guestEmail: this.auth.isSignedIn() ? null : (field('email') || null),
+      shipCountry: this.country(),
+      shipRegion: this.domestic() ? null : (field('shipRegion') || null),
     };
 
     // Saving to the address book is a convenience, not a precondition. If it
-    // fails, the order still goes to the address they just typed.
-    if (this.auth.isSignedIn()) {
+    // fails, the order still goes to the address they just typed. The address
+    // book holds Indian addresses only (PIN and GST state), so an address
+    // abroad is used for this order without being saved.
+    if (this.auth.isSignedIn() && this.domestic()) {
       this.saving.set(true);
       try {
         const stored = await this.users.addAddress({
           label: field('label') || null,
           recipientName: address.recipientName, phone: address.phone,
           line1: address.line1, line2: address.line2, landmark: null,
-          city: address.city, state: this.stateNameFor(address.shipStateCode),
+          city: address.city, state: this.stateNameFor(address.shipStateCode ?? ''),
           postalCode: address.postalCode,
         });
         // A separate call, so failing it does not lose the address itself.

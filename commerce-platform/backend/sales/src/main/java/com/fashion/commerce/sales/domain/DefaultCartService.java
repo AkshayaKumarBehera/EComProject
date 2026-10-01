@@ -274,10 +274,10 @@ class DefaultCartService implements CartService {
         // and losing it to a generic list would be a worse error for a worse
         // reason.
         if ("COD".equals(paymentMethod)) {
-            var policy = delivery.codPolicy(cart.getStoreId());
+            var policy = delivery.codPolicy(cart.getStoreId(), cart.getCurrency(),
+                cart.getCountry());
             if (!policy.enabled()) {
-                throw BusinessException.unprocessable("cart.cod_unavailable",
-                    "Cash on delivery is not offered by this store");
+                throw BusinessException.unprocessable("cart.cod_unavailable", policy.reason());
             }
             // The cap exists because return-to-origin losses on a high-value COD
             // parcel exceed the margin on it. Enforced here rather than at payment,

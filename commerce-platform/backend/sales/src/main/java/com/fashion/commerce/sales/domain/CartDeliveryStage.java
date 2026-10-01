@@ -42,11 +42,18 @@ class CartDeliveryStage {
                 "No delivery price is configured for %s at this order value".formatted(modeCode)));
     }
 
-    /** COD is a surcharge on the payment method, not on delivery, but the policy lives with it. */
+    /**
+     * COD is a surcharge on the payment method, not on delivery, but the policy lives with it.
+     *
+     * <p>Zero when COD no longer applies to this cart — it switched to a currency
+     * or country COD is not offered in after choosing it. The surcharge is a
+     * home-currency amount and must never be added to a foreign-currency total;
+     * placement refuses the order instead, so nothing is charged without it.
+     */
     BigDecimal codSurcharge(Cart cart) {
-        return "COD".equals(cart.getPaymentMethod())
-            ? delivery.codPolicy(cart.getStoreId()).surcharge()
-            : BigDecimal.ZERO;
+        if (!"COD".equals(cart.getPaymentMethod())) return BigDecimal.ZERO;
+        var policy = delivery.codPolicy(cart.getStoreId(), cart.getCurrency(), cart.getCountry());
+        return policy.enabled() ? policy.surcharge() : BigDecimal.ZERO;
     }
 
     private String deliveryModeCode(UUID deliveryModeId) {

@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
@@ -28,18 +29,23 @@ class OrderController {
     record PlaceOrder(
         @NotNull UUID cartId,
         @NotBlank String recipientName,
-        @NotBlank @Pattern(regexp = "^[6-9][0-9]{9}$",
-                           message = "must be a 10-digit Indian mobile number") String phone,
-        @NotBlank String line1,
-        String line2,
-        @NotBlank String city,
-        @NotBlank @Pattern(regexp = "^[0-9]{2}$",
-                           message = "must be a 2-digit GST state code") String shipStateCode,
-        @NotBlank @Pattern(regexp = "^[1-9][0-9]{5}$",
-                           message = "must be a valid 6-digit PIN code") String postalCode,
+        // Phone, PIN and state formats depend on the country, so they are checked
+        // by ShippingAddressRules at placement rather than by fixed patterns here.
+        @NotBlank @Size(max = 20) String phone,
+        @NotBlank @Size(max = 200) String line1,
+        @Size(max = 200) String line2,
+        @NotBlank @Size(max = 80) String city,
+        /** GST state code — Indian addresses only. */
+        String shipStateCode,
+        @Size(max = 10) String postalCode,
         String guestEmail,
         @Pattern(regexp = "DELIVERY|PICKUP", message = "must be DELIVERY or PICKUP") String fulfilmentType,
-        UUID pickupWarehouseId) {}
+        UUID pickupWarehouseId,
+        /** ISO 3166-1 alpha-2; absent means India, as every client sent before it existed. */
+        @Pattern(regexp = "^[A-Za-z]{2}$", message = "must be a 2-letter ISO country code")
+        String shipCountry,
+        /** State or province outside India. */
+        @Size(max = 80) String shipRegion) {}
 
     /**
      * Places the order. Works for guests and signed-in customers alike: the
@@ -55,7 +61,8 @@ class OrderController {
         return placement.place(new PlaceOrderCommand(request.cartId(), request.recipientName(),
             request.phone(), request.line1(), request.line2(), request.city(),
             request.shipStateCode(), request.postalCode(), request.guestEmail(), customerId,
-            request.fulfilmentType(), request.pickupWarehouseId()));
+            request.fulfilmentType(), request.pickupWarehouseId(), request.shipCountry(),
+            request.shipRegion()));
     }
 
     @GetMapping("/{orderNumber}")

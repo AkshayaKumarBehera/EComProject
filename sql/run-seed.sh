@@ -88,7 +88,9 @@ FILES=(
   electronics/store/11-warehouse.sql
   electronics/store/12-website.sql
   electronics/store/13-website-markets.sql
+  electronics/store/14-delivery.sql
   electronics/tax/15-tax-class.sql
+  electronics/store/16-gst-and-merchant.sql
   electronics/catalog/20-brand-and-categories.sql
   electronics/catalog/21-products.sql
   electronics/catalog/22-publishing.sql
@@ -97,6 +99,10 @@ FILES=(
   electronics/catalog/23-navigation.sql
   electronics/catalog/24-assortment.sql
   electronics/theme/70-theme.sql
+
+  # VAT/GST for the non-India countries. Last, because it rates every tax
+  # class, and electronics/tax/15-tax-class.sql creates one of them.
+  _shared/tax/80-international-vat.sql
 )
 
 for f in "${FILES[@]}"; do

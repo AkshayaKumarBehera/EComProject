@@ -5,10 +5,20 @@ export interface ShippingAddress {
   readonly line1: string;
   readonly line2: string | null;
   readonly city: string;
-  /** Two-digit GST state code — half of the intra/inter-state tax determination. */
-  readonly shipStateCode: string;
+  /**
+   * Two-digit GST state code — half of the intra/inter-state tax determination.
+   * Indian addresses only; null elsewhere.
+   */
+  readonly shipStateCode: string | null;
   readonly postalCode: string;
   readonly guestEmail: string | null;
+  /**
+   * ISO country code. Must be the country the shop is set to: the cart was
+   * priced, taxed and quoted delivery for it, and the server refuses any other.
+   */
+  readonly shipCountry: string;
+  /** State, province or emirate outside India. */
+  readonly shipRegion: string | null;
 }
 
 /** Mirrors the backend's PlaceOrder request body: an address plus the cart. */
