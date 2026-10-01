@@ -39,12 +39,39 @@ class DefaultWebsiteCommerceMethodsService implements WebsiteCommerceMethodsServ
     @Override
     @Transactional(readOnly = true)
     public List<PaymentMethodView> paymentMethods(UUID websiteId) {
-        return paymentMethods.findByWebsiteIdOrderByDisplayOrder(websiteId).stream()
+        return paymentMethodsForMarket(websiteId, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PaymentMethodView> paymentMethodsForMarket(UUID websiteId, UUID websiteMarketId) {
+        List<PaymentMethodView> websiteSet = paymentMethods
+            .findByWebsiteIdOrderByDisplayOrder(websiteId).stream()
             .map(this::toPaymentView).toList();
+
+        if (websiteMarketId == null) return websiteSet;
+
+        Long overrides = jdbc.queryForObject(
+            "SELECT count(*) FROM website_market_payment_method WHERE website_market_id = ?",
+            Long.class, websiteMarketId);
+        // No rows means inherit, which is not the same as an empty set: a market
+        // that deliberately offers nothing has rows, all disabled.
+        if (overrides == null || overrides == 0) return websiteSet;
+
+        List<UUID> allowed = jdbc.queryForList("""
+            SELECT merchant_account_id FROM website_market_payment_method
+             WHERE website_market_id = ? AND enabled
+             ORDER BY display_order
+            """, UUID.class, websiteMarketId);
+
+        return websiteSet.stream()
+            .filter(method -> allowed.contains(method.merchantAccountId()))
+            .toList();
     }
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public PaymentMethodView addPaymentMethod(UUID websiteId, UUID merchantAccountId) {
         if (paymentMethods.existsByWebsiteIdAndMerchantAccountId(websiteId, merchantAccountId)) {
             throw BusinessException.conflict("website.payment_method_already_added",
@@ -59,12 +86,14 @@ class DefaultWebsiteCommerceMethodsService implements WebsiteCommerceMethodsServ
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public void removePaymentMethod(UUID paymentMethodId) {
         paymentMethods.delete(requirePayment(paymentMethodId));
     }
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public PaymentMethodView setDefaultPaymentMethod(UUID paymentMethodId) {
         WebsitePaymentMethod method = requirePayment(paymentMethodId);
         paymentMethods.findByWebsiteIdAndPrimaryTrue(method.getWebsiteId())
@@ -79,6 +108,7 @@ class DefaultWebsiteCommerceMethodsService implements WebsiteCommerceMethodsServ
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public PaymentMethodView setPaymentMethodEnabled(UUID paymentMethodId, boolean enabled) {
         WebsitePaymentMethod method = requirePayment(paymentMethodId);
         method.setEnabled(enabled);
@@ -110,6 +140,7 @@ class DefaultWebsiteCommerceMethodsService implements WebsiteCommerceMethodsServ
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public DeliveryMethodView addDeliveryMethod(UUID websiteId, UUID deliveryModeId) {
         if (deliveryMethods.existsByWebsiteIdAndDeliveryModeId(websiteId, deliveryModeId)) {
             throw BusinessException.conflict("website.delivery_method_already_added",
@@ -124,12 +155,14 @@ class DefaultWebsiteCommerceMethodsService implements WebsiteCommerceMethodsServ
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public void removeDeliveryMethod(UUID deliveryMethodId) {
         deliveryMethods.delete(requireDelivery(deliveryMethodId));
     }
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public DeliveryMethodView setDefaultDeliveryMethod(UUID deliveryMethodId) {
         WebsiteDeliveryMethod method = requireDelivery(deliveryMethodId);
         deliveryMethods.findByWebsiteIdAndPrimaryTrue(method.getWebsiteId())
@@ -144,6 +177,7 @@ class DefaultWebsiteCommerceMethodsService implements WebsiteCommerceMethodsServ
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public DeliveryMethodView setDeliveryMethodEnabled(UUID deliveryMethodId, boolean enabled) {
         WebsiteDeliveryMethod method = requireDelivery(deliveryMethodId);
         method.setEnabled(enabled);

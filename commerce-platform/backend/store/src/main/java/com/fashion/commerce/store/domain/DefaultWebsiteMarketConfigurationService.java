@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.Locale;
 
 /**
  * The four collection overrides, and the subset rule that keeps them honest.
@@ -98,6 +99,7 @@ class DefaultWebsiteMarketConfigurationService implements WebsiteMarketConfigura
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public void setPaymentMethods(UUID websiteId, UUID websiteMarketId, List<Assignment> assignments) {
         WebsiteMarket market = require(websiteId, websiteMarketId);
         checkSubset(assignments, availablePaymentMethods(websiteId, websiteMarketId), "payment method");
@@ -110,6 +112,116 @@ class DefaultWebsiteMarketConfigurationService implements WebsiteMarketConfigura
             row.setDisplayOrder((short) a.order());
             payments.save(row);
         });
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PaymentOptionView> paymentOptions(UUID websiteId, UUID websiteMarketId) {
+        WebsiteMarket market = require(websiteId, websiteMarketId);
+        long overrides = count("SELECT count(*) FROM website_market_payment_option"
+            + " WHERE website_market_id = ?", market.getId());
+        if (overrides == 0) {
+            return jdbc.query("SELECT code, prepaid FROM payment_method ORDER BY code",
+                (rs, n) -> new PaymentOptionView(rs.getString("code"), rs.getBoolean("prepaid"),
+                    true, n, null, true)).stream()
+                .filter(option -> option.prepaid()
+                    ? hasRoute(websiteId, market.getId(), option.method(), null)
+                    : codEnabled(websiteId))
+                .toList();
+        }
+        return jdbc.query("""
+            SELECT o.method, m.prepaid, o.enabled, o.display_order, o.merchant_account_id
+              FROM website_market_payment_option o
+              JOIN payment_method m ON m.code = o.method
+             WHERE o.website_market_id = ?
+             ORDER BY o.display_order, o.method
+            """, (rs, n) -> new PaymentOptionView(rs.getString("method"),
+                rs.getBoolean("prepaid"), rs.getBoolean("enabled"),
+                rs.getInt("display_order"), rs.getObject("merchant_account_id", UUID.class), false),
+            market.getId());
+    }
+
+    @Override
+    @Transactional
+    @EvictsCommerceConfiguration
+    public void setPaymentOptions(UUID websiteId, UUID websiteMarketId,
+                                  List<PaymentOptionAssignment> assignments) {
+        WebsiteMarket market = require(websiteId, websiteMarketId);
+        for (PaymentOptionAssignment assignment : assignments) {
+            String method = assignment.method() == null ? ""
+                : assignment.method().trim().toUpperCase(Locale.ROOT);
+            List<Boolean> prepaidRows = jdbc.query("SELECT prepaid FROM payment_method WHERE code = ?",
+                (rs, n) -> rs.getBoolean(1), method);
+            if (prepaidRows.isEmpty()) {
+                throw BusinessException.badRequest("payment.unknown_method",
+                    "Unknown payment method '" + method + "'");
+            }
+            if (assignment.enabled() && prepaidRows.get(0)
+                    && !hasRoute(websiteId, websiteMarketId, method,
+                        assignment.merchantAccountId())) {
+                throw BusinessException.unprocessable("payment.unroutable_method",
+                    method + " has no active merchant account route for this market");
+            }
+            if (assignment.enabled() && !prepaidRows.get(0) && !codEnabled(websiteId)) {
+                throw BusinessException.unprocessable("payment.cod_disabled",
+                    "COD is disabled for this store");
+            }
+        }
+        jdbc.update("DELETE FROM website_market_payment_option WHERE website_market_id = ?",
+            market.getId());
+        assignments.forEach(assignment -> jdbc.update("""
+            INSERT INTO website_market_payment_option
+                   (website_market_id, method, enabled, display_order, merchant_account_id)
+            VALUES (?, ?, ?, ?, ?)
+            """, market.getId(), assignment.method().trim().toUpperCase(Locale.ROOT),
+            assignment.enabled(), assignment.order(), assignment.merchantAccountId()));
+    }
+
+    @Override
+    @Transactional
+    @EvictsCommerceConfiguration
+    public void resetPaymentOptions(UUID websiteId, UUID websiteMarketId) {
+        WebsiteMarket market = require(websiteId, websiteMarketId);
+        jdbc.update("DELETE FROM website_market_payment_option WHERE website_market_id = ?",
+            market.getId());
+    }
+
+    private boolean codEnabled(UUID websiteId) {
+        return count("SELECT count(*) FROM website w JOIN store s ON s.id=w.store_id"
+            + " WHERE w.id=? AND s.cod_enabled", websiteId) > 0;
+    }
+
+    private boolean hasRoute(UUID websiteId, UUID websiteMarketId, String method,
+                             UUID accountId) {
+        long marketRows = count("SELECT count(*) FROM website_market_payment_method"
+            + " WHERE website_market_id=?", websiteMarketId);
+        long websiteRows = count("SELECT count(*) FROM website_payment_method"
+            + " WHERE website_id=?", websiteId);
+        String scopeJoin = "";
+        UUID scopeId = null;
+        if (marketRows > 0) {
+            scopeJoin = " JOIN website_market_payment_method scope ON scope.merchant_account_id=ma.id"
+                + " AND scope.website_market_id=? AND scope.enabled";
+            scopeId = websiteMarketId;
+        } else if (websiteRows > 0) {
+            scopeJoin = " JOIN website_payment_method scope ON scope.merchant_account_id=ma.id"
+                + " AND scope.website_id=? AND scope.enabled";
+            scopeId = websiteId;
+        }
+        String sql = "SELECT count(*) FROM website w"
+            + " JOIN store_merchant_account sma ON sma.store_id=w.store_id AND sma.active"
+            + " JOIN merchant_account ma ON ma.id=sma.merchant_account_id AND ma.active"
+            + scopeJoin
+            + " WHERE w.id=? AND (sma.method_types IS NULL OR ?=ANY(sma.method_types))"
+            + " AND (CAST(? AS uuid) IS NULL OR ma.id=CAST(? AS uuid))";
+        return scopeId == null
+            ? count(sql, websiteId, method, accountId, accountId) > 0
+            : count(sql, scopeId, websiteId, method, accountId, accountId) > 0;
+    }
+
+    private long count(String sql, Object... args) {
+        Long value = jdbc.queryForObject(sql, Long.class, args);
+        return value == null ? 0 : value;
     }
 
     // -------------------------------------------------------------- delivery
@@ -146,6 +258,7 @@ class DefaultWebsiteMarketConfigurationService implements WebsiteMarketConfigura
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public void setDeliveryMethods(UUID websiteId, UUID websiteMarketId, List<Assignment> assignments) {
         WebsiteMarket market = require(websiteId, websiteMarketId);
         checkSubset(assignments, availableDeliveryMethods(websiteId, websiteMarketId), "delivery method");
@@ -196,6 +309,7 @@ class DefaultWebsiteMarketConfigurationService implements WebsiteMarketConfigura
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public void setWarehouses(UUID websiteId, UUID websiteMarketId, List<Assignment> assignments) {
         WebsiteMarket market = require(websiteId, websiteMarketId);
         checkSubset(assignments, availableWarehouses(websiteId, websiteMarketId), "warehouse");
@@ -245,6 +359,7 @@ class DefaultWebsiteMarketConfigurationService implements WebsiteMarketConfigura
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public void setPromotions(UUID websiteId, UUID websiteMarketId, List<Assignment> assignments) {
         WebsiteMarket market = require(websiteId, websiteMarketId);
         checkSubset(assignments, availablePromotions(websiteId, websiteMarketId), "promotion");
@@ -263,6 +378,7 @@ class DefaultWebsiteMarketConfigurationService implements WebsiteMarketConfigura
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public void resetToWebsiteDefault(UUID websiteId, UUID websiteMarketId, ConfigurationKind kind) {
         WebsiteMarket market = require(websiteId, websiteMarketId);
         // Deletes. Writing the website's current values in would look the same

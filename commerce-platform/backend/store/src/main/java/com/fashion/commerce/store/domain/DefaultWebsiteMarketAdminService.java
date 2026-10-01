@@ -3,6 +3,7 @@ package com.fashion.commerce.store.domain;
 import com.fashion.commerce.shared.error.BusinessException;
 import com.fashion.commerce.store.api.MarketStatus;
 import com.fashion.commerce.store.api.WebsiteMarketAdminService;
+import com.fashion.commerce.store.api.WebsiteMarketReadinessService;
 import com.fashion.commerce.store.api.WebsiteMarketStatus;
 import com.fashion.commerce.store.persistence.MarketCountryRepository;
 import com.fashion.commerce.store.persistence.MarketRepository;
@@ -26,18 +27,21 @@ class DefaultWebsiteMarketAdminService implements WebsiteMarketAdminService {
     private final MarketCountryRepository countries;
     private final WebsiteMarketCurrencyRepository currencies;
     private final WebsiteMarketLanguageRepository languages;
+    private final WebsiteMarketReadinessService readiness;
 
     DefaultWebsiteMarketAdminService(WebsiteMarketRepository websiteMarkets,
                                      WebsiteRepository websites, MarketRepository markets,
                                      MarketCountryRepository countries,
                                      WebsiteMarketCurrencyRepository currencies,
-                                     WebsiteMarketLanguageRepository languages) {
+                                     WebsiteMarketLanguageRepository languages,
+                                     WebsiteMarketReadinessService readiness) {
         this.websiteMarkets = websiteMarkets;
         this.websites = websites;
         this.markets = markets;
         this.countries = countries;
         this.currencies = currencies;
         this.languages = languages;
+        this.readiness = readiness;
     }
 
     @Override
@@ -56,6 +60,7 @@ class DefaultWebsiteMarketAdminService implements WebsiteMarketAdminService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public WebsiteMarketView assign(UUID websiteId, UUID marketId) {
         requireWebsite(websiteId);
         requireMarket(marketId);
@@ -69,6 +74,7 @@ class DefaultWebsiteMarketAdminService implements WebsiteMarketAdminService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public WebsiteMarketView configure(UUID websiteId, UUID websiteMarketId, Configuration configuration) {
         WebsiteMarket websiteMarket = requireOwned(websiteId, websiteMarketId);
         if (websiteMarket.getRowVersion() != configuration.expectedVersion()) {
@@ -76,15 +82,27 @@ class DefaultWebsiteMarketAdminService implements WebsiteMarketAdminService {
                 "This Website Market was changed by someone else — reload and reapply your changes");
         }
         websiteMarket.configure(configuration.defaultCurrency(), configuration.defaultLanguage());
-        validateExplicitDefaults(websiteMarket);
+        // Flushed so readiness reads what was just set rather than the previous
+        // row, then asked for this one field. Re-checking through the same
+        // evaluator keeps the rule in one place while still refusing a bad value
+        // at the moment it is typed rather than later at activation.
+        websiteMarkets.flush();
+        readiness.evaluate(websiteMarketId).issues().stream()
+            .filter(issue -> "website_market.default_currency_unsupported".equals(issue.check()))
+            .findFirst()
+            .ifPresent(issue -> {
+                throw BusinessException.unprocessable(
+                    "website_market.default_currency_unsupported", issue.detail());
+            });
         return view(websiteMarket);
     }
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public WebsiteMarketView changeStatus(UUID websiteId, UUID websiteMarketId, WebsiteMarketStatus status) {
         WebsiteMarket websiteMarket = requireOwned(websiteId, websiteMarketId);
-        if (status == WebsiteMarketStatus.ACTIVE) validateActivation(websiteMarket);
+        if (status == WebsiteMarketStatus.ACTIVE) requireReady(websiteMarketId);
         websiteMarket.changeStatus(status);
         if (status == WebsiteMarketStatus.ARCHIVED && websiteMarket.isPrimary()) {
             websiteMarket.setPrimary(false);
@@ -98,6 +116,7 @@ class DefaultWebsiteMarketAdminService implements WebsiteMarketAdminService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public WebsiteMarketView setDefault(UUID websiteId, UUID websiteMarketId) {
         WebsiteMarket selected = requireOwned(websiteId, websiteMarketId);
         if (selected.getStatus() != WebsiteMarketStatus.ACTIVE) {
@@ -119,6 +138,7 @@ class DefaultWebsiteMarketAdminService implements WebsiteMarketAdminService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public void remove(UUID websiteId, UUID websiteMarketId) {
         WebsiteMarket websiteMarket = requireOwned(websiteId, websiteMarketId);
         if (websiteMarket.isPrimary()) {
@@ -137,36 +157,28 @@ class DefaultWebsiteMarketAdminService implements WebsiteMarketAdminService {
         websites.findById(websiteId).ifPresent(website -> website.setDefaultMarketId(marketId));
     }
 
-    private void validateActivation(WebsiteMarket websiteMarket) {
-        Market market = requireMarket(websiteMarket.getMarketId());
-        if (market.getStatus() != MarketStatus.ACTIVE) {
-            throw BusinessException.unprocessable("website_market.activation_incomplete",
-                "The assigned Market must be active");
-        }
-        if (countries.countByIdMarketId(market.getId()) == 0 || market.getDefaultCountry() == null
-                || !countries.existsByIdMarketIdAndIdCountryCode(market.getId(), market.getDefaultCountry())) {
-            throw BusinessException.unprocessable("website_market.activation_incomplete",
-                "The Market requires a supported default country");
-        }
-        validateExplicitDefaults(websiteMarket);
-    }
-
-    /** Phase 1 validates explicit overrides only; Phase 2 resolves inherited defaults centrally. */
-    private void validateExplicitDefaults(WebsiteMarket websiteMarket) {
-        if (websiteMarket.getDefaultCurrency() != null
-                && !currencies.findByIdWebsiteMarketIdOrderByIdCurrency(websiteMarket.getId()).isEmpty()
-                && !currencies.existsByIdWebsiteMarketIdAndIdCurrencyAndEnabledTrue(
-                    websiteMarket.getId(), websiteMarket.getDefaultCurrency())) {
-            throw BusinessException.unprocessable("website_market.default_currency_unsupported",
-                "The explicit default currency must be enabled for this Website Market");
-        }
-        if (websiteMarket.getDefaultLanguage() != null
-                && !languages.findByIdWebsiteMarketIdOrderByIdLocale(websiteMarket.getId()).isEmpty()
-                && !languages.existsByIdWebsiteMarketIdAndIdLocaleAndEnabledTrue(
-                    websiteMarket.getId(), websiteMarket.getDefaultLanguage())) {
-            throw BusinessException.unprocessable("website_market.default_language_unsupported",
-                "The explicit default language must be enabled for this Website Market");
-        }
+    /**
+     * Activation asks readiness, and asks it alone.
+     *
+     * <p>This used to run its own copy of the rules — market active, countries,
+     * default country, explicit default currency — while
+     * {@code WebsiteMarketReadinessService} ran another. Two implementations of
+     * "is this market usable" drift, and the drift shows up in front of an
+     * operator as a screen reporting a market ready and an activation refusing
+     * it, with nothing to say which is right.
+     *
+     * <p>Warnings do not block. They are the things an operator should see and
+     * may legitimately accept — no promotions configured, no products assigned
+     * yet — and treating them as refusals would make the report useless by
+     * making every field mandatory.
+     */
+    private void requireReady(UUID websiteMarketId) {
+        WebsiteMarketReadinessService.ReadinessReport report = readiness.evaluate(websiteMarketId);
+        if (report.ready()) return;
+        throw BusinessException.unprocessable("website_market.not_ready",
+            report.blockers().stream()
+                .map(WebsiteMarketReadinessService.ReadinessIssue::detail)
+                .collect(java.util.stream.Collectors.joining("; ")));
     }
 
     private WebsiteMarket requireOwned(UUID websiteId, UUID websiteMarketId) {

@@ -28,7 +28,7 @@ import java.util.UUID;
 public interface WebsiteResolver {
 
     /** Identity only; configuration is resolved separately and per market. */
-    record WebsiteRef(UUID id, UUID storeId, String code, String domain) {}
+    record WebsiteRef(UUID id, UUID storeId, UUID channelId, String code, String domain) {}
 
     /**
      * @param host the request's {@code Host}, with any port stripped by the caller
@@ -49,4 +49,20 @@ public interface WebsiteResolver {
      * engine actually saw.
      */
     Optional<WebsiteRef> resolveByPathPrefix(String prefix);
+
+    /**
+     * The website of a store that was named directly, for clients that speak
+     * {@code X-Store} rather than addressing a domain.
+     *
+     * <p>Exists so that those clients are not permanently market-blind: without
+     * it, naming a store resolves a store and stops, and every market, currency
+     * and price below it is unreachable.
+     *
+     * <p><b>Returns empty when the store has more than one live website.</b> Two
+     * websites on one store are two different storefronts — potentially different
+     * markets, currencies and assortments — and picking one by row order would
+     * quietly serve a shopper the wrong one. Ambiguity is reported as "no
+     * website", and the caller stays with the store-only context it had before.
+     */
+    Optional<WebsiteRef> resolveByStore(UUID storeId);
 }

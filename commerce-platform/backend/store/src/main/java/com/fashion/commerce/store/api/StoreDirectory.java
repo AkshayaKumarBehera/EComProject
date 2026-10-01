@@ -56,6 +56,25 @@ public class StoreDirectory {
      * Routing decides whether the rest of the URL exists; this only decides
      * whose catalogue it is read against.
      */
+    /**
+     * The store that owns this URL segment, and nothing else.
+     *
+     * <p>{@link #resolveByUrlPath} falls back to the default site, which is
+     * right when the path is the last thing left to try. It is wrong when the
+     * caller still has other signals to consider: a silent default there would
+     * outrank them and the request would answer as the wrong store.
+     */
+    public Optional<StoreRef> resolveByUrlPathExactly(String urlPath) {
+        if (urlPath == null || urlPath.isBlank()) return Optional.empty();
+        return jdbc.query("""
+            SELECT id, code, default_locale, default_currency
+              FROM store WHERE lower(url_path) = lower(?) AND active
+            """,
+            (rs, n) -> new StoreRef(rs.getObject("id", UUID.class), rs.getString("code"),
+                rs.getString("default_locale"), rs.getString("default_currency")),
+            urlPath.trim()).stream().findFirst();
+    }
+
     public Optional<StoreRef> resolveByUrlPath(String urlPath) {
         if (urlPath == null || urlPath.isBlank()) return defaultSite();
         return jdbc.query("""

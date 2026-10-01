@@ -36,14 +36,15 @@ public interface CommerceContextResolver {
      */
     record RequestSignals(String host, String pathPrefix, String storeCode,
                           String marketSelection, String customerMarketPreference,
-                          String currencySelection, String languageSelection) {
+                          String currencySelection, String languageSelection,
+                          String countrySelection) {
 
         public static RequestSignals ofHost(String host) {
-            return new RequestSignals(host, null, null, null, null, null, null);
+            return new RequestSignals(host, null, null, null, null, null, null, null);
         }
 
         public static RequestSignals ofStoreCode(String storeCode) {
-            return new RequestSignals(null, null, storeCode, null, null, null, null);
+            return new RequestSignals(null, null, storeCode, null, null, null, null, null);
         }
     }
 

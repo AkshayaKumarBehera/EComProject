@@ -51,6 +51,16 @@ public interface WebsiteMarketConfigurationService {
     List<AvailableView> availablePaymentMethods(UUID websiteId, UUID websiteMarketId);
     void setPaymentMethods(UUID websiteId, UUID websiteMarketId, List<Assignment> assignments);
 
+    /** Customer-facing payment methods (COD, CARD, UPI, ...), distinct from PSP accounts. */
+    record PaymentOptionView(String method, boolean prepaid, boolean enabled, int order,
+                             UUID merchantAccountId, boolean inherited) {}
+    record PaymentOptionAssignment(String method, boolean enabled, int order,
+                                   UUID merchantAccountId) {}
+    List<PaymentOptionView> paymentOptions(UUID websiteId, UUID websiteMarketId);
+    void setPaymentOptions(UUID websiteId, UUID websiteMarketId,
+                           List<PaymentOptionAssignment> assignments);
+    void resetPaymentOptions(UUID websiteId, UUID websiteMarketId);
+
     // ------------------------------------------------------------ delivery
 
     List<AssignmentView> deliveryMethods(UUID websiteId, UUID websiteMarketId);
