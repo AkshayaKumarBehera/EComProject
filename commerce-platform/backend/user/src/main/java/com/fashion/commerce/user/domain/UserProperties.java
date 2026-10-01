@@ -37,13 +37,12 @@ public record UserProperties(
      * anyone can forge a token — including one claiming the ADMIN role —
      * against any deployment still running it.
      *
-     * <p>Logged loudly rather than refused outright: this class has no way to
-     * tell a developer's laptop from a real deployment, and this codebase
-     * otherwise goes out of its way to let a fresh clone run with zero setup
-     * (see the media base-url default). Refusing to boot on the default would
-     * break that for everyone to stop the one deployment that never rotated it.
+     * <p>Logged loudly here rather than refused, so a fresh clone still runs with
+     * zero setup (see the media base-url default). This class cannot see which
+     * environment it is in; {@code UserSecurityConfig} can, and refuses to boot
+     * a production or staging deployment that is still using it.
      */
-    private static final String DEV_DEFAULT_JWT_SECRET =
+    public static final String DEV_DEFAULT_JWT_SECRET =
         "dev-only-secret-do-not-use-in-production-32ch";
 
     private static final Logger log = LoggerFactory.getLogger(UserProperties.class);
@@ -79,5 +78,10 @@ public record UserProperties(
                 ****************************************************************
                 """);
         }
+    }
+
+    /** True while the signing key is still the value checked into application.yml. */
+    public boolean usesDevelopmentDefaultSecret() {
+        return DEV_DEFAULT_JWT_SECRET.equals(jwtSecret);
     }
 }

@@ -182,11 +182,12 @@ class StaffIdentityIT extends AbstractIntegrationTest {
     void customer_token_is_not_staff() throws Exception {
         AuthTokens customer = shopper();
 
-        // Signed by the same key and perfectly valid — it simply carries no roles,
-        // so every guarded route refuses it.
+        // Signed by the same key and perfectly valid — it simply carries no roles
+        // and is not a staff principal, so every guarded route refuses it. That
+        // is a 403, not a 401: the caller is authenticated, just not as staff.
         mvc.perform(get("/staff/me")
                 .header("Authorization", "Bearer " + customer.accessToken()))
-            .andExpect(status().isUnauthorized());
+            .andExpect(status().isForbidden());
         mvc.perform(post("/admin/v1/catalog/products/X/publish")
                 .header("Authorization", "Bearer " + customer.accessToken())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"storeCode\":\"IN-WEB\"}"))
@@ -334,5 +335,31 @@ class StaffIdentityIT extends AbstractIntegrationTest {
             .andExpect(status().isForbidden());
         mvc.perform(get("/staff/operators"))
             .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("a shopper's token cannot reach routes open to every operator")
+    void any_operator_routes_refuse_a_shopper_token() throws Exception {
+        // The dashboard and /staff/me need no particular role, only a staff
+        // principal. A customer token is signed with the same key and is just as
+        // "authenticated", so being signed in must not be enough on its own.
+        String secret = environment.getRequiredProperty("commerce.user.jwt-secret");
+        var claims = new com.nimbusds.jwt.JWTClaimsSet.Builder()
+            .subject(UUID.randomUUID().toString())
+            .claim("typ", "customer")
+            .issueTime(new java.util.Date())
+            .expirationTime(new java.util.Date(System.currentTimeMillis() + 600_000))
+            .build();
+        var jwt = new com.nimbusds.jwt.SignedJWT(
+            new com.nimbusds.jose.JWSHeader(com.nimbusds.jose.JWSAlgorithm.HS256), claims);
+        jwt.sign(new com.nimbusds.jose.crypto.MACSigner(
+            secret.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+
+        mvc.perform(get("/admin/v1/dashboard").header("Authorization", "Bearer " + jwt.serialize()))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/admin/v1/environment").header("Authorization", "Bearer " + jwt.serialize()))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/staff/me").header("Authorization", "Bearer " + jwt.serialize()))
+            .andExpect(status().isForbidden());
     }
 }
