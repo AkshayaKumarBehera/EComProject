@@ -38,7 +38,8 @@ class GstThresholdIT extends AbstractIntegrationTest {
     }
 
     private BigDecimal rateFor(String amount) {
-        return tax.onGrossLine(apparel, Money.of(amount, "INR"), Instant.now()).rate();
+        return tax.onGrossLine(apparel, Money.of(amount, "INR"),
+            new TaxCalculator.Destination("IN", null), Instant.now()).rate();
     }
 
     @Test
@@ -63,7 +64,8 @@ class GstThresholdIT extends AbstractIntegrationTest {
     @Test
     @DisplayName("tax is extracted from a gross price, and net + tax == gross")
     void extracts_from_gross() {
-        TaxBreakdown b = tax.onGrossLine(apparel, Money.of("1120.00", "INR"), Instant.now());
+        TaxBreakdown b = tax.onGrossLine(apparel, Money.of("1120.00", "INR"),
+            new TaxCalculator.Destination("IN", null), Instant.now());
         assertThat(b.rate()).isEqualByComparingTo("0.1200");
         assertThat(b.net().amount()).isEqualByComparingTo("1000.00");
         assertThat(b.tax().amount()).isEqualByComparingTo("120.00");
@@ -73,7 +75,8 @@ class GstThresholdIT extends AbstractIntegrationTest {
     @Test
     @DisplayName("an unknown tax class is zero-rated rather than throwing")
     void unknown_class_is_zero_rated() {
-        TaxBreakdown b = tax.onGrossLine(UUID.randomUUID(), Money.of("500", "INR"), Instant.now());
+        TaxBreakdown b = tax.onGrossLine(UUID.randomUUID(), Money.of("500", "INR"),
+            new TaxCalculator.Destination("IN", null), Instant.now());
         assertThat(b.rate()).isEqualByComparingTo("0");
         assertThat(b.tax().amount()).isEqualByComparingTo("0.00");
     }

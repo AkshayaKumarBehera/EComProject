@@ -62,6 +62,21 @@ class CatalogBrowseIT extends AbstractIntegrationTest {
         name("women", "Women"); name("women-clothing", "Clothing");
         name("kurtas", "Kurtas"); name("sarees", "Sarees");
         name("women-collections", "Collections"); name("festive", "Festive Edit");
+
+        // Navigation lists what this store sells, so the leaves need something
+        // in them for their ancestors to appear. Deliberately unpriced: a
+        // listing requires a public price and so ignores these, which keeps
+        // every product-count assertion below reading exactly as it did.
+        stockOnly("kurtas", "NAV-KURTA");
+        stockOnly("sarees", "NAV-SAREE");
+        stockOnly("festive", "NAV-FESTIVE");
+    }
+
+    /** In the menu, absent from listings — published but carrying no price. */
+    private void stockOnly(String categoryCode, String productCode) {
+        fixtures.product(productCode);
+        categories.assignProduct(productCode, categoryCode);
+        publishing.publish(productCode, "IN-WEB");
     }
 
     private void name(String code, String label) {
@@ -89,7 +104,7 @@ class CatalogBrowseIT extends AbstractIntegrationTest {
     @Test
     @DisplayName("the tree nests departments, groups and garment types")
     void tree_is_three_levels() {
-        List<CategoryNode> tree = navigation.navigationTree("en-IN");
+        List<CategoryNode> tree = navigation.navigationTree(storeId, "en-IN");
 
         assertThat(tree).extracting(CategoryNode::code).contains("women");
         CategoryNode women = tree.stream().filter(n -> n.code().equals("women")).findFirst().orElseThrow();
@@ -107,7 +122,7 @@ class CatalogBrowseIT extends AbstractIntegrationTest {
     @Test
     @DisplayName("each node carries the path taken to reach it")
     void nodes_carry_their_path() {
-        CategoryNode kurtas = navigation.category("kurtas", "en-IN").orElseThrow();
+        CategoryNode kurtas = navigation.category("kurtas", storeId, "en-IN").orElseThrow();
 
         assertThat(kurtas.path())
             .as("breadcrumbs and canonical URLs need the route, which the graph alone cannot give")
@@ -117,7 +132,7 @@ class CatalogBrowseIT extends AbstractIntegrationTest {
     @Test
     @DisplayName("breadcrumb runs from the root down to the category")
     void breadcrumb_is_ordered() {
-        assertThat(navigation.breadcrumb("kurtas", "en-IN"))
+        assertThat(navigation.breadcrumb("kurtas", storeId, "en-IN"))
             .extracting(CategoryNode::code)
             .containsExactly("women", "women-clothing", "kurtas");
     }
@@ -127,8 +142,12 @@ class CatalogBrowseIT extends AbstractIntegrationTest {
     void missing_translation_falls_back() {
         categories.create("untranslated");
         categories.addParent("untranslated", "women");
+        // Stocked, because an empty category is not in this store's menu at all
+        // — and a category that never appears cannot demonstrate how its name
+        // degrades when it does.
+        stockOnly("untranslated", "NAV-UNTRANSLATED");
 
-        CategoryNode node = navigation.category("untranslated", "en-IN").orElseThrow();
+        CategoryNode node = navigation.category("untranslated", storeId, "en-IN").orElseThrow();
         assertThat(node.name()).isEqualTo("untranslated");
     }
 

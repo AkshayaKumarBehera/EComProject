@@ -58,6 +58,7 @@ public class StoreOperationsService {
     private final WebsiteDomainService domains;
     private final WebsiteLocalizationService localization;
     private final WebsiteProductPublishingService websiteCatalog;
+    private final com.fashion.commerce.catalog.api.CategoryNavigationService categoryNavigation;
     private final ProductQueryService products;
     private final StoreChannelService channels;
     private final StoreWarehouseService warehouses;
@@ -68,6 +69,7 @@ public class StoreOperationsService {
                            StoreLocationService locations, WebsiteDomainService domains,
                            WebsiteLocalizationService localization,
                            WebsiteProductPublishingService websiteCatalog,
+                           com.fashion.commerce.catalog.api.CategoryNavigationService categoryNavigation,
                            ProductQueryService products, StoreChannelService channels,
                            StoreWarehouseService warehouses, WebsiteCommerceMethodsService commerceMethods,
                            StaffAudit audit) {
@@ -77,6 +79,7 @@ public class StoreOperationsService {
         this.domains = domains;
         this.localization = localization;
         this.websiteCatalog = websiteCatalog;
+        this.categoryNavigation = categoryNavigation;
         this.products = products;
         this.channels = channels;
         this.warehouses = warehouses;
@@ -500,5 +503,40 @@ public class StoreOperationsService {
     @Transactional
     public DeliveryMethodView setDeliveryMethodEnabled(UUID deliveryMethodId, boolean enabled) {
         return commerceMethods.setDeliveryMethodEnabled(deliveryMethodId, enabled);
+    }
+
+    // ------------------------------------------------------------ navigation
+
+    public List<com.fashion.commerce.catalog.api.CategoryNavigationService.NavigationOverride>
+            listNavigationOverrides(UUID storeId) {
+        return categoryNavigation.overridesFor(storeId);
+    }
+
+    public List<com.fashion.commerce.catalog.api.CategoryNavigationService.NavigationStanding>
+            listNavigationStanding(UUID storeId, String locale) {
+        return categoryNavigation.standingFor(storeId, locale);
+    }
+
+    @Transactional
+    public void showInNavigation(UUID storeId, String categoryCode) {
+        String actor = com.fashion.commerce.shared.security.CurrentStaff.require().email();
+        categoryNavigation.show(categoryCode, storeId, actor);
+        audit.record("STORE_NAVIGATION_SHOWN", "STORE", storeId.toString(),
+            Map.of("categoryCode", categoryCode));
+    }
+
+    @Transactional
+    public void hideFromNavigation(UUID storeId, String categoryCode) {
+        String actor = com.fashion.commerce.shared.security.CurrentStaff.require().email();
+        categoryNavigation.hide(categoryCode, storeId, actor);
+        audit.record("STORE_NAVIGATION_HIDDEN", "STORE", storeId.toString(),
+            Map.of("categoryCode", categoryCode));
+    }
+
+    @Transactional
+    public void deriveNavigation(UUID storeId, String categoryCode) {
+        categoryNavigation.derive(categoryCode, storeId);
+        audit.record("STORE_NAVIGATION_DERIVED", "STORE", storeId.toString(),
+            Map.of("categoryCode", categoryCode));
     }
 }

@@ -3,6 +3,7 @@ package com.fashion.commerce.it;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.cache.CacheManager;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -92,6 +93,7 @@ public abstract class AbstractIntegrationTest {
     }
 
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private CacheManager caches;
 
     protected TestFixtures fixtures;
 
@@ -99,5 +101,28 @@ public abstract class AbstractIntegrationTest {
     void resetFixtures() {
         fixtures = new TestFixtures(jdbc);
         fixtures.reset();
+        evictCaches();
+    }
+
+    /**
+     * Drops every cache, because {@link TestFixtures#reset()} has just deleted
+     * the rows they were built from.
+     *
+     * <p>Caches are not transactional and know nothing about a truncated table:
+     * left alone, one test's cached market list is served to the next, which
+     * then resolves a WebsiteMarket id whose row no longer exists. That is not a
+     * quirk of the test harness — it is the same property that makes an
+     * out-of-band change to these tables invisible until the TTL expires, which
+     * is why {@code CommerceConfigurationCaches} has one.
+     *
+     * <p>Also call this directly after changing configuration with raw SQL
+     * mid-test. The store module's own services evict on every write; a bare
+     * {@code UPDATE website SET status = …} deliberately does not.
+     */
+    protected void evictCaches() {
+        for (String name : caches.getCacheNames()) {
+            var cache = caches.getCache(name);
+            if (cache != null) cache.clear();
+        }
     }
 }

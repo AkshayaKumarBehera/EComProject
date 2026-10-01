@@ -164,4 +164,19 @@ class MarketSearchIT extends AbstractIntegrationTest {
         assertThat(searchIn(null, "kurta").hits()).extracting(SearchHit::code)
             .containsExactlyInAnyOrder("KEPT-KURTA", "GONE-KURTA");
     }
+
+    @Test
+    @DisplayName("search replaces the index projection with the authored market price")
+    void search_uses_live_market_currency_price() {
+        UUID variantId = jdbc.queryForObject(
+            "SELECT id FROM product_variant WHERE product_id = ? LIMIT 1", UUID.class, keptProduct);
+        tx.executeWithoutResult(s -> prices.save(
+            PriceRow.forVariant(variantId, "GBP", new BigDecimal("49")).market(uk)));
+
+        SearchResult result = search.search(new SearchQuery(storeId, uk, "GBP", "kurta", null,
+            Map.of(), null, null, null, null, null, 0, 24));
+
+        assertThat(result.hits()).hasSize(1);
+        assertThat(result.hits().getFirst().priceFrom()).isEqualByComparingTo("49");
+    }
 }

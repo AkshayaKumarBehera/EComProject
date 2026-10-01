@@ -42,7 +42,8 @@ class WebsiteAdminController {
         @NotBlank String defaultLocale, @NotBlank String defaultCurrency,
         @NotBlank String country, String region, String timezone,
         String contactEmail, String contactPhone, UUID logoMediaId, UUID faviconMediaId,
-        String seoTitle, String seoDescription,
+        /** Null or blank inherits the store's theme. */
+        String themeCode, String seoTitle, String seoDescription,
         boolean checkoutEnabled, boolean guestCheckoutEnabled, boolean customerRegistrationEnabled) {}
 
     @PostMapping("/admin/v1/stores/{storeId}/websites")
@@ -51,7 +52,8 @@ class WebsiteAdminController {
             request.websiteType(), request.domain(), request.baseUrl(), request.secureUrl(),
             request.defaultLocale(), request.defaultCurrency(), request.country(), request.region(),
             request.timezone(), request.contactEmail(), request.contactPhone(), request.logoMediaId(),
-            request.faviconMediaId(), request.seoTitle(), request.seoDescription(),
+            request.faviconMediaId(), request.themeCode(), request.seoTitle(),
+            request.seoDescription(),
             request.checkoutEnabled(), request.guestCheckoutEnabled(), request.customerRegistrationEnabled()));
     }
 
@@ -66,7 +68,8 @@ class WebsiteAdminController {
         @NotBlank String defaultLocale, @NotBlank String defaultCurrency,
         @NotBlank String country, String region, String timezone,
         String contactEmail, String contactPhone, UUID logoMediaId, UUID faviconMediaId,
-        String seoTitle, String seoDescription,
+        /** Null or blank inherits the store's theme. */
+        String themeCode, String seoTitle, String seoDescription,
         boolean checkoutEnabled, boolean guestCheckoutEnabled, boolean customerRegistrationEnabled) {}
 
     @PutMapping("/admin/v1/websites/{websiteId}")
@@ -75,7 +78,8 @@ class WebsiteAdminController {
             request.name(), request.websiteType(), request.domain(), request.baseUrl(),
             request.secureUrl(), request.defaultLocale(), request.defaultCurrency(), request.country(),
             request.region(), request.timezone(), request.contactEmail(), request.contactPhone(),
-            request.logoMediaId(), request.faviconMediaId(), request.seoTitle(), request.seoDescription(),
+            request.logoMediaId(), request.faviconMediaId(), request.themeCode(), request.seoTitle(),
+            request.seoDescription(),
             request.checkoutEnabled(), request.guestCheckoutEnabled(), request.customerRegistrationEnabled()));
     }
 

@@ -1,9 +1,12 @@
 package com.fashion.commerce.it;
 
+import com.fashion.commerce.catalog.api.CategoryService;
+import com.fashion.commerce.catalog.api.MarketAssortmentService;
+import com.fashion.commerce.catalog.api.ProductListingService;
+import com.fashion.commerce.catalog.api.ProductPublishingService;
 import com.fashion.commerce.catalog.api.ProductQueryService;
-import com.fashion.commerce.catalog.domain.ProductMarket;
-import com.fashion.commerce.catalog.domain.ProductMarketId;
-import com.fashion.commerce.catalog.persistence.ProductMarketRepository;
+import com.fashion.commerce.pricing.domain.PriceRow;
+import com.fashion.commerce.pricing.persistence.PriceRowRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -11,148 +14,130 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.time.Instant;
-import java.util.List;
+import java.math.BigDecimal;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * §6's requirement: one product, three markets, different availability.
+ * What a market does and does not sell.
  *
- * <pre>
- *   Classic Linen Shirt   IN → ACTIVE
- *                         US → ACTIVE
- *                         GB → INACTIVE
- * </pre>
+ * <p>Assortment only subtracts. A {@code product_market} row can take a product
+ * out of one country, never put one in that the store has not published — so a
+ * misconfigured market can hide something that should have sold, which is
+ * recoverable, but can never expose something unreleased, which is not.
  *
- * <p>One product record throughout. Forking it per market would fork its copy,
- * media, reviews and taxonomy too, and they would drift within a season.
+ * <p>Absence means available. That is what made the table adoptable: every
+ * product stayed as visible as it was until somebody withdrew it somewhere
+ * deliberately, and restoring deletes the row rather than flipping it back.
  */
 class MarketAssortmentIT extends AbstractIntegrationTest {
 
+    @Autowired MarketAssortmentService assortment;
     @Autowired ProductQueryService products;
-    @Autowired ProductMarketRepository productMarkets;
+    @Autowired ProductListingService listings;
+    @Autowired CategoryService categories;
+    @Autowired ProductPublishingService publishing;
+    @Autowired PriceRowRepository prices;
     @Autowired TransactionTemplate tx;
     @Autowired JdbcTemplate jdbc;
 
     UUID storeId;
+    UUID ukMarket;
     UUID productId;
-    UUID india;
-    UUID usa;
-    UUID uk;
 
     @BeforeEach
     void world() {
         storeId = fixtures.store("ASSORT-STORE");
-        productId = fixtures.product("LINEN-SHIRT");
-        jdbc.update("INSERT INTO product_store (product_id, store_id, visible) VALUES (?,?,true)",
-            productId, storeId);
+        categories.create("assort-cat");
+        productId = fixtures.product("ASSORT-SHIRT");
+        UUID sku = fixtures.variant(productId, "ASSORT-SHIRT-M");
+        categories.assignProduct("ASSORT-SHIRT", "assort-cat");
+        tx.executeWithoutResult(s -> prices.save(
+            PriceRow.forVariant(sku, "INR", new BigDecimal("1999"))));
+        tx.executeWithoutResult(s -> publishing.publish("ASSORT-SHIRT", "ASSORT-STORE"));
 
-        india = market("AS-IN", "IN");
-        usa   = market("AS-US", "US");
-        uk    = market("AS-GB", "GB");
-    }
-
-    private UUID market(String code, String country) {
-        return jdbc.queryForObject("""
+        ukMarket = jdbc.queryForObject("""
             INSERT INTO market (code, name, status, country, tax_regime, url_prefix)
-            VALUES (?, ?, 'ACTIVE', ?, 'NONE', ?) RETURNING id
-            """, UUID.class, code, code, country, code.toLowerCase());
+            VALUES ('ASSORT-GB', 'UK', 'ACTIVE', 'GB', 'NONE', 'assort-gb') RETURNING id
+            """, UUID.class);
     }
 
-    private void withdraw(UUID marketId) {
-        tx.executeWithoutResult(s -> {
-            ProductMarket row = new ProductMarket(new ProductMarketId(productId, marketId));
-            row.withdraw("merchandiser@example.com", Instant.now());
-            productMarkets.save(row);
-        });
-    }
-
-    @Test
-    @DisplayName("one product, available in two markets and withdrawn in the third")
-    void availability_differs_by_market() {
-        withdraw(uk);
-
-        assertThat(products.findByCodeInMarket("LINEN-SHIRT", storeId, india)).isPresent();
-        assertThat(products.findByCodeInMarket("LINEN-SHIRT", storeId, usa)).isPresent();
-        assertThat(products.findByCodeInMarket("LINEN-SHIRT", storeId, uk))
-            .as("withdrawn in the UK reads as absent, not as present-but-unbuyable")
-            .isEmpty();
+    private boolean listedInUk() {
+        return listings.inCategoryForMarket("assort-cat", storeId, ukMarket, "INR", "en-IN",
+                new com.fashion.commerce.catalog.api.ProductFilter(java.util.Map.of(), null, null, null),
+                "newest", 0, 20)
+            .items().stream().anyMatch(i -> i.code().equals("ASSORT-SHIRT"));
     }
 
     @Test
-    @DisplayName("a withdrawn product is indistinguishable from one that does not exist")
-    void withdrawal_is_not_probeable() {
-        withdraw(uk);
-
-        // Both are Optional.empty(), so a caller cannot tell "exists but not sold
-        // here" from "no such product" — which is what stops an unreleased style
-        // being confirmed by probing a market that does not carry it.
-        assertThat(products.findByCodeInMarket("LINEN-SHIRT", storeId, uk))
-            .isEqualTo(products.findByCodeInMarket("NO-SUCH-CODE", storeId, uk));
-    }
-
-    @Test
-    @DisplayName("a market row cannot publish something the store has not")
-    void market_cannot_grant_availability() {
-        UUID unpublished = fixtures.product("UNPUBLISHED-SHIRT");
-        // Deliberately available in the market, but never published to the store.
-        tx.executeWithoutResult(s ->
-            productMarkets.save(new ProductMarket(new ProductMarketId(unpublished, india))));
-
-        assertThat(products.findByCodeInMarket("UNPUBLISHED-SHIRT", storeId, india))
-            .as("availability is store-visible AND NOT withdrawn — a market only ever subtracts")
-            .isEmpty();
-    }
-
-    @Test
-    @DisplayName("no market row means available, so existing catalogues are unaffected")
+    @DisplayName("a product is in every market until somebody takes it out")
     void absence_means_available() {
-        assertThat(productMarkets.findByIdMarketId(india)).isEmpty();
-        assertThat(products.findByCodeInMarket("LINEN-SHIRT", storeId, india)).isPresent();
+        assertThat(listedInUk()).isTrue();
+        assertThat(products.assortmentInMarket(ukMarket, 0, 20, "ASSORT-SHIRT").items())
+            .singleElement()
+            .satisfies(row -> assertThat(row.visible())
+                .as("no product_market row at all, and still sold here")
+                .isTrue());
     }
 
     @Test
-    @DisplayName("a null market resolves store-wide, as every caller meant before markets")
-    void null_market_is_store_wide() {
-        withdraw(uk);
+    @DisplayName("withdrawing removes it from that market's listing")
+    void withdrawing_hides_it_in_that_market() {
+        assortment.withdraw("ASSORT-SHIRT", ukMarket, "merchandiser@example.com");
 
-        assertThat(products.findByCodeInMarket("LINEN-SHIRT", storeId, null))
-            .as("the legacy path must keep meaning what it meant")
-            .isPresent();
-        assertThat(products.findByCodeInStore("LINEN-SHIRT", storeId)).isPresent();
+        assertThat(listedInUk())
+            .as("the grid, its total and its facets share one definition of sellable")
+            .isFalse();
+        assertThat(products.assortmentInMarket(ukMarket, 0, 20, "ASSORT-SHIRT").items())
+            .singleElement().satisfies(row -> assertThat(row.visible()).isFalse());
     }
 
     @Test
-    @DisplayName("bulk withdrawal lookup returns only what is actually withdrawn")
-    void bulk_lookup_returns_withdrawals_only() {
-        UUID other = fixtures.product("OTHER-SHIRT");
-        jdbc.update("INSERT INTO product_store (product_id, store_id, visible) VALUES (?,?,true)",
-            other, storeId);
-        withdraw(uk);
+    @DisplayName("who withdrew it, and when, is recorded")
+    void withdrawal_names_somebody() {
+        assortment.withdraw("ASSORT-SHIRT", ukMarket, "merchandiser@example.com");
 
-        assertThat(products.withdrawnInMarket(uk, List.of(productId, other)))
-            .containsExactly(productId);
-        assertThat(products.withdrawnInMarket(india, List.of(productId, other)))
-            .isEmpty();
-        assertThat(products.withdrawnInMarket(null, List.of(productId)))
-            .as("no market, nothing withdrawn")
-            .isEmpty();
+        // "Why is this missing in the UK" is asked weeks later, and the answer
+        // has to name a person rather than shrug.
+        assertThat(jdbc.queryForObject(
+                "SELECT withdrawn_by FROM product_market WHERE product_id = ? AND market_id = ?",
+                String.class, productId, ukMarket))
+            .isEqualTo("merchandiser@example.com");
+        assertThat(jdbc.queryForObject(
+                "SELECT withdrawn_at IS NOT NULL FROM product_market WHERE product_id = ? AND market_id = ?",
+                Boolean.class, productId, ukMarket)).isTrue();
     }
 
     @Test
-    @DisplayName("restoring a withdrawn product brings it back")
-    void withdrawal_is_reversible() {
-        withdraw(uk);
-        assertThat(products.findByCodeInMarket("LINEN-SHIRT", storeId, uk)).isEmpty();
+    @DisplayName("restoring deletes the row rather than flipping it back")
+    void restoring_removes_the_row() {
+        assortment.withdraw("ASSORT-SHIRT", ukMarket, "merchandiser@example.com");
+        assortment.restore("ASSORT-SHIRT", ukMarket);
 
-        tx.executeWithoutResult(s -> {
-            ProductMarket row = productMarkets.findById(new ProductMarketId(productId, uk)).orElseThrow();
-            row.restore();
-            productMarkets.save(row);
-        });
+        assertThat(listedInUk()).isTrue();
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM product_market WHERE product_id = ? AND market_id = ?",
+                Integer.class, productId, ukMarket))
+            .as("an available=true row would say the same thing a second way, "
+              + "and the two would have to agree forever")
+            .isZero();
+    }
 
-        assertThat(products.findByCodeInMarket("LINEN-SHIRT", storeId, uk)).isPresent();
+    @Test
+    @DisplayName("withdrawal is per market, not global")
+    void other_markets_are_untouched() {
+        UUID auMarket = jdbc.queryForObject("""
+            INSERT INTO market (code, name, status, country, tax_regime, url_prefix)
+            VALUES ('ASSORT-AU', 'AU', 'ACTIVE', 'AU', 'NONE', 'assort-au') RETURNING id
+            """, UUID.class);
+        assortment.withdraw("ASSORT-SHIRT", ukMarket, "merchandiser@example.com");
+
+        assertThat(listings.inCategoryForMarket("assort-cat", storeId, auMarket, "INR", "en-IN",
+                    new com.fashion.commerce.catalog.api.ProductFilter(java.util.Map.of(), null, null, null),
+                    "newest", 0, 20)
+                .items())
+            .as("taking something out of the UK must not empty Australia")
+            .isNotEmpty();
     }
 }

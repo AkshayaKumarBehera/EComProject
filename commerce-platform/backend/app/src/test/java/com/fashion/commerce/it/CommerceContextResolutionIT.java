@@ -14,7 +14,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.fashion.commerce.shared.error.BusinessException;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Host → Website → Market → CommerceContext, and the refusals along the way.
@@ -159,25 +162,135 @@ class CommerceContextResolutionIT extends AbstractIntegrationTest {
     @DisplayName("a website that is not active is unreachable even on the right host")
     void inactive_website_is_unreachable() {
         jdbc.update("UPDATE website SET status = 'INACTIVE' WHERE id = ?", websiteId);
+        // Raw SQL evicts nothing — only the store module's own services do. The
+        // TTL would eventually cover this in production; a test must not wait for
+        // it, and saying so here is more honest than a status change that looks
+        // like it propagated on its own.
+        evictCaches();
+
         assertThat(contexts.resolve(RequestSignals.ofHost("www.myfashion.com"))).isEmpty();
     }
 
     @Test
-    @DisplayName("the legacy X-Store path still resolves a store and reports no market")
-    void legacy_store_code_path_is_preserved() {
+    @DisplayName("the host decides the website, even when X-Store names the same store")
+    void host_is_authoritative() {
+        CommerceContext context = contexts.resolve(new RequestSignals(
+                "www.myfashion.com", null, "GLOBAL-FASHION", null, null, null, null, null))
+            .orElseThrow();
+
+        // X-Store used to win outright, which meant a store owning several
+        // websites resolved no website at all. The host is the better evidence:
+        // it is what the customer and the search engine actually saw.
+        assertThat(context.websiteId()).isEqualTo(websiteId);
+        assertThat(context.marketCode()).isEqualTo("GF-INDIA");
+    }
+
+    @Test
+    @DisplayName("a host and an X-Store naming different stores is refused, not reinterpreted")
+    void a_contradictory_store_header_is_refused() {
+        fixtures.store("SOMEONE-ELSE");
+        evictCaches();
+
+        // Both values came from the caller and there is no way to tell which is
+        // the mistake, so picking either would be guessing — and guessing here
+        // means serving one brand's catalogue under another brand's domain.
+        assertThatThrownBy(() -> contexts.resolve(new RequestSignals(
+                "www.myfashion.com", null, "SOMEONE-ELSE", null, null, null, null, null)))
+            .isInstanceOf(BusinessException.class)
+            .hasMessageContaining("does not own this site");
+    }
+
+    @Test
+    @DisplayName("one store with several websites keeps its markets, chosen by host")
+    void several_websites_resolve_by_host() {
+        UUID second = jdbc.queryForObject("""
+            INSERT INTO website (store_id, code, name, domain, base_url, country, status,
+                                 default_currency, default_locale)
+            VALUES (?, 'GLOBAL-WEB-B', 'Outlet', 'outlet.myfashion.com',
+                    'https://outlet.myfashion.com', 'IN', 'ACTIVE', NULL, NULL) RETURNING id
+            """, UUID.class, storeId);
+        UUID outletMarket = jdbc.queryForObject("""
+            INSERT INTO market (code, name, status, country, tax_regime, url_prefix)
+            VALUES ('GF-OUTLET', 'Outlet', 'ACTIVE', 'IN', 'NONE', 'gf-outlet') RETURNING id
+            """, UUID.class);
+        jdbc.update("INSERT INTO market_country (market_id, country_code, is_default) VALUES (?,'IN',true)",
+            outletMarket);
+        UUID outletAssignment = jdbc.queryForObject("""
+            INSERT INTO website_market (website_id, market_id, status, is_default, default_currency)
+            VALUES (?, ?, 'ACTIVE', true, 'INR') RETURNING id
+            """, UUID.class, second, outletMarket);
+        jdbc.update("""
+            INSERT INTO website_market_currency (website_market_id, currency, enabled, is_default)
+            VALUES (?, 'INR', true, true)
+            """, outletAssignment);
+        jdbc.update("""
+            INSERT INTO website_market_language (website_market_id, locale, enabled, is_default)
+            VALUES (?, 'en-IN', true, true)
+            """, outletAssignment);
+        evictCaches();
+
+        // Before host-first precedence this store resolved no website at all —
+        // resolveByStore refuses to choose between two — so both sites lost their
+        // markets. The domain now picks, and each keeps its own.
+        assertThat(contexts.resolve(RequestSignals.ofHost("www.myfashion.com")).orElseThrow()
+            .marketCode()).isEqualTo("GF-INDIA");
+        assertThat(contexts.resolve(RequestSignals.ofHost("outlet.myfashion.com")).orElseThrow()
+            .marketCode()).isEqualTo("GF-OUTLET");
+    }
+
+    @Test
+    @DisplayName("X-Store resolves the store's own market, so those clients are not market-blind")
+    void store_code_path_reaches_the_market() {
         Optional<CommerceContext> context =
             contexts.resolve(RequestSignals.ofStoreCode("GLOBAL-FASHION"));
 
         assertThat(context).isPresent();
         assertThat(context.get().storeCode()).isEqualTo("GLOBAL-FASHION");
+        // The header still names a store and nothing else picks a website. It is
+        // the store's single live website that continues the chain — without
+        // that, every X-Store client would be locked out of markets entirely,
+        // and the storefront sends this header on every call.
+        assertThat(context.get().hasMarket()).isTrue();
+        assertThat(context.get().marketCode()).isEqualTo("GF-INDIA");
+    }
+
+    @Test
+    @DisplayName("a store with no website still resolves, with no market")
+    void store_code_path_without_a_website_is_store_only() {
+        fixtures.store("NO-WEBSITE-STORE");
+
+        Optional<CommerceContext> context =
+            contexts.resolve(RequestSignals.ofStoreCode("NO-WEBSITE-STORE"));
+
+        assertThat(context).isPresent();
+        // The pre-market behaviour verbatim: a deployment that has not configured
+        // websites must keep working exactly as it did.
+        assertThat(context.get().hasMarket()).isFalse();
+    }
+
+    @Test
+    @DisplayName("a store with two websites resolves no market rather than picking one")
+    void two_websites_is_ambiguous_not_arbitrary() {
+        jdbc.update("""
+            INSERT INTO website (store_id, code, name, domain, base_url, country, status)
+            VALUES (?, 'GLOBAL-WEB-2', 'Second', 'second.myfashion.com',
+                    'https://second.myfashion.com', 'IN', 'ACTIVE')
+            """, storeId);
+        evictCaches();   // inserted with raw SQL, so nothing evicted it
+
+        Optional<CommerceContext> context =
+            contexts.resolve(RequestSignals.ofStoreCode("GLOBAL-FASHION"));
+
+        assertThat(context).isPresent();
         assertThat(context.get().hasMarket())
-            .as("a store code names a store; callers needing a market must check, not assume")
+            .as("two websites are two storefronts; picking one by row order would "
+                + "quietly serve the wrong assortment and the wrong prices")
             .isFalse();
     }
 
     private CommerceContext resolve(String marketSelection) {
         return contexts.resolve(new RequestSignals("www.myfashion.com", null, null,
-                marketSelection, null, null, null))
+                marketSelection, null, null, null, null))
             .orElseThrow(() -> new AssertionError("expected a resolved context"));
     }
 }

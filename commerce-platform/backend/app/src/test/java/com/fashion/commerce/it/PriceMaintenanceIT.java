@@ -28,6 +28,13 @@ import static org.assertj.core.api.Assertions.*;
  */
 class PriceMaintenanceIT extends AbstractIntegrationTest {
 
+    /** The row's current version — what a screen that had just loaded it would send. */
+    private long versionOf(java.util.UUID priceRowId) {
+        return jdbc.queryForObject("SELECT row_version FROM price_row WHERE id = ?",
+            Long.class, priceRowId);
+    }
+
+
     @Autowired PriceMaintenanceService prices;
     @Autowired PriceResolver resolver;
     @Autowired TransactionTemplate tx;
@@ -132,7 +139,8 @@ class PriceMaintenanceIT extends AbstractIntegrationTest {
         UUID row = tx.execute(s -> prices.priceVariant(large, rupees("1499", "2199")));
 
         assertThatThrownBy(() -> tx.executeWithoutResult(s ->
-            prices.reprice(row, new BigDecimal("2999"), new BigDecimal("2199"))))
+            prices.reprice(row, versionOf(row), new BigDecimal("2999"), new BigDecimal("2199"),
+                "test@example.com")))
             .isInstanceOf(BusinessException.class);
         assertThat(resolved(large)).isEqualByComparingTo("1499");
     }
@@ -221,7 +229,7 @@ class PriceMaintenanceIT extends AbstractIntegrationTest {
     void withdraw_closes_the_window() {
         UUID row = tx.execute(s -> prices.priceVariant(large, rupees("1499", "2199")));
 
-        tx.executeWithoutResult(s -> prices.withdraw(row));
+        tx.executeWithoutResult(s -> prices.withdraw(row, versionOf(row), "test@example.com"));
 
         assertThat(resolved(large)).as("no longer sellable at that price").isNull();
         assertThat(jdbc.queryForObject(
@@ -234,7 +242,7 @@ class PriceMaintenanceIT extends AbstractIntegrationTest {
     @DisplayName("withdrawing frees the slot for a new price")
     void withdrawn_price_stops_blocking() {
         UUID row = tx.execute(s -> prices.priceVariant(large, rupees("1499", "2199")));
-        tx.executeWithoutResult(s -> prices.withdraw(row));
+        tx.executeWithoutResult(s -> prices.withdraw(row, versionOf(row), "test@example.com"));
 
         assertThatNoException().isThrownBy(() -> tx.executeWithoutResult(s ->
             prices.priceVariant(large, rupees("1299", "2199"))));
@@ -244,11 +252,11 @@ class PriceMaintenanceIT extends AbstractIntegrationTest {
     @DisplayName("withdrawing twice does not move the end date backwards")
     void withdraw_is_idempotent() {
         UUID row = tx.execute(s -> prices.priceVariant(large, rupees("1499", "2199")));
-        tx.executeWithoutResult(s -> prices.withdraw(row));
+        tx.executeWithoutResult(s -> prices.withdraw(row, versionOf(row), "test@example.com"));
         Instant first = jdbc.queryForObject(
             "SELECT valid_to FROM price_row WHERE id = ?", Instant.class, row);
 
-        tx.executeWithoutResult(s -> prices.withdraw(row));
+        tx.executeWithoutResult(s -> prices.withdraw(row, versionOf(row), "test@example.com"));
 
         // Otherwise a repeated call rewrites history for a window already closed.
         assertThat(jdbc.queryForObject(
@@ -291,9 +299,9 @@ class PriceMaintenanceIT extends AbstractIntegrationTest {
     @DisplayName("withdrawal and repricing announce too")
     void withdraw_and_reprice_announce() {
         UUID row = tx.execute(s -> prices.priceVariant(large, rupees("1499", "2199")));
-        tx.executeWithoutResult(s -> prices.reprice(row, new BigDecimal("1399"),
-            new BigDecimal("2199")));
-        tx.executeWithoutResult(s -> prices.withdraw(row));
+        tx.executeWithoutResult(s -> prices.reprice(row, versionOf(row), new BigDecimal("1399"),
+            new BigDecimal("2199"), "test@example.com"));
+        tx.executeWithoutResult(s -> prices.withdraw(row, versionOf(row), "test@example.com"));
 
         assertThat(priceEvents()).extracting(e -> e.get("reasons"))
             .containsExactly("priced", "repriced", "withdrawn");
@@ -308,5 +316,57 @@ class PriceMaintenanceIT extends AbstractIntegrationTest {
 
         assertThat(priceEvents()).isEmpty();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM price_row", Integer.class)).isZero();
+    }
+
+    @Test
+    @DisplayName("a stale reprice is refused rather than silently winning")
+    void reprice_refuses_a_stale_version() {
+        UUID row = tx.execute(s -> prices.priceVariant(large, rupees("1499", "2199")));
+        long stale = versionOf(row);
+
+        // Somebody else corrects the price first.
+        tx.executeWithoutResult(s -> prices.reprice(row, stale, new BigDecimal("1399"),
+            new BigDecimal("2199"), "first@example.com"));
+
+        // The second merchandiser is still holding the screen they loaded before that.
+        assertThatThrownBy(() -> tx.executeWithoutResult(s ->
+            prices.reprice(row, stale, new BigDecimal("999"), new BigDecimal("2199"),
+                "second@example.com")))
+            .isInstanceOf(BusinessException.class)
+            .hasMessageContaining("changed by someone else");
+
+        assertThat(resolved(large))
+            .as("the first correction stands; the stale save did not quietly overwrite it")
+            .isEqualByComparingTo("1399");
+    }
+
+    @Test
+    @DisplayName("a stale withdrawal is refused too")
+    void withdraw_refuses_a_stale_version() {
+        UUID row = tx.execute(s -> prices.priceVariant(large, rupees("1499", "2199")));
+        long stale = versionOf(row);
+        tx.executeWithoutResult(s -> prices.reprice(row, stale, new BigDecimal("1399"),
+            new BigDecimal("2199"), "first@example.com"));
+
+        assertThatThrownBy(() -> tx.executeWithoutResult(s ->
+            prices.withdraw(row, stale, "second@example.com")))
+            .isInstanceOf(BusinessException.class)
+            .hasMessageContaining("changed by someone else");
+
+        assertThat(resolved(large))
+            .as("the price is still on sale; a stale withdrawal ended nothing")
+            .isEqualByComparingTo("1399");
+    }
+
+    @Test
+    @DisplayName("repricing records who did it")
+    void reprice_stamps_the_actor() {
+        UUID row = tx.execute(s -> prices.priceVariant(large, rupees("1499", "2199")));
+        tx.executeWithoutResult(s -> prices.reprice(row, versionOf(row), new BigDecimal("1399"),
+            new BigDecimal("2199"), "merchant@example.com"));
+
+        assertThat(jdbc.queryForObject("SELECT updated_by FROM price_row WHERE id = ?",
+                String.class, row))
+            .isEqualTo("merchant@example.com");
     }
 }

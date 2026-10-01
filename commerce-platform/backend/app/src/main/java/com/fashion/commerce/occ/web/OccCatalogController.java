@@ -78,7 +78,7 @@ class OccCatalogController {
                                        @PathVariable String categoryId,
                                        @RequestParam(defaultValue = "DEFAULT") String fields) {
         version(baseSiteId, catalogId, catalogVersionId, fields);   // 404s before the lookup
-        return navigation.category(categoryId, locale(baseSiteId))
+        return navigation.category(categoryId, site(baseSiteId).id(), locale(baseSiteId))
             .map(OccCatalogController::hierarchy)
             .orElseThrow(() -> BusinessException.notFound("Category", categoryId));
     }
@@ -88,7 +88,7 @@ class OccCatalogController {
     private OccDtos.Catalog catalog(String baseSiteId) {
         StoreDirectory.StoreRef site = site(baseSiteId);
         List<OccDtos.CategoryHierarchy> roots =
-            navigation.navigationTree(site.defaultLocale()).stream()
+            navigation.navigationTree(site.id(), site.defaultLocale()).stream()
                 .map(OccCatalogController::hierarchy).toList();
 
         String id = site.code() + "ProductCatalog";

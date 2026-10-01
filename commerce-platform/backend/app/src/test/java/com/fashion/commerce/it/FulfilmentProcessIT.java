@@ -42,6 +42,7 @@ class FulfilmentProcessIT extends AbstractIntegrationTest {
     @BeforeEach
     void placedOrder() {
         storeId = fixtures.store("IN-WEB");
+        fixtures.paymentRoute(storeId);
         UUID product = fixtures.product("KURTA-001");
         variant = fixtures.variant(product, "KURTA-001-NAVY-M");
         tx.executeWithoutResult(s ->

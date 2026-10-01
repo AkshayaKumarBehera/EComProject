@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
+import com.fashion.commerce.user.api.StaffPermissionDirectory;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -35,6 +36,10 @@ import org.springframework.security.web.SecurityFilterChain;
  */
 @Configuration
 class SecurityConfig {
+
+    private final StaffPermissionDirectory permissions;
+
+    SecurityConfig(StaffPermissionDirectory permissions) { this.permissions = permissions; }
 
     @Bean
     SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
@@ -106,7 +111,29 @@ class SecurityConfig {
                 // being logged in: the person counting a shelf should not be
                 // able to reprice it.
                 .requestMatchers("/admin/v1/catalog/**").hasAnyRole("ADMIN", "MERCHANDISER")
-                .requestMatchers("/admin/v1/prices/**").hasAnyRole("ADMIN", "MERCHANDISER")
+                .requestMatchers("/admin/v1/prices/generate-market-prices/**")
+                    .hasAuthority("MARKET_PRICE_MANAGE")
+                .requestMatchers(HttpMethod.GET, "/admin/v1/prices/**").hasAuthority("PRICE_VIEW")
+                .requestMatchers("/admin/v1/prices/**").hasAuthority("PRICE_MANAGE")
+                .requestMatchers(HttpMethod.GET, "/admin/v1/price-lists/**").hasAuthority("PRICE_LIST_VIEW")
+                .requestMatchers("/admin/v1/price-lists/**").hasAuthority("PRICE_LIST_MANAGE")
+                .requestMatchers(HttpMethod.GET, "/admin/v1/fx-rates/**").hasAuthority("FX_RATE_VIEW")
+                .requestMatchers("/admin/v1/fx-rates/**").hasAuthority("FX_RATE_MANAGE")
+                .requestMatchers("/admin/v1/price-rounding-rules/**")
+                    .hasAuthority("PRICE_ROUNDING_MANAGE")
+
+                // Rules and overrides carry the customer dimensions that left
+                // price_list in V60, so they inherit that scope's authority
+                // rather than the generic price one: seeing what an
+                // organization negotiated is a narrower privilege than seeing
+                // what a market charges.
+                .requestMatchers(HttpMethod.GET, "/admin/v1/price-rules/**")
+                    .hasAuthority("PRICE_RULE_VIEW")
+                .requestMatchers("/admin/v1/price-rules/**").hasAuthority("PRICE_RULE_MANAGE")
+                .requestMatchers(HttpMethod.GET, "/admin/v1/price-overrides/**")
+                    .hasAuthority("PRICE_OVERRIDE_VIEW")
+                .requestMatchers("/admin/v1/price-overrides/**")
+                    .hasAuthority("PRICE_OVERRIDE_MANAGE")
                 .requestMatchers("/admin/v1/tax/**").hasAnyRole("ADMIN", "MERCHANDISER")
 
                 // Taking a promotion live (or pausing/retiring one) is gated to
@@ -132,6 +159,13 @@ class SecurityConfig {
                 // helping a shopper who called in about a stuck checkout.
                 .requestMatchers("/admin/v1/carts/**")
                     .hasAnyRole("ADMIN", "MERCHANDISER", "CUSTOMER_SERVICE")
+                // Reading one product's stock is part of looking at that
+                // product, so it follows the catalogue's audience rather than
+                // the warehouse's. Ahead of the /stock/** rule below, which
+                // would otherwise keep a merchandiser off their own product's
+                // Stock tab. Every write stays with ADMIN and INVENTORY.
+                .requestMatchers(HttpMethod.GET, "/admin/v1/stock/products/**")
+                    .hasAnyRole("ADMIN", "INVENTORY", "MERCHANDISER")
                 .requestMatchers("/admin/v1/stock/**").hasAnyRole("ADMIN", "INVENTORY")
                 .requestMatchers("/admin/v1/warehouses/**").hasAnyRole("ADMIN", "INVENTORY")
 
@@ -155,12 +189,81 @@ class SecurityConfig {
                 // Matched before the write rule. This also covers the nested
                 // /admin/v1/stores/{id}/websites and .../locations routes,
                 // which share this same prefix.
+                // Choosing a storefront's departments is merchandising, not
+                // store configuration — the same judgement as publishing into
+                // them. Ahead of the /stores/** rules below, which would
+                // otherwise claim it for the store-management roles.
+                .requestMatchers("/admin/v1/stores/*/navigation/**")
+                    .hasAuthority("CATEGORY_NAVIGATION_MANAGE")
+
+                // Which catalogs a store carries is both store configuration and
+                // catalogue work, so it admits either role. Ahead of the
+                // /stores/** rules below, which would give it to store
+                // managers alone.
+                .requestMatchers("/admin/v1/stores/*/catalogs/**")
+                    .hasAnyRole("ADMIN", "STORE_MANAGER", "CATALOG_MANAGER")
+
                 .requestMatchers(HttpMethod.GET, "/admin/v1/stores/**")
                     .hasAnyRole("ADMIN", "MERCHANDISER", "MARKETING_MANAGER", "STORE_MANAGER")
                 .requestMatchers("/admin/v1/stores/**").hasAnyRole("ADMIN", "STORE_MANAGER")
 
+                // Walking the catalog hierarchy. The same audience as the
+                // catalogue itself — a merchandiser opening a store to see what
+                // is in it is doing their own job, not store administration.
+                .requestMatchers(HttpMethod.GET, "/admin/v1/catalogs/**", "/admin/v1/categories/**")
+                    .hasAnyRole("ADMIN", "MERCHANDISER", "STORE_MANAGER", "CATALOG_MANAGER")
+
+                // Moving a category between catalogs is merchandising: it decides
+                // which storefronts can sell what is under it. Matched before the
+                // catalog-lifecycle rule below so /categories/** is not swept up
+                // by it.
+                .requestMatchers("/admin/v1/categories/*/catalog")
+                    .hasAnyRole("ADMIN", "MERCHANDISER", "CATALOG_MANAGER")
+
+                // Creating, renaming, archiving a catalog and choosing the
+                // default. A narrower audience than reading them: archiving one
+                // takes merchandise off whatever carries it, and the default is
+                // where every category created without a catalog named lands.
+                .requestMatchers("/admin/v1/catalogs/**")
+                    .hasAnyRole("ADMIN", "CATALOG_MANAGER")
+
                 // The flat /admin/v1/websites/{id} routes (get/update/status) —
                 // not covered by the /stores/** prefix above — get the same policy.
+                // Reusable Market definitions, authorised on permissions rather
+                // than role names. role_permission was previously written by
+                // migrations and read by nothing — granting MARKET_EDIT to a new
+                // role changed nothing, because every rule named roles directly.
+                //
+                // Read is wider than write for the same reason store reads are: a
+                // merchandiser choosing a market for a promotion needs to see
+                // them, not edit them.
+                .requestMatchers(HttpMethod.GET, "/admin/v1/markets/**")
+                    .hasAuthority("MARKET_VIEW")
+                // Assortment is a merchandising act, not market configuration:
+                // deciding what sells in a country is the same judgement as
+                // publishing it, and is gated with PRODUCT_PUBLISH rather than
+                // the MARKET_EDIT that governs the market's own settings.
+                // Placed before the /markets/** catch-all below, which would
+                // otherwise claim it for MARKET_EDIT.
+                .requestMatchers("/admin/v1/markets/*/products/**")
+                    .hasAuthority("PRODUCT_PUBLISH")
+                .requestMatchers(HttpMethod.PATCH, "/admin/v1/markets/*/status")
+                    .hasAuthority("MARKET_ACTIVATE")
+                .requestMatchers("/admin/v1/markets/*/countries/**")
+                    .hasAuthority("MARKET_COUNTRY_MANAGE")
+                .requestMatchers(HttpMethod.POST, "/admin/v1/markets").hasAuthority("MARKET_CREATE")
+                .requestMatchers("/admin/v1/markets/**").hasAuthority("MARKET_EDIT")
+
+                // The same split for a Market as configured on a Website.
+                .requestMatchers(HttpMethod.GET, "/admin/v1/websites/*/markets/**")
+                    .hasAuthority("WEBSITE_MARKET_VIEW")
+                .requestMatchers(HttpMethod.PATCH, "/admin/v1/websites/*/markets/*/status")
+                    .hasAuthority("WEBSITE_MARKET_ACTIVATE")
+                .requestMatchers(HttpMethod.PATCH, "/admin/v1/websites/*/markets/*/default")
+                    .hasAuthority("WEBSITE_MARKET_ACTIVATE")
+                .requestMatchers("/admin/v1/websites/*/markets/**")
+                    .hasAuthority("WEBSITE_MARKET_MANAGE")
+
                 .requestMatchers(HttpMethod.GET, "/admin/v1/websites/**")
                     .hasAnyRole("ADMIN", "MERCHANDISER", "MARKETING_MANAGER", "STORE_MANAGER")
                 .requestMatchers("/admin/v1/websites/**").hasAnyRole("ADMIN", "STORE_MANAGER")
@@ -189,6 +292,18 @@ class SecurityConfig {
                 .requestMatchers("/admin/v1/media/**")
                     .hasAnyRole("ADMIN", "SUPER_ADMIN", "MEDIA_MANAGER", "CATALOG_MANAGER",
                                 "CONTENT_MANAGER", "MERCHANDISER")
+
+                // Editorial pages can be authored in Backoffice or synchronized
+                // through the same API by an external CMS integration account.
+                // Approving a staged change to a live page is its own
+                // capability, so an author-only role can be created later
+                // without also granting the right to put its own work online.
+                .requestMatchers("/admin/v1/cms/menus/**").hasAuthority("CMS_MENU_MANAGE")
+                .requestMatchers("/admin/v1/cms/pages/segments/**")
+                    .hasAuthority("CMS_SEGMENT_MANAGE")
+                .requestMatchers("/admin/v1/cms/pages/*/approve")
+                    .hasAuthority("CMS_CONTENT_APPROVE")
+                .requestMatchers("/admin/v1/cms/**").hasAuthority("CMS_CONTENT_MANAGE")
 
                 // Returns are split deliberately. Customer service decides
                 // whether one is accepted and books the collection; certifying
@@ -295,12 +410,21 @@ class SecurityConfig {
     }
 
     /**
-     * Turns the token's {@code roles} claim into Spring authorities.
+     * Turns the token's {@code roles} claim into Spring authorities — both the
+     * roles themselves and the permissions those roles carry.
      *
-     * <p>Prefixed with {@code ROLE_} because {@code hasRole} adds that prefix
-     * before comparing — without it every role check silently fails closed, which
-     * looks like a permissions bug and is the sort of thing that gets "fixed" by
-     * loosening the rule.
+     * <p>Roles are prefixed with {@code ROLE_} because {@code hasRole} adds that
+     * prefix before comparing — without it every role check silently fails
+     * closed, which looks like a permissions bug and is the sort of thing that
+     * gets "fixed" by loosening the rule. Permissions are added unprefixed, for
+     * {@code hasAuthority}.
+     *
+     * <p>Permissions are resolved from {@code role_permission} per request rather
+     * than carried in the token. That table was previously written by migrations
+     * and read by nothing: granting {@code MARKET_EDIT} to a role changed
+     * nothing, because every rule named roles directly. Resolving here also means
+     * a revoke takes effect on the next request rather than whenever the token
+     * happens to expire.
      *
      * <p>Only staff tokens carry roles, so a shopper's token produces no
      * authorities and cannot satisfy any of the rules above.
@@ -313,9 +437,11 @@ class SecurityConfig {
             if (!"staff".equals(jwt.getClaimAsString("typ"))) return authorities;
 
             List<String> roles = jwt.getClaimAsStringList("roles");
-            if (roles != null) {
-                roles.forEach(role -> authorities.add(new SimpleGrantedAuthority("ROLE_" + role)));
-            }
+            if (roles == null) return authorities;
+
+            roles.forEach(role -> authorities.add(new SimpleGrantedAuthority("ROLE_" + role)));
+            permissions.permissionsFor(roles)
+                .forEach(permission -> authorities.add(new SimpleGrantedAuthority(permission)));
             return authorities;
         });
         return converter;

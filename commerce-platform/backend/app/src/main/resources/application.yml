@@ -106,6 +106,26 @@ resilience4j:
           - org.springframework.web.client.HttpClientErrorException
       vendor:
         base-config: logistics
+      content:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        # Opens sooner and recovers sooner than payment. A CMS read sits on the
+        # page-render path, so a slow one costs every visitor time — and unlike a
+        # payment there is an acceptable degraded page behind it, which makes
+        # failing fast cheaper than waiting.
+        failure-rate-threshold: 40
+        slow-call-duration-threshold: 2s
+        slow-call-rate-threshold: 60
+        wait-duration-in-open-state: 15s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+        register-health-indicator: true
+        ignore-exceptions:
+          # A 404 is the CMS saying nothing is published here. Counting that
+          # towards the breaker would let one market without a campaign take
+          # content down for every market.
+          - org.springframework.web.client.HttpClientErrorException
       notification:
         sliding-window-type: COUNT_BASED
         sliding-window-size: 20
@@ -160,6 +180,16 @@ resilience4j:
           - java.util.concurrent.TimeoutException
       vendor:
         base-config: logistics
+      content:
+        # Two attempts, not three, and a short wait. This runs while a visitor
+        # waits for a page: a third attempt spends more of their time than the
+        # content is worth, and the degraded page is already acceptable.
+        max-attempts: 2
+        wait-duration: 200ms
+        retry-exceptions:
+          - org.springframework.web.client.ResourceAccessException
+          - org.springframework.web.client.HttpServerErrorException
+          - java.util.concurrent.TimeoutException
       notification:
         base-config: logistics
 
@@ -176,6 +206,12 @@ resilience4j:
         max-wait-duration: 0
       vendor:
         base-config: logistics
+      content:
+        # Every page view can make one of these, so this is the busiest outbound
+        # family by request count. The cap is what stops a slow CMS holding open
+        # the worker threads the storefront needs for catalogue and cart.
+        max-concurrent-calls: 24
+        max-wait-duration: 0
       notification:
         max-concurrent-calls: 8
         max-wait-duration: 0
@@ -190,6 +226,11 @@ resilience4j:
         cancel-running-future: true
       vendor:
         base-config: logistics
+      content:
+        # Far shorter than the others: a visitor is waiting. Past a couple of
+        # seconds the degraded page is a better answer than the real one.
+        timeout-duration: 3s
+        cancel-running-future: true
       notification:
         timeout-duration: 12s
         cancel-running-future: true
@@ -237,6 +278,16 @@ external-apis:
         base-url: ${EXTERNAL_APIS_NOTIFICATION_REAL_BASE_URL:}
       mock:
         base-url: ${EXTERNAL_APIS_NOTIFICATION_MOCK_BASE_URL:http://localhost:9090/mock/notification/v1}
+    # The headless CMS marketing authors in. No vendor is contracted yet, so the
+    # real base URL is deliberately blank: a deployment that sets REAL without
+    # supplying one fails at resolution rather than issuing requests to
+    # `null/pages/home` and reading the 404 as "nothing published".
+    content:
+      mode: ${EXTERNAL_APIS_CONTENT_MODE:}
+      real:
+        base-url: ${EXTERNAL_APIS_CONTENT_REAL_BASE_URL:}
+      mock:
+        base-url: ${EXTERNAL_APIS_CONTENT_MOCK_BASE_URL:http://localhost:9090/mock/content/v1}
 
 # Policy Resilience4j itself cannot express: whether an operation may be
 # retried at all. That is a property of the provider's contract, not of our
@@ -272,6 +323,45 @@ springdoc:
   swagger-ui.path: /swagger-ui.html
 
 commerce:
+  # The bottom of the configuration chain: Platform -> Store -> Website ->
+  # WebsiteMarket -> validated customer selection. These apply only where no
+  # level above has an opinion, and a value here that the resolved market does
+  # not support is skipped like any other inherited one — so nothing set below
+  # can force an unsupported currency or locale onto a market.
+  #
+  # Environment-driven because the fallback is a deployment decision: an
+  # India-only installation and a US-first one disagree about it, and neither
+  # should need a rebuild to say so.
+  platform:
+    currency: ${COMMERCE_PLATFORM_CURRENCY:INR}
+    language: ${COMMERCE_PLATFORM_LANGUAGE:en-IN}
+    country: ${COMMERCE_PLATFORM_COUNTRY:IN}
+    guest-checkout: ${COMMERCE_PLATFORM_GUEST_CHECKOUT:true}
+    customer-registration: ${COMMERCE_PLATFORM_CUSTOMER_REGISTRATION:true}
+    checkout-enabled: ${COMMERCE_PLATFORM_CHECKOUT_ENABLED:true}
+    return-window-days: ${COMMERCE_PLATFORM_RETURN_WINDOW_DAYS:7}
+  # How long resolved commerce configuration may be served from memory before it
+  # is re-read. Writes through the store module's own services evict these
+  # outright; the TTL is the net for anything that changes those tables without
+  # going through them. See CommerceConfigurationCaches.
+  cache:
+    ttl: ${COMMERCE_CACHE_TTL:1m}
+    maximum-size: ${COMMERCE_CACHE_MAX_SIZE:2000}
+  # Deliberately tighter than the fulfilment and payment budgets. Those move
+  # parcels and money, where waiting beats retrying; a content read has a person
+  # waiting for a page and an acceptable page behind it without the campaign
+  # block, so past a few seconds the degraded page is the better answer.
+  content:
+    # Independent switches allow local WCMS, runtime external CMS reads, or a
+    # hybrid deployment. With both delivery sources on, the secondary is used
+    # for unpublished/missing content and as an outage fallback.
+    local-delivery-enabled: ${COMMERCE_CONTENT_LOCAL_DELIVERY_ENABLED:false}
+    local-authoring-enabled: ${COMMERCE_CONTENT_LOCAL_AUTHORING_ENABLED:true}
+    external-import-enabled: ${COMMERCE_CONTENT_EXTERNAL_IMPORT_ENABLED:true}
+    external-pull-enabled: ${COMMERCE_CONTENT_EXTERNAL_PULL_ENABLED:true}
+    delivery-precedence: ${COMMERCE_CONTENT_DELIVERY_PRECEDENCE:local-first}
+    connect-timeout: ${COMMERCE_CONTENT_CONNECT_TIMEOUT:2s}
+    read-timeout: ${COMMERCE_CONTENT_READ_TIMEOUT:3s}
   events:
     aws:
       # Keep the local transactional outbox dispatcher as the default. Production

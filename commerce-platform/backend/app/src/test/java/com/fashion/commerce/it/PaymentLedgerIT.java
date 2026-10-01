@@ -342,8 +342,8 @@ class PaymentLedgerIT extends AbstractIntegrationTest {
     @Test
     @DisplayName("a store with no merchant account cannot take payment")
     void store_without_merchant_account_is_refused() {
-        jdbc.update("DELETE FROM store_merchant_account WHERE store_id = ?", storeId);
         UUID orderId = placeOrderAt("1500.00");
+        jdbc.update("DELETE FROM store_merchant_account WHERE store_id = ?", storeId);
 
         assertThatThrownBy(() -> payments.authorize(orderId, storeId, "UPI",
             new BigDecimal("1500.00"), "INR"))
