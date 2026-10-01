@@ -129,6 +129,6 @@ export class WishlistPageComponent {
   }
 
   protected productHref(item: WishlistItem): string {
-    return `/${this.context.market().urlPrefix}/p/${item.productCode}`;
+    return this.context.path('p', item.productCode);
   }
 }

@@ -9,6 +9,13 @@ public interface CategoryService {
 
     UUID create(String code);
 
+    /**
+     * @param catalogCode the catalog the category belongs to; null for the
+     *        default. A category belongs to exactly one catalog and cannot exist
+     *        outside one, so this is the only choice the caller has to make.
+     */
+    UUID create(String code, String catalogCode);
+
     /** Sets this locale's name and description. The admin surface edits one locale today; see {@link ProductAdminService}. */
     void rename(String code, String name, String description);
 

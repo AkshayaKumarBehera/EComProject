@@ -55,10 +55,10 @@ export class SignUpPageComponent {
     const created = await this.store.completeSignUp({
       email: value('email'), firstName: value('firstName'), lastName: value('lastName'),
     });
-    if (created) void this.router.navigate([this.context.market().urlPrefix, 'account']);
+    if (created) void this.router.navigate(this.context.route('account'));
   }
 
   protected path(page: string): string {
-    return `/${this.context.market().urlPrefix}/${page}`;
+    return this.context.path(page);
   }
 }

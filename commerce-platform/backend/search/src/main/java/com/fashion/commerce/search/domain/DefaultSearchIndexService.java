@@ -6,10 +6,13 @@ import com.fashion.commerce.catalog.api.ProductIndexService;
 import com.fashion.commerce.inventory.api.InventoryService;
 import com.fashion.commerce.search.api.SearchIndexService;
 import com.fashion.commerce.search.persistence.SearchDocumentRepository;
+import com.fashion.commerce.search.persistence.SearchPriceProjectionRepository;
+import com.fashion.commerce.pricing.api.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.*;
 
@@ -22,13 +25,21 @@ class DefaultSearchIndexService implements SearchIndexService {
     private final InventoryService inventory;
     private final MediaUrls mediaUrls;
     private final SearchDocumentRepository documents;
+    private final SearchPriceProjectionRepository priceProjections;
+    private final BulkPricingService pricing;
+    private final JdbcTemplate jdbc;
 
     DefaultSearchIndexService(ProductIndexService catalogue, InventoryService inventory,
-                              MediaUrls mediaUrls, SearchDocumentRepository documents) {
+                              MediaUrls mediaUrls, SearchDocumentRepository documents,
+                              SearchPriceProjectionRepository priceProjections,
+                              BulkPricingService pricing, JdbcTemplate jdbc) {
         this.catalogue = catalogue;
         this.inventory = inventory;
         this.mediaUrls = mediaUrls;
         this.documents = documents;
+        this.priceProjections = priceProjections;
+        this.pricing = pricing;
+        this.jdbc = jdbc;
     }
 
     @Override
@@ -40,6 +51,7 @@ class DefaultSearchIndexService implements SearchIndexService {
             // be findable, and leaving a stale document is how a withdrawn
             // product keeps turning up in results.
             documents.deleteAllFor(productId);
+            priceProjections.deleteAllFor(productId);
             return;
         }
         for (UUID storeId : stores) indexBatch(List.of(productId), storeId);
@@ -49,6 +61,7 @@ class DefaultSearchIndexService implements SearchIndexService {
     @Transactional
     public void remove(UUID productId, UUID storeId) {
         documents.delete(productId, storeId);
+        priceProjections.delete(productId, storeId);
     }
 
     @Override
@@ -95,7 +108,10 @@ class DefaultSearchIndexService implements SearchIndexService {
         Set<UUID> priced = new HashSet<>();
         projections.forEach(p -> priced.add(p.productId()));
         productIds.stream().filter(id -> !priced.contains(id))
-            .forEach(id -> documents.delete(id, storeId));
+            .forEach(id -> {
+                documents.delete(id, storeId);
+                priceProjections.delete(id, storeId);
+            });
 
         if (projections.isEmpty()) return 0;
 
@@ -111,7 +127,49 @@ class DefaultSearchIndexService implements SearchIndexService {
 
             documents.upsert(SearchDocument.from(projection, storeId,
                 mediaUrls.urlFor(projection.imageKey()), inStock));
+            projectContextualPrices(projection, storeId);
         }
         return projections.size();
+    }
+
+    private record PriceContext(UUID websiteId, UUID websiteMarketId, UUID marketId,
+                                UUID channelId, String country, String currency) {}
+
+    /**
+     * Builds only shared B2C discovery projections. Organization/contract
+     * dimensions are deliberately absent and are overlaid with BulkPricing
+     * after candidate discovery.
+     */
+    private void projectContextualPrices(ProductIndexProjection product, UUID storeId) {
+        List<PriceContext> contexts = jdbc.query("""
+            SELECT wm.website_id, wm.id, wm.market_id, w.channel_id,
+                   COALESCE(mc.country_code, m.country), wmc.currency
+              FROM website_market wm
+              JOIN website w ON w.id = wm.website_id
+              JOIN market m ON m.id = wm.market_id
+              JOIN website_market_currency wmc ON wmc.website_market_id = wm.id AND wmc.enabled
+              LEFT JOIN market_country mc ON mc.market_id = m.id AND mc.is_default
+             WHERE w.store_id = ? AND w.status = 'ACTIVE' AND wm.status = 'ACTIVE'
+            """, (rs, n) -> new PriceContext(
+                rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
+                rs.getObject(3, UUID.class), rs.getObject(4, UUID.class),
+                rs.getString(5), rs.getString(6)), storeId);
+
+        for (PriceContext context : contexts) {
+            // Anonymous by construction. A shared projection that carried an
+            // organization's rules would serve one customer's negotiated prices
+            // to every shopper who searched; personalized pricing is overlaid
+            // after candidate discovery, never baked into the index.
+            PricingContext pricingContext = new PricingContext(storeId, context.websiteId(),
+                context.websiteMarketId(), context.marketId(), context.country(), context.currency(),
+                context.channelId(), null, CustomerPriceType.B2C, Set.of(), null, Set.of(), null,
+                java.time.Instant.now(), false);
+            List<PriceRequest> requests = product.variantIds().stream()
+                .map(variantId -> PriceRequest.sku(variantId, product.productId(), java.math.BigDecimal.ONE))
+                .toList();
+            Map<UUID, ContextualPrice> resolved = pricing.resolvePrices(pricingContext, requests);
+            priceProjections.replace(product.productId(), storeId, context.websiteMarketId(),
+                context.marketId(), context.currency(), resolved.values());
+        }
     }
 }

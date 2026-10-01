@@ -53,7 +53,7 @@ class DefaultOrderQueryService implements OrderQueryService {
     public List<OrderSummary> historyFor(UUID customerId) {
         return orders.findByCustomerIdOrderByPlacedAtDesc(customerId).stream()
             .map(o -> new OrderSummary(o.getId(), o.getOrderNumber(), o.getStatus(),
-                o.getGrandTotal(), o.getPlacedAt()))
+                o.getGrandTotal(), o.getCurrency(), o.getPlacedAt()))
             .toList();
     }
 
@@ -82,6 +82,7 @@ class DefaultOrderQueryService implements OrderQueryService {
         return new OrderView(order.getId(), order.getOrderNumber(), order.getStatus(),
             order.getSubtotal(), order.getDiscountTotal(), order.getTaxTotal(),
             order.getDeliveryCost(), order.getCodSurcharge(), order.getGrandTotal(),
+            order.getCurrency(),
             order.getPaymentMethod(), order.getPlacedAt(), shipping,
             order.getFulfilmentType(), order.getPickupWarehouseId(), null, lines, consignments);
     }
@@ -99,7 +100,8 @@ class DefaultOrderQueryService implements OrderQueryService {
         var result = orders.findAll(pageable);
         List<AdminOrderSummary> items = result.getContent().stream()
             .map(o -> new AdminOrderSummary(o.getId(), o.getOrderNumber(), o.getStatus(),
-                o.getCustomerId(), o.getGuestEmail(), o.getGrandTotal(), o.getPlacedAt()))
+                o.getCustomerId(), o.getGuestEmail(), o.getGrandTotal(), o.getCurrency(),
+                o.getPlacedAt()))
             .toList();
         return new AdminOrderPage(items, result.getTotalElements(), page, size);
     }
@@ -107,8 +109,14 @@ class DefaultOrderQueryService implements OrderQueryService {
     @Override
     @Transactional(readOnly = true)
     public OrderStats statsSince(java.time.Instant since) {
-        Object[] row = orders.orderStatsSince(since).getFirst();
-        return new OrderStats(((Number) row[0]).longValue(), (java.math.BigDecimal) row[1]);
+        List<Object[]> rows = orders.orderStatsSince(since);
+        long count = rows.stream().mapToLong(r -> ((Number) r[1]).longValue()).sum();
+        List<CurrencyRevenue> revenue = rows.stream()
+            .map(r -> new CurrencyRevenue((String) r[0], (java.math.BigDecimal) r[2]))
+            .toList();
+        // The count sums across currencies because an order is an order; the
+        // money does not, because money in different currencies is not one sum.
+        return new OrderStats(count, revenue);
     }
 
     @Override

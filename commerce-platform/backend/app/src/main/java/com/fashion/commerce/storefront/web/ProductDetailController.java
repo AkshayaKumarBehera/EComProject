@@ -8,6 +8,8 @@ import com.fashion.commerce.shared.context.StoreContext;
 import com.fashion.commerce.shared.context.CommerceContextHolder;
 import com.fashion.commerce.shared.context.StoreContextHolder;
 import com.fashion.commerce.shared.error.BusinessException;
+import com.fashion.commerce.shared.context.CommerceContext;
+import com.fashion.commerce.shared.security.CurrentCustomer;
 import com.fashion.commerce.store.api.StoreDirectory;
 import org.springframework.web.bind.annotation.*;
 
@@ -15,6 +17,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
 
 @RestController
 @RequestMapping("/storefront/v1/product-details")
@@ -24,30 +29,38 @@ class ProductDetailController {
     private final AttributeService attributes;
     private final MediaService media;
     private final ProductReferenceService references;
+    private final ProductListingService listings;
     private final com.fashion.commerce.review.api.ReviewService reviews;
     private final CatalogNavigationService navigation;
     private final PriceRangeService priceRanges;
     private final InventoryService inventory;
     private final StoreDirectory stores;
+    private final PricingService pricing;
+    private final PricingContextFactory pricingContexts;
 
     ProductDetailController(ProductQueryService products,
                             AttributeService attributes,
                             MediaService media,
                             ProductReferenceService references,
+                            ProductListingService listings,
                             com.fashion.commerce.review.api.ReviewService reviews,
                             CatalogNavigationService navigation,
                             PriceRangeService priceRanges,
                             InventoryService inventory,
-                            StoreDirectory stores) {
+                            StoreDirectory stores, PricingService pricing,
+                            PricingContextFactory pricingContexts) {
         this.products = products;
         this.attributes = attributes;
         this.media = media;
         this.references = references;
+        this.listings = listings;
         this.reviews = reviews;
         this.navigation = navigation;
         this.priceRanges = priceRanges;
         this.inventory = inventory;
         this.stores = stores;
+        this.pricing = pricing;
+        this.pricingContexts = pricingContexts;
     }
 
     @GetMapping("/{code}")
@@ -92,6 +105,11 @@ class ProductDetailController {
             })
             .toList();
 
+        if (variantId != null && options.stream().noneMatch(option -> option.id().equals(variantId))) {
+            throw BusinessException.unprocessable("product.variant_not_in_product",
+                "The selected variant does not belong to this product");
+        }
+
         PriceQuery template = new PriceQuery(
             null, product.id(), null, Set.of(), storeId, marketId,
             ctx.currency().getCurrencyCode(), 1, Instant.now());
@@ -99,12 +117,79 @@ class ProductDetailController {
         return new ProductDetailView(
             product,
             products.copyFor(code, ctx.locale().toLanguageTag()).orElse(null),
-            navigation.breadcrumbForProduct(code, ctx.locale().toLanguageTag()),
+            navigation.breadcrumbForProduct(code, storeId, ctx.locale().toLanguageTag()),
             priceRanges.rangeFor(template, variants).orElse(null),
             reviews.summaryFor(code),
             options,
             attributes.valuesFor(code, ctx.locale().toLanguageTag()),
             media.galleryFor(code, variantId, imageFormat),
-            references.referencesOf(code, "COMPLETE_THE_LOOK"));
+            recommendations(code, storeId, marketId, ctx),
+            selectedPrice(variantId, product.id()));
     }
+
+
+    /**
+     * The reference types that become rails, in the order they are shown.
+     *
+     * <p>Every type the schema allows. A merchandiser who links two products is
+     * saying something about them, and the only reason the PDP used to show one
+     * of these was that only one was ever asked for — a curated SIMILAR link had
+     * no effect anywhere, which is indistinguishable from the feature not
+     * existing.
+     */
+    private static final List<String> RAIL_TYPES =
+        List.of("COMPLETE_THE_LOOK", "SIMILAR", "ACCESSORY", "CROSS_SELL", "UP_SELL");
+
+    /**
+     * Curated recommendations, resolved to full listing items.
+     *
+     * <p>One listing query per populated type rather than one per product: a
+     * rail of eight would otherwise be eight round trips. Types with no
+     * references are skipped entirely, so the storefront renders only what a
+     * merchandiser actually curated.
+     */
+    private List<ProductDetailView.RecommendationRail> recommendations(
+            String code, UUID storeId, UUID marketId, StoreContext ctx) {
+
+        List<ProductDetailView.RecommendationRail> rails = new ArrayList<>();
+        for (String type : RAIL_TYPES) {
+            List<String> codes = references.referencesOf(code, type).stream()
+                .map(ProductSummary::code)
+                .toList();
+            if (codes.isEmpty()) continue;
+
+            // Through the listing query, so store visibility and market
+            // assortment apply. A reference to something this storefront cannot
+            // sell is dropped rather than shown as a dead tile.
+            List<ProductListItem> items = listings.byCodes(codes, storeId, marketId,
+                ctx.currency().getCurrencyCode(), ctx.locale().toLanguageTag()).items();
+            if (!items.isEmpty()) {
+                rails.add(new ProductDetailView.RecommendationRail(type, items));
+            }
+        }
+        return List.copyOf(rails);
+    }
+
+    private ProductDetailView.SelectedSkuPrice selectedPrice(UUID variantId, UUID productId) {
+        if (variantId == null) return null;
+        // Organization, segments and the active contract all come from the
+        // authenticated customer through one factory shared with the cart, so
+        // the price shown here is resolved by the same rules that will charge it.
+        PricingContext context = pricingContexts.forCustomer(CommerceContextHolder.require(),
+            CurrentCustomer.find().orElse(null), Instant.now());
+
+        return pricing.resolvePrice(context, PriceRequest.sku(variantId, productId, BigDecimal.ONE))
+            .map(price -> {
+                BigDecimal savings = price.listPrice().amount().subtract(price.sellingPrice().amount())
+                    .max(BigDecimal.ZERO);
+                BigDecimal percentage = price.listPrice().amount().signum() == 0
+                    ? BigDecimal.ZERO
+                    : savings.multiply(BigDecimal.valueOf(100))
+                        .divide(price.listPrice().amount(), 2, RoundingMode.HALF_UP);
+                return new ProductDetailView.SelectedSkuPrice(variantId,
+                    price.listPrice().amount(), price.sellingPrice().amount(),
+                    price.sellingPrice().currency().getCurrencyCode(), savings, percentage);
+            }).orElse(null);
+    }
+
 }

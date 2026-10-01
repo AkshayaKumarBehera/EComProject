@@ -1,7 +1,8 @@
-import { Component, ChangeDetectionStrategy, inject, signal } from '@angular/core';
+import { Component, ChangeDetectionStrategy, inject, signal, computed } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { StoresAdminApi, StoreView, TaxConfiguration, CheckoutConfiguration } from './stores.api';
+import { StoresAdminApi, StoreView, TaxConfiguration, CheckoutConfiguration,
+         NavigationStanding } from './stores.api';
 import { WebsitesAdminApi, WebsiteView, WebsiteFields, WebsiteStatus } from './websites.api';
 import { StoreLocationsAdminApi, LocationView, LocationFields } from './store-locations.api';
 import { StoreChannelsAdminApi, ChannelView, ChannelFields, ChannelStatus } from './store-channels.api';
@@ -14,14 +15,18 @@ import { LoadingIndicatorComponent } from '../shared/loading-indicator/loading-i
 import { ErrorStateComponent } from '../shared/error-state/error-state';
 import { TabsComponent, TabItem } from '../shared/tabs/tabs';
 import { DataGridComponent } from '../shared/data-grid/data-grid';
-import { DataGridColumn } from '../shared/data-grid/data-grid.model';
+import { DataGridColumn, BulkAction } from '../shared/data-grid/data-grid.model';
+import { CatalogAdminApi, CatalogView, CatalogCategoryNode, CatalogProductRow, Variant }
+  from '../catalog/catalog.api';
+import { AdminPage } from '../admin-page.model';
 
 const TABS: readonly TabItem[] = [
   { id: 'general', label: 'General' },
   { id: 'websites', label: 'Websites' },
   { id: 'locations', label: 'Locations' },
   { id: 'channels', label: 'Channels' },
-  { id: 'catalog', label: 'Catalog', comingSoon: true },
+  { id: 'catalog', label: 'Catalog' },
+  { id: 'navigation', label: 'Navigation' },
   { id: 'languages', label: 'Languages', comingSoon: true },
   { id: 'currencies', label: 'Currencies', comingSoon: true },
   { id: 'warehouses', label: 'Warehouses' },
@@ -37,7 +42,7 @@ const EMPTY_WEBSITE_FORM: WebsiteFields = {
   code: '', name: '', websiteType: null, domain: '', baseUrl: '', secureUrl: null,
   defaultLocale: 'en-IN', defaultCurrency: 'INR', country: 'IN', region: null, timezone: null,
   contactEmail: null, contactPhone: null, logoMediaId: null, faviconMediaId: null,
-  seoTitle: null, seoDescription: null,
+  themeCode: null, seoTitle: null, seoDescription: null,
   checkoutEnabled: true, guestCheckoutEnabled: true, customerRegistrationEnabled: true,
 };
 
@@ -73,6 +78,7 @@ export class StoreEditPageComponent {
   private readonly router = inject(Router);
   private readonly confirmation = inject(ConfirmationService);
   private readonly notifications = inject(NotificationService);
+  private readonly catalogApi = inject(CatalogAdminApi);
 
   protected readonly code = inject(ActivatedRoute).snapshot.paramMap.get('code');
   protected readonly isNew = this.code === null;
@@ -144,6 +150,170 @@ export class StoreEditPageComponent {
 
   protected readonly auditEntries = signal<readonly AuditEntryView[]>([]);
   protected readonly auditLoading = signal(false);
+  // ------------------------------------------------------------------ catalog
+  //
+  // Store -> catalog -> category -> product -> variant.
+  //
+  // This tab used to list every product on the platform with a "live here"
+  // flag, which put apparel kurtas on the electronics store and said nothing
+  // about how the catalogue is actually organised. It now walks the hierarchy,
+  // one level at a time — fetching the whole tree with products attached would
+  // mean loading the entire catalogue to draw the first screen.
+  //
+  // Publishing stays here because it is the one write this tab always had, and
+  // it belongs with the product rather than with a flat list. It is store
+  // visibility (product_store.visible), a wider gate than the website Catalog
+  // tab's product_website.visible rather than a duplicate of it.
+
+  protected readonly catalogs = signal<readonly CatalogView[]>([]);
+  protected readonly categoryTree = signal<readonly CatalogCategoryNode[]>([]);
+  protected readonly categoryProducts = signal<readonly CatalogProductRow[]>([]);
+  protected readonly productVariants = signal<readonly Variant[]>([]);
+  protected readonly catalogLoading = signal(false);
+  protected readonly catalogError = signal<string | null>(null);
+
+  /** Which level is open. Null at a level means "showing the one above it". */
+  protected readonly openCatalog = signal<CatalogView | null>(null);
+  protected readonly openCategory = signal<CatalogCategoryNode | null>(null);
+  protected readonly openProduct = signal<CatalogProductRow | null>(null);
+
+  /**
+   * The tree as indented rows.
+   *
+   * <p>Flattened rather than rendered recursively: the template needs a depth
+   * to indent by, and a recursive template for a tree this shallow costs more
+   * to read than it saves.
+   */
+  protected readonly flattenedTree = computed(() => {
+    const out: (CatalogCategoryNode & { depth: number })[] = [];
+    const walk = (nodes: readonly CatalogCategoryNode[], depth: number) => {
+      for (const node of nodes) {
+        out.push({ ...node, depth });
+        walk(node.children, depth + 1);
+      }
+    };
+    walk(this.categoryTree(), 0);
+    return out;
+  });
+
+  protected axisSummary(variant: Variant): string {
+    const axes = Object.entries(variant.axes);
+    return axes.length ? axes.map(([axis, value]) => `${axis}: ${value}`).join(' · ') : '—';
+  }
+
+  protected async openCatalogLevel(catalog: CatalogView | null): Promise<void> {
+    this.openCatalog.set(catalog);
+    this.openCategory.set(null);
+    this.openProduct.set(null);
+    if (!catalog) return;
+    await this.runCatalog(async () =>
+      this.categoryTree.set(await this.catalogApi.catalogCategories(catalog.code)));
+  }
+
+  protected async openCategoryLevel(category: CatalogCategoryNode | null): Promise<void> {
+    this.openCategory.set(category);
+    this.openProduct.set(null);
+    if (!category || !this.code) return;
+    await this.runCatalog(async () =>
+      this.categoryProducts.set(
+        await this.catalogApi.categoryProducts(category.code, this.code!)));
+  }
+
+  protected async openProductLevel(product: CatalogProductRow | null): Promise<void> {
+    this.openProduct.set(product);
+    if (!product) return;
+    await this.runCatalog(async () =>
+      this.productVariants.set(await this.catalogApi.listVariants(product.code)));
+  }
+
+  private async loadCatalog(): Promise<void> {
+    if (!this.code) return;
+    await this.runCatalog(async () =>
+      this.catalogs.set(await this.catalogApi.catalogsForStore(this.code!)));
+  }
+
+  /**
+   * Failure is shown, not swallowed. An empty level and a level that could not
+   * be fetched look identical otherwise, and "this catalog is empty" is a
+   * conclusion an operator would act on.
+   */
+  private async runCatalog(load: () => Promise<void>): Promise<void> {
+    this.catalogLoading.set(true);
+    this.catalogError.set(null);
+    try {
+      await load();
+    } catch (failure: unknown) {
+      const problem = failure as { error?: { detail?: string } };
+      this.catalogError.set(problem?.error?.detail ?? 'That level could not be loaded.');
+    } finally {
+      this.catalogLoading.set(false);
+    }
+  }
+
+  protected async setProductLive(row: CatalogProductRow, live: boolean): Promise<void> {
+    if (!this.code) return;
+    this.busy.set(true);
+    try {
+      if (live) await this.catalogApi.publish(row.code, this.code);
+      else await this.catalogApi.unpublish(row.code, this.code);
+      this.notifications.success(live ? 'Published to store.' : 'Unpublished from store.');
+      await this.openCategoryLevel(this.openCategory());
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  // --------------------------------------------------------------- navigation
+  //
+  // Which departments this storefront's header carries.
+  //
+  // Most of it decides itself: a category is in the menu when this store sells
+  // something in it or beneath it, and out when it sells only somewhere else.
+  // That is right for stocked departments and wrong for empty ones — nothing in
+  // the catalogue distinguishes "New in" from "Sale" — so a decision can be
+  // recorded against any single category, and everything else keeps deriving.
+
+  protected readonly navigation = signal<readonly NavigationStanding[] | null>(null);
+  protected readonly navigationLoading = signal(false);
+
+  protected async loadNavigation(): Promise<void> {
+    if (!this.code) return;
+    this.navigationLoading.set(true);
+    try {
+      this.navigation.set(await this.api.navigationStanding(this.storeId));
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    } finally {
+      this.navigationLoading.set(false);
+    }
+  }
+
+  /** Why a category stands where it does, in the words a merchandiser needs. */
+  protected navigationReason(row: NavigationStanding): string {
+    if (row.decided === true) return 'Always shown here';
+    if (row.decided === false) return 'Always hidden here';
+    return row.visible ? 'Shown — sells here, or empty everywhere'
+                       : 'Hidden — sells only in another store';
+  }
+
+  protected async setNavigation(row: NavigationStanding,
+                                choice: 'show' | 'hide' | 'derive'): Promise<void> {
+    if (!this.code) return;
+    try {
+      if (choice === 'show') await this.api.showInNavigation(this.storeId, row.categoryCode);
+      else if (choice === 'hide') await this.api.hideFromNavigation(this.storeId, row.categoryCode);
+      else await this.api.deriveNavigation(this.storeId, row.categoryCode);
+      this.notifications.success(choice === 'derive'
+        ? `${row.name} follows the catalogue again.`
+        : `${row.name} is now always ${choice === 'show' ? 'shown' : 'hidden'} here.`);
+      await this.loadNavigation();
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    }
+  }
+
   protected readonly auditColumns: readonly DataGridColumn<AuditEntryView>[] = [
     { key: 'createdAt', label: 'When', render: e => new Date(e.createdAt).toLocaleString('en-IN') },
     { key: 'staffEmail', label: 'Who' },
@@ -162,6 +332,8 @@ export class StoreEditPageComponent {
     if (id === 'channels' && this.channels().length === 0) void this.loadChannels();
     if (id === 'warehouses' && this.warehouseAssignments().length === 0) void this.loadWarehouses();
     if (id === 'promotions' && this.assignedPromotions().length === 0) void this.loadPromotions();
+    if (id === 'catalog' && !this.catalogs().length) void this.loadCatalog();
+    if (id === 'navigation' && this.navigation() === null) void this.loadNavigation();
     if (id === 'audit' && this.auditEntries().length === 0) void this.loadAudit();
   }
 

@@ -6,7 +6,7 @@ import { SiteFooterComponent } from '../../shared/site-footer/site-footer';
 import { ProductCardComponent } from '../../shared/product-card/product-card';
 import { CatalogApi } from '../../core/catalog.api';
 import { StoreContextService } from '../../core/store-context';
-import { CategoryNode, Facet, ProductListItem, ProductTile } from '../../core/catalog.models';
+import { CategoryNode, Facet, ProductListItem, ProductTile, productListItemToTile } from '../../core/catalog.models';
 import { buildFilterSections, DISCOUNT_PRESETS, FilterSection } from '../../core/facet-order';
 import { WishlistStore } from '../wishlist/wishlist.store';
 import { AuthStore } from '../user/auth.store';
@@ -204,23 +204,10 @@ export class CategoryPageComponent {
 
   /** Maps the API's listing item onto the tile the card renders. */
   private toTile(item: ProductListItem): ProductTile {
-    return {
-      code: item.code,
-      name: item.name,
-      brand: item.brandName,
-      imageUrl: item.imageUrl ?? '',
-      price: {
-        from: item.priceFrom, to: item.priceTo, highestMrp: item.highestMrp,
-        currency: 'INR', varies: item.priceVaries,
-      },
-      swatches: item.swatches,
-      badge: null,
-      rating: item.averageRating,
-      reviewCount: item.reviewCount,
-    };
+    return productListItemToTile(item, this.context.currency());
   }
 
   protected categoryHref(node: CategoryNode): string {
-    return `/${this.context.market().urlPrefix}/c/${node.code}`;
+    return this.context.path('c', node.code);
   }
 }

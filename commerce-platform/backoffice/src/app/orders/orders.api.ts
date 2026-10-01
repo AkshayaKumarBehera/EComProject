@@ -10,6 +10,7 @@ export interface AdminOrderSummary {
   readonly customerId: string | null;
   readonly guestEmail: string | null;
   readonly grandTotal: number;
+  readonly currency: string;
   readonly placedAt: string;
 }
 
@@ -61,6 +62,7 @@ export interface OrderView {
   readonly deliveryCost: number;
   readonly codSurcharge: number;
   readonly grandTotal: number;
+  readonly currency: string;
   readonly paymentMethod: string;
   readonly placedAt: string;
   readonly shipping: ShippingAddress;

@@ -19,6 +19,10 @@ import java.util.*;
 public record SearchQuery(UUID storeId,
                           /** The shopper's market; null searches store-wide. */
                           UUID marketId,
+                          /** The market configuration on the resolved Website. */
+                          UUID websiteMarketId,
+                          /** ISO currency whose authored commercial prices must be returned. */
+                          String currency,
                           String text,
                           String categoryCode,
                           Map<String, Set<String>> attributes,
@@ -45,11 +49,30 @@ public record SearchQuery(UUID storeId,
                        Map<String, Set<String>> attributes, BigDecimal priceMin, BigDecimal priceMax,
                        Integer minDiscountPercent, Boolean inStockOnly, String sort,
                        int page, int size) {
-        this(storeId, null, text, categoryCode, attributes, priceMin, priceMax,
+        this(storeId, null, null, "INR", text, categoryCode, attributes, priceMin, priceMax,
             minDiscountPercent, inStockOnly, sort, page, size);
     }
 
+    /** Compatibility constructor for existing market-aware callers. */
+    public SearchQuery(UUID storeId, UUID marketId, String text, String categoryCode,
+                       Map<String, Set<String>> attributes, BigDecimal priceMin,
+                       BigDecimal priceMax, Integer minDiscountPercent, Boolean inStockOnly,
+                       String sort, int page, int size) {
+        this(storeId, marketId, null, "INR", text, categoryCode, attributes, priceMin, priceMax,
+            minDiscountPercent, inStockOnly, sort, page, size);
+    }
+
+    /** Compatibility constructor for callers that provide market and currency. */
+    public SearchQuery(UUID storeId, UUID marketId, String currency, String text,
+                       String categoryCode, Map<String, Set<String>> attributes,
+                       BigDecimal priceMin, BigDecimal priceMax, Integer minDiscountPercent,
+                       Boolean inStockOnly, String sort, int page, int size) {
+        this(storeId, marketId, null, currency, text, categoryCode, attributes, priceMin,
+            priceMax, minDiscountPercent, inStockOnly, sort, page, size);
+    }
+
     public SearchQuery {
+        currency = currency == null || currency.isBlank() ? "INR" : currency.toUpperCase(Locale.ROOT);
         attributes = attributes == null ? Map.of() : Map.copyOf(attributes);
         page = Math.max(page, 0);
         size = Math.min(Math.max(size, 1), 96);
@@ -68,7 +91,7 @@ public record SearchQuery(UUID storeId,
     public boolean hasText() { return text != null && !text.isBlank(); }
 
     public static SearchQuery inCategory(UUID storeId, String categoryCode, int page, int size) {
-        return new SearchQuery(storeId, null, null, categoryCode, Map.of(), null, null, null,
+        return new SearchQuery(storeId, null, null, "INR", null, categoryCode, Map.of(), null, null, null,
             null, null, page, size);
     }
 
@@ -80,7 +103,8 @@ public record SearchQuery(UUID storeId,
         // marketId carried explicitly: routing through the compatibility
         // constructor would null it, and a facet's "without" query would then
         // count products the shopper's market cannot buy.
-        return new SearchQuery(storeId, marketId, text, categoryCode, remaining, priceMin, priceMax,
+        return new SearchQuery(storeId, marketId, websiteMarketId, currency, text, categoryCode,
+            remaining, priceMin, priceMax,
             minDiscountPercent, inStockOnly, sort, page, size);
     }
 

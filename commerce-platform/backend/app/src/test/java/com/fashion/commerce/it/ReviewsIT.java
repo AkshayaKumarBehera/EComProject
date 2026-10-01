@@ -35,6 +35,7 @@ class ReviewsIT extends AbstractIntegrationTest {
     @BeforeEach
     void world() {
         storeId = fixtures.store("IN-WEB");
+        fixtures.paymentRoute(storeId);
         product = fixtures.product("KURTA-001");
         variant = fixtures.variant(product, "KURTA-001-M");
 

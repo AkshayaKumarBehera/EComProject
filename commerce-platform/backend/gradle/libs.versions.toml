@@ -24,6 +24,9 @@ mapstruct = { module = "org.mapstruct:mapstruct", version.ref = "mapstruct" }
 mapstruct-processor = { module = "org.mapstruct:mapstruct-processor", version.ref = "mapstruct" }
 springdoc = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
 archunit = { module = "com.tngtech.archunit:archunit-junit5", version.ref = "archunit" }
+# Managed by the Spring Boot BOM, so no version here — it must stay in step with
+# the cache abstraction that wires it.
+caffeine = { module = "com.github.ben-manes.caffeine:caffeine" }
 testcontainers-postgres = { module = "org.testcontainers:postgresql", version.ref = "testcontainers" }
 testcontainers-junit = { module = "org.testcontainers:junit-jupiter", version.ref = "testcontainers" }
 

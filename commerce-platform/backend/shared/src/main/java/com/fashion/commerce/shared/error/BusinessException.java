@@ -1,17 +1,25 @@
 package com.fashion.commerce.shared.error;
 
 import org.springframework.http.HttpStatus;
+import java.util.Map;
 
 /** Carries a machine-readable code so clients branch on `code`, not on message text. */
 public class BusinessException extends RuntimeException {
 
     private final String code;
     private final HttpStatus status;
+    private final Map<String, Object> properties;
 
     public BusinessException(String code, HttpStatus status, String message) {
+        this(code, status, message, Map.of());
+    }
+
+    public BusinessException(String code, HttpStatus status, String message,
+                             Map<String, Object> properties) {
         super(message);
         this.code = code;
         this.status = status;
+        this.properties = properties == null ? Map.of() : Map.copyOf(properties);
     }
 
     public static BusinessException notFound(String what, Object id) {
@@ -21,6 +29,11 @@ public class BusinessException extends RuntimeException {
 
     public static BusinessException conflict(String code, String message) {
         return new BusinessException(code, HttpStatus.CONFLICT, message);
+    }
+
+    public static BusinessException conflict(String code, String message,
+                                             Map<String, Object> properties) {
+        return new BusinessException(code, HttpStatus.CONFLICT, message, properties);
     }
 
     /** The server cannot serve this yet — a misconfiguration, not the caller's fault. */
@@ -56,4 +69,5 @@ public class BusinessException extends RuntimeException {
 
     public String getCode() { return code; }
     public HttpStatus getStatus() { return status; }
+    public Map<String, Object> getProperties() { return properties; }
 }

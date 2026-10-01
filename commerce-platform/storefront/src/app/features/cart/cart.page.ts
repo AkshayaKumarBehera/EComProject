@@ -110,7 +110,7 @@ export class CartPageComponent {
   /** Opens the "save to…" picker rather than the sign-in-required action of adding straight to a default list. */
   protected toggleSaveMenu(line: CartLine): void {
     if (!this.auth.isSignedIn()) {
-      location.href = `/${this.context.market().urlPrefix}/sign-in`;
+      location.href = this.context.path('sign-in');
       return;
     }
     this.creatingListFor.set(null);
@@ -184,7 +184,7 @@ export class CartPageComponent {
   }
 
   protected path(page: string): string {
-    return `/${this.context.market().urlPrefix}/${page}`;
+    return this.context.path(page);
   }
 
   /**

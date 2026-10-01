@@ -198,6 +198,27 @@ class DefaultProductQueryService implements ProductQueryService {
         return new AdminPublicationPage(items, result.getTotalElements(), page, size);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public AdminPublicationPage assortmentInMarket(UUID marketId, int page, int size, String q) {
+        var pageable = PageRequest.of(page, Math.min(size, 100), Sort.by(Sort.Direction.ASC, "code"));
+        var result = (q == null || q.isBlank())
+            ? repository.findAll(pageable)
+            : repository.findByCodeContainingIgnoreCase(q.trim(), pageable);
+
+        // One query for the page's withdrawals rather than one per row: they are
+        // the exception, so the set stays small whatever the catalogue does.
+        java.util.Set<UUID> withdrawn = withdrawnInMarket(marketId,
+            result.getContent().stream().map(Product::getId).toList());
+
+        List<AdminPublicationRow> items = result.getContent().stream()
+            .map(p -> new AdminPublicationRow(p.getId(), p.getCode(),
+                translations.displayName(p.getId()), p.getStatus(),
+                !withdrawn.contains(p.getId()), null))
+            .toList();
+        return new AdminPublicationPage(items, result.getTotalElements(), page, size);
+    }
+
     private VariantSummary summarise(com.fashion.commerce.catalog.domain.ProductVariant v) {
         Product p = v.getProduct();
         return new VariantSummary(v.getId(), p.getId(), v.getSku(),

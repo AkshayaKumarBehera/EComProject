@@ -45,8 +45,66 @@ public class CatalogListingRepository {
      * root sorted at 0 and the tie broke on the name — which is how the menu
      * ended up alphabetical.
      */
-    public List<CategoryRow> categoryEdges(String locale, String fallbackLocale) {
+    /**
+     * The category graph as this store offers it.
+     *
+     * <p>Categories are one shared taxonomy — deliberately, because two brands
+     * describing "Audio" differently is worse than sharing the word. Which part
+     * of it a storefront shows is not shared, and a menu built from the whole
+     * table put "Electronics" in an apparel header.
+     *
+     * <h2>Hidden means stocked elsewhere, not empty</h2>
+     *
+     * A category is dropped only when it demonstrably belongs to another store:
+     * something in it or beneath it is for sale, and none of that is for sale
+     * here. "Electronics" fails that test in an apparel store and disappears.
+     *
+     * <p>A category with no products anywhere is kept. Departments like
+     * "New in", "Kids" and "Sale" are scaffolding a merchandiser builds before
+     * stocking it, and an earlier version of this query — which required stock
+     * to appear at all — deleted them from every menu. Emptiness is a
+     * merchandising gap, not evidence that a department belongs to somebody
+     * else.
+     *
+     * <p>Both tests are computed as upward closures, because a department never
+     * has products pinned directly to it: {@code here} is the ancestors of
+     * everything this store sells, {@code anywhere} the ancestors of everything
+     * sold at all. Keep when in {@code here}, or absent from {@code anywhere}.
+     *
+     * <h2>And an override on top</h2>
+     *
+     * Derivation cannot tell two empty departments apart — "New in" and "Sale"
+     * look identical to any rule reading the catalogue — so
+     * {@code category_store} settles individual cases either way. A row wins
+     * over everything above it; absence keeps deriving.
+     *
+     * <p>Price is deliberately not part of it. The listing requires one, but
+     * navigation is fetched once for the site and is not currency-scoped;
+     * making the menu depend on currency would rebuild it on every market
+     * switch to hide a department whose products are merely unpriced.
+     */
+    public List<CategoryRow> categoryEdges(UUID storeId, String locale, String fallbackLocale) {
         return jdbc.query("""
+            WITH RECURSIVE here_seed AS (
+                SELECT DISTINCT pc.category_id AS id
+                  FROM product_category pc
+                  JOIN product p  ON p.id = pc.product_id AND p.status = 'ACTIVE'
+                  JOIN product_store ps ON ps.product_id = p.id
+                                       AND ps.store_id = ? AND ps.visible
+            ), here(id) AS (
+                SELECT id FROM here_seed
+                UNION
+                SELECT cp.parent_id FROM here h JOIN category_parent cp ON cp.category_id = h.id
+            ), anywhere_seed AS (
+                SELECT DISTINCT pc.category_id AS id
+                  FROM product_category pc
+                  JOIN product p ON p.id = pc.product_id AND p.status = 'ACTIVE'
+                  JOIN product_store ps ON ps.product_id = p.id AND ps.visible
+            ), anywhere(id) AS (
+                SELECT id FROM anywhere_seed
+                UNION
+                SELECT cp.parent_id FROM anywhere a JOIN category_parent cp ON cp.category_id = a.id
+            )
             SELECT c.id, c.code,
                    COALESCE(t.name, tf.name, c.code) AS name,
                    cp.parent_id, COALESCE(cp.position, c.position, 0) AS position
@@ -55,11 +113,16 @@ public class CatalogListingRepository {
               LEFT JOIN category_translation tf ON tf.category_id = c.id AND tf.locale = ?
               LEFT JOIN category_parent cp      ON cp.category_id = c.id
              WHERE c.status = 'ACTIVE'
+               AND COALESCE(
+                     (SELECT cs.visible FROM category_store cs
+                       WHERE cs.category_id = c.id AND cs.store_id = ?),
+                     c.id IN (SELECT id FROM here)
+                       OR c.id NOT IN (SELECT id FROM anywhere))
              ORDER BY position, name
             """,
             (rs, n) -> new CategoryRow(rs.getObject("id", UUID.class), rs.getString("code"),
                 rs.getString("name"), rs.getObject("parent_id", UUID.class), rs.getInt("position")),
-            locale, fallbackLocale);
+            storeId, locale, fallbackLocale, storeId);
     }
 
     /** Products directly or indirectly in any of the given categories, visible in the store. */
@@ -119,11 +182,35 @@ public class CatalogListingRepository {
      */
     private Sql sellable(Collection<UUID> categoryIds, UUID storeId, UUID marketId, String currency,
                          ProductFilter filter) {
+        return sellable(
+            "AND EXISTS (SELECT 1 FROM product_category pc\n"
+          + "              WHERE pc.product_id = p.id AND pc.category_id = ANY(?))",
+            categoryIds.toArray(UUID[]::new), storeId, marketId, currency, filter);
+    }
+
+    /**
+     * The same sellable definition, narrowed by product code instead of category.
+     *
+     * <p>Shares one CTE with the category listing deliberately. "Sellable" means
+     * visible in this store, active, not withdrawn in this market and publicly
+     * priced in this currency — four conditions that a second copy would
+     * eventually disagree about, and the disagreement would show as a product
+     * priced one way on a listing and another in a rail beside it.
+     */
+    private Sql sellableByCodes(Collection<String> codes, UUID storeId, UUID marketId,
+                                String currency) {
+        return sellable("AND p.code = ANY(?)", codes.toArray(String[]::new),
+            storeId, marketId, currency,
+            new ProductFilter(Map.of(), null, null, null));
+    }
+
+    private Sql sellable(String scopePredicate, Object scopeParam, UUID storeId, UUID marketId,
+                         String currency, ProductFilter filter) {
         List<Object> params = new ArrayList<>();
         StringBuilder attributeClauses = new StringBuilder();
 
         params.add(storeId);
-        params.add(categoryIds.toArray(UUID[]::new));
+        params.add(scopeParam);
         params.add(marketId);
 
         // One EXISTS per selected facet: OR within it, AND across facets. A
@@ -198,6 +285,12 @@ public class CatalogListingRepository {
         if (filter.priceMax() != null) params.add(filter.priceMax());
         if (filter.minDiscountPercent() != null) params.add(filter.minDiscountPercent());
 
+        // Spliced by concatenation, not by a placeholder: `.formatted` binds to
+        // the text block it is written on, not to the whole concatenation, so a
+        // %s in the first block here would never be substituted and every
+        // argument after it would land one slot early. That produced valid-
+        // looking SQL with a literal %s in it and the category filter in the
+        // attribute filter's place.
         String text = """
             WITH scope AS (
               SELECT p.id, p.code, p.created_at, p.brand_id,
@@ -205,8 +298,7 @@ public class CatalogListingRepository {
                 FROM product p
                 JOIN product_store ps ON ps.product_id = p.id AND ps.store_id = ? AND ps.visible
                WHERE p.status = 'ACTIVE'
-                 AND EXISTS (SELECT 1 FROM product_category pc
-                              WHERE pc.product_id = p.id AND pc.category_id = ANY(?))
+                 """ + scopePredicate + """
 """
             + NOT_WITHDRAWN_IN_MARKET + """
             %s
@@ -244,6 +336,115 @@ public class CatalogListingRepository {
             """.formatted(attributeClauses, priceClause);
 
         return new Sql(text, params);
+    }
+
+    /**
+     * Listing tiles for an explicit set of product codes, priced for this market.
+     *
+     * <p>Exists so a rail built from codes a browser remembered — "recently
+     * viewed" — resolves its prices now rather than replaying whatever it saw
+     * when the product was looked at. A tile viewed in the USA and shown in
+     * India must not still read $33.99.
+     *
+     * <p>Order follows the codes given, because the caller's order is recency
+     * and the database has no opinion about it. Codes that are not sellable here
+     * simply do not come back: the same definition that hides a withdrawn
+     * product from a listing hides it from a rail.
+     */
+    public List<ListingRow> listByCodes(Collection<String> codes, UUID storeId, UUID marketId,
+                                        String currency, String locale, String fallbackLocale) {
+        if (codes.isEmpty()) return List.of();
+        Sql cte = sellableByCodes(codes, storeId, marketId, currency);
+        List<Object> params = new ArrayList<>(cte.params());
+        params.add(locale); params.add(fallbackLocale); params.add(codes.toArray(String[]::new));
+
+        return jdbc.query(cte.text() + """
+            SELECT s.id, s.code,
+                   COALESCE(t.name, tf.name, s.code) AS name,
+                   b.name AS brand_name,
+                   pm_media.storage_key AS image_key,
+                   s.average_rating AS rating, s.review_count,
+                   priced.price_from, priced.price_to, priced.highest_mrp
+              FROM scope s
+              JOIN priced ON priced.product_id = s.id
+              LEFT JOIN product_translation t  ON t.product_id  = s.id AND t.locale = ?
+              LEFT JOIN product_translation tf ON tf.product_id = s.id AND tf.locale = ?
+              LEFT JOIN brand b ON b.id = s.brand_id
+              LEFT JOIN LATERAL (
+                    SELECT m.storage_key
+                      FROM media_assignment pmed
+                      JOIN media_asset m ON m.id = pmed.media_id
+                     WHERE pmed.target_type = 'PRODUCT' AND pmed.target_id = s.id
+                       AND pmed.variant_id IS NULL
+                     ORDER BY pmed.position LIMIT 1
+              ) pm_media ON true
+             ORDER BY array_position(?, s.code)
+            """,
+            (rs, n) -> new ListingRow(rs.getObject("id", UUID.class), rs.getString("code"),
+                rs.getString("name"), rs.getString("brand_name"), rs.getString("image_key"),
+                rs.getBigDecimal("rating"), rs.getInt("review_count"),
+                rs.getBigDecimal("price_from"), rs.getBigDecimal("price_to"),
+                rs.getBigDecimal("highest_mrp")),
+            params.toArray());
+    }
+
+    /** One category as a merchandiser sees it: where it stands, and why. */
+    public record NavigationRow(UUID id, String code, String name, boolean visible,
+                                Boolean decision) {}
+
+    /**
+     * Every category with its standing in one store's menu.
+     *
+     * <p>Distinct from {@link #categoryEdges}, which returns the menu itself.
+     * A screen for choosing departments has to show the ones that are
+     * <em>not</em> in the menu — they are the whole point — and has to say
+     * whether each is that way because somebody decided it or because the
+     * catalogue implies it. A list of decisions alone cannot answer the second
+     * question, and the derived menu alone cannot answer the first.
+     *
+     * <p>{@code decision} is null where nobody has chosen; {@code visible} is
+     * what the storefront actually renders, decision applied.
+     */
+    public List<NavigationRow> navigationStanding(UUID storeId, String locale,
+                                                  String fallbackLocale) {
+        return jdbc.query("""
+            WITH RECURSIVE here_seed AS (
+                SELECT DISTINCT pc.category_id AS id
+                  FROM product_category pc
+                  JOIN product p  ON p.id = pc.product_id AND p.status = 'ACTIVE'
+                  JOIN product_store ps ON ps.product_id = p.id
+                                       AND ps.store_id = ? AND ps.visible
+            ), here(id) AS (
+                SELECT id FROM here_seed
+                UNION
+                SELECT cp.parent_id FROM here h JOIN category_parent cp ON cp.category_id = h.id
+            ), anywhere_seed AS (
+                SELECT DISTINCT pc.category_id AS id
+                  FROM product_category pc
+                  JOIN product p ON p.id = pc.product_id AND p.status = 'ACTIVE'
+                  JOIN product_store ps ON ps.product_id = p.id AND ps.visible
+            ), anywhere(id) AS (
+                SELECT id FROM anywhere_seed
+                UNION
+                SELECT cp.parent_id FROM anywhere a JOIN category_parent cp ON cp.category_id = a.id
+            )
+            SELECT DISTINCT c.id, c.code,
+                   COALESCE(t.name, tf.name, c.code) AS name,
+                   cs.visible AS decision,
+                   COALESCE(cs.visible,
+                            c.id IN (SELECT id FROM here)
+                              OR c.id NOT IN (SELECT id FROM anywhere)) AS visible
+              FROM category c
+              LEFT JOIN category_translation t  ON t.category_id  = c.id AND t.locale = ?
+              LEFT JOIN category_translation tf ON tf.category_id = c.id AND tf.locale = ?
+              LEFT JOIN category_store cs ON cs.category_id = c.id AND cs.store_id = ?
+             WHERE c.status = 'ACTIVE'
+             ORDER BY name
+            """,
+            (rs, n) -> new NavigationRow(rs.getObject("id", UUID.class), rs.getString("code"),
+                rs.getString("name"), rs.getBoolean("visible"),
+                rs.getObject("decision") == null ? null : rs.getBoolean("decision")),
+            storeId, locale, fallbackLocale, storeId);
     }
 
     public long countInCategories(Collection<UUID> categoryIds, UUID storeId, UUID marketId,

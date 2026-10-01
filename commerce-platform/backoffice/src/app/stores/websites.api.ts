@@ -27,6 +27,8 @@ export interface WebsiteView {
   readonly contactPhone: string | null;
   readonly logoMediaId: string | null;
   readonly faviconMediaId: string | null;
+  /** Null inherits the store's theme. */
+  readonly themeCode: string | null;
   readonly seoTitle: string | null;
   readonly seoDescription: string | null;
   readonly checkoutEnabled: boolean;
@@ -125,6 +127,8 @@ export interface WebsiteFields {
   readonly contactPhone: string | null;
   readonly logoMediaId: string | null;
   readonly faviconMediaId: string | null;
+  /** Empty string or null inherits the store's theme. */
+  readonly themeCode: string | null;
   readonly seoTitle: string | null;
   readonly seoDescription: string | null;
   readonly checkoutEnabled: boolean;
@@ -312,3 +316,16 @@ export class WebsitesAdminApi {
       `/admin/v1/websites/${websiteId}/delivery-methods/${deliveryMethodId}/enabled`, { enabled }));
   }
 }
+
+/**
+ * Themes the storefront bundle ships.
+ *
+ * <p>Codes, not colours: the tokens live in the storefront beside the
+ * components that consume them, and a list of hex values here would be a
+ * second, competing source of design truth. Each must match a
+ * `theme/<code>/tokens.scss` in that bundle.
+ */
+export const STOREFRONT_THEMES: readonly { code: string; label: string }[] = [
+  { code: 'kala', label: 'Kalā — apparel' },
+  { code: 'electronics', label: 'Electronics' },
+];

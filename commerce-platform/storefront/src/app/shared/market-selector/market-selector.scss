@@ -1,0 +1,98 @@
+// Tokens are custom properties on :root, so they resolve at runtime without
+// importing anything here — the same arrangement the site header uses.
+
+.selector { position: relative; }
+
+// Matches the site switcher beside it deliberately: the two controls sit next to
+// each other in the utility band and do related things, so styling one as the
+// louder of the pair would suggest a hierarchy that does not exist.
+.selector-toggle {
+  display: flex; align-items: center; gap: var(--s-2);
+  background: none; border: 0; cursor: pointer;
+  font-family: inherit; font-size: var(--t-xs); color: var(--c-ink-soft);
+}
+.selector-toggle:hover { color: var(--c-accent); }
+.pin { color: var(--c-accent); font-size: var(--t-sm); }
+.caret { font-size: 9px; }
+
+.panel {
+  position: absolute; inset-inline-end: 0; margin-top: var(--s-2); z-index: 30;
+  width: min(420px, calc(100vw - 2 * var(--s-4))); padding: var(--s-4);
+  display: grid; gap: var(--s-4);
+  background: var(--c-surface); border: 1px solid var(--c-border);
+  box-shadow: var(--shadow); text-align: start;
+}
+
+fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: var(--s-1); }
+.country-list {
+  display: grid; gap: var(--s-1); max-height: min(420px, 55vh);
+  overflow-y: auto; overscroll-behavior: contain;
+}
+legend {
+  padding: 0 0 var(--s-2); font-size: var(--t-xs); text-transform: uppercase;
+  letter-spacing: var(--track-wide); color: var(--c-ink-muted);
+}
+
+.choice {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center;
+  gap: var(--s-3); padding: var(--s-2); cursor: pointer; font-size: var(--t-sm);
+}
+.choice:hover { background: var(--c-surface-warm); }
+.choice .meta { color: var(--c-ink-muted); font-size: var(--t-xs); }
+
+.field { display: grid; gap: var(--s-2); font-size: var(--t-sm); }
+.field > span {
+  font-size: var(--t-xs); text-transform: uppercase;
+  letter-spacing: var(--track-wide); color: var(--c-ink-muted);
+}
+select {
+  font: inherit; padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--c-border); background: var(--c-surface); color: var(--c-ink);
+}
+
+.error { margin: 0; font-size: var(--t-xs); color: var(--c-danger, #b3261e); }
+
+.actions { display: flex; gap: var(--s-3); }
+.apply {
+  font: inherit; font-size: var(--t-sm); cursor: pointer;
+  padding: var(--s-2) var(--s-4);
+  background: var(--c-accent); color: var(--c-on-accent, #fff); border: 0;
+}
+.apply:disabled { opacity: 0.6; cursor: progress; }
+.cancel {
+  font: inherit; font-size: var(--t-sm); cursor: pointer;
+  padding: var(--s-2) var(--s-4);
+  background: none; border: 1px solid var(--c-border); color: var(--c-ink-soft);
+}
+
+// ------------------------------------------------------- bag impact notice
+/* A modal, and deliberately so. Everything behind it is priced in the market the
+   shopper has just left, so letting them carry on shopping over the top of it
+   would mean acting on figures that are already wrong. */
+.impact {
+  position: fixed; inset: 0; z-index: 100;
+  display: grid; place-items: center;
+  background: color-mix(in srgb, #000 45%, transparent);
+  padding: var(--s-4);
+}
+.impact-inner {
+  max-width: 460px; width: 100%; padding: var(--s-6);
+  background: var(--c-surface); box-shadow: var(--shadow);
+  display: grid; gap: var(--s-4); text-align: start;
+}
+.impact h2 { margin: 0; font-family: var(--f-display); font-size: var(--t-lg); }
+.impact ul { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-3); }
+.impact li {
+  display: grid; gap: 2px; font-size: var(--t-sm);
+  padding-inline-start: var(--s-3); border-inline-start: 2px solid var(--c-border);
+}
+// The two outcomes that cost the shopper something are the ones that get colour.
+.impact li.unavailable, .impact li.out_of_stock { border-inline-start-color: var(--c-danger, #b3261e); }
+.impact .sku { font-weight: var(--w-semibold); }
+.impact .what { color: var(--c-ink-soft); }
+.impact .amounts { color: var(--c-ink-muted); font-size: var(--t-xs); }
+
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}

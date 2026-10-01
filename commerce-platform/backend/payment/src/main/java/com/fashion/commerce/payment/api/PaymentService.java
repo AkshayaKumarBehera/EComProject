@@ -12,6 +12,16 @@ public interface PaymentService {
     PaymentView authorize(UUID orderId, UUID storeId, String methodType,
                           BigDecimal amount, String currency);
 
+    /**
+     * Authorises through one specifically selected merchant account.
+     *
+     * <p>The market payment configuration may pin a method to an account. The
+     * account is still validated as an active route for the store and method;
+     * this parameter narrows routing, it never bypasses it.
+     */
+    PaymentView authorize(UUID orderId, UUID storeId, String methodType,
+                          BigDecimal amount, String currency, UUID merchantAccountId);
+
     PaymentView capture(UUID transactionId);
 
     /**

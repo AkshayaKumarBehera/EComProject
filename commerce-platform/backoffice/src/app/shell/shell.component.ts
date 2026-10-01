@@ -80,11 +80,19 @@ export class BackofficeShellComponent {
       label: 'Catalog',
       roles: ['ADMIN', 'MERCHANDISER'],
       children: [
+        { path: 'catalogs', label: 'Catalogs',
+          roles: ['ADMIN', 'MERCHANDISER', 'CATALOG_MANAGER'] },
         { path: 'products', label: 'Products', roles: ['ADMIN', 'MERCHANDISER'] },
         { path: 'categories', label: 'Categories', roles: ['ADMIN', 'MERCHANDISER'] },
-        { path: 'catalog', label: 'Catalog tools', roles: ['ADMIN', 'MERCHANDISER'] },
         { path: 'publications', label: 'Publications', roles: ['ADMIN', 'MERCHANDISER'] },
         { path: 'search', label: 'Search index', roles: ['ADMIN', 'MERCHANDISER'] },
+      ],
+    },
+    {
+      label: 'Content',
+      roles: ['ADMIN', 'SUPER_ADMIN', 'CONTENT_MANAGER'],
+      children: [
+        { path: 'cms/pages', label: 'Pages', roles: ['ADMIN', 'SUPER_ADMIN', 'CONTENT_MANAGER'] },
       ],
     },
     {
@@ -101,10 +109,13 @@ export class BackofficeShellComponent {
       roles: ['ADMIN', 'MERCHANDISER', 'INVENTORY', 'FINANCE_MANAGER', 'REPORT_VIEWER'],
       children: [
         { path: 'stores', label: 'Base Store', roles: ['ADMIN'] },
+        { path: 'markets', label: 'Markets', roles: ['ADMIN'] },
         { path: 'warehouses', label: 'Warehouses', roles: ['ADMIN', 'INVENTORY'] },
         { path: 'stock', label: 'Stock', roles: ['ADMIN', 'INVENTORY'] },
         { path: 'tax', label: 'Tax', roles: ['ADMIN', 'MERCHANDISER'] },
         { path: 'prices', label: 'Prices', roles: ['ADMIN', 'MERCHANDISER'] },
+        { path: 'price-rules', label: 'Pricing rules', roles: ['ADMIN', 'MERCHANDISER'] },
+        { path: 'price-overrides', label: 'Negotiated prices', roles: ['ADMIN', 'MERCHANDISER'] },
         { path: 'reports', label: 'Reports', roles: ['ADMIN', 'MERCHANDISER', 'FINANCE_MANAGER', 'REPORT_VIEWER'] },
         { path: 'audit', label: 'Audit trail', roles: ['ADMIN'] },
       ],

@@ -57,7 +57,7 @@ export class CheckoutPageComponent {
   }
 
   protected path(page: string): string {
-    return `/${this.context.market().urlPrefix}/${page}`;
+    return this.context.path(page);
   }
 
   protected trackingLink(order: PlacedOrder): string {

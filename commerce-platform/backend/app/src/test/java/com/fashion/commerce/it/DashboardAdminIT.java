@@ -56,15 +56,20 @@ class DashboardAdminIT extends AbstractIntegrationTest {
     }
 
     private UUID order(UUID storeId, String status, Instant placedAt, BigDecimal grandTotal) {
+        return order(storeId, status, placedAt, grandTotal, "INR");
+    }
+
+    private UUID order(UUID storeId, String status, Instant placedAt, BigDecimal grandTotal,
+                       String currency) {
         return jdbc.queryForObject("""
             INSERT INTO customer_order (order_number, store_id, guest_email, currency, locale, status,
                                         ship_recipient_name, ship_phone, ship_line1, ship_city, ship_state,
                                         ship_postal_code, delivery_mode_code, subtotal, grand_total, placed_at)
-            VALUES (?, ?, 'dash-test@example.com', 'INR', 'en-IN', ?, 'Test Buyer', '9999999999',
+            VALUES (?, ?, 'dash-test@example.com', ?, 'en-IN', ?, 'Test Buyer', '9999999999',
                     '1 Test Road', 'Bengaluru', 'Karnataka', '560001', 'STANDARD', ?, ?, ?)
             RETURNING id
             """, UUID.class, "DASH-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(),
-            storeId, status, grandTotal, grandTotal, Timestamp.from(placedAt));
+            storeId, currency, status, grandTotal, grandTotal, Timestamp.from(placedAt));
     }
 
     @Test
@@ -81,9 +86,32 @@ class DashboardAdminIT extends AbstractIntegrationTest {
         mvc.perform(get("/admin/v1/dashboard").header("Authorization", "Bearer " + admin))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.today.orderCount").value(1))
-            .andExpect(jsonPath("$.today.revenue").value(1000))
+            .andExpect(jsonPath("$.today.revenue[0].currency").value("INR"))
+            .andExpect(jsonPath("$.today.revenue[0].revenue").value(1000))
             .andExpect(jsonPath("$.last7Days.orderCount").value(2))
-            .andExpect(jsonPath("$.last7Days.revenue").value(1500));
+            .andExpect(jsonPath("$.last7Days.revenue[0].revenue").value(1500));
+    }
+
+    @Test
+    @DisplayName("revenue in two currencies is reported as two figures, never one total")
+    void revenue_is_not_summed_across_currencies() throws Exception {
+        UUID storeId = fixtures.store("IN-DASH-FX");
+        Instant now = Instant.now();
+        order(storeId, "PLACED", now, new BigDecimal("2999"), "INR");
+        order(storeId, "PLACED", now, new BigDecimal("36"), "USD");
+
+        String admin = token("admin-dashfx@example.com", StaffRoles.ADMIN);
+        // 2999 + 36 = 3035 is not an amount of anything, and whichever symbol
+        // went in front of it would state a price nobody was charged.
+        mvc.perform(get("/admin/v1/dashboard").header("Authorization", "Bearer " + admin))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.today.orderCount").value(2))
+            .andExpect(jsonPath("$.today.revenue.length()").value(2))
+            // Ordered by revenue descending, so the biggest line reads first.
+            .andExpect(jsonPath("$.today.revenue[0].currency").value("INR"))
+            .andExpect(jsonPath("$.today.revenue[0].revenue").value(2999))
+            .andExpect(jsonPath("$.today.revenue[1].currency").value("USD"))
+            .andExpect(jsonPath("$.today.revenue[1].revenue").value(36));
     }
 
     @Test

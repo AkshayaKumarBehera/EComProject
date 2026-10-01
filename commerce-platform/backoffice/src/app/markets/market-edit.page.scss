@@ -1,0 +1,46 @@
+@use '../backoffice-ui' as ui;
+
+.head {
+  margin-bottom: var(--s-5);
+  h1 { margin: 0; font-size: var(--t-2xl); }
+  p  { margin: var(--s-1) 0 0; color: var(--c-ink-muted); font-size: var(--t-sm); }
+  .back { display: inline-block; margin-top: var(--s-2); font-size: var(--t-sm); }
+}
+
+.card { @include ui.card; max-width: 720px; overflow-x: auto; }
+
+.section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  h2 { margin: 0; font-size: var(--t-lg); }
+}
+
+.hint { margin: calc(-1 * var(--s-2)) 0 var(--s-2); color: var(--c-ink-muted); font-size: var(--t-xs); }
+.empty { color: var(--c-ink-muted); font-size: var(--t-sm); }
+
+form { display: grid; gap: var(--s-4); }
+label { @include ui.field; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-4); align-items: end; }
+.checkbox { display: flex; align-items: center; gap: var(--s-2); }
+.actions { display: flex; gap: var(--s-3); }
+.actions.align-end { align-items: flex-end; }
+.btn { @include ui.btn(primary); }
+.btn.ghost { @include ui.btn(ghost); }
+.btn.danger { @include ui.btn(danger); }
+.link { @include ui.btn(link); }
+
+.inline-form { border-bottom: 1px solid var(--c-border); padding-bottom: var(--s-4); }
+
+.mini-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-sm);
+
+  th, td { text-align: left; padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--c-border, #eee); }
+  th { color: var(--c-ink-muted); font-weight: var(--w-semibold); text-transform: uppercase; font-size: var(--t-xs); }
+}
+
+@media (max-width: 760px) {
+  .row { grid-template-columns: 1fr; }
+}

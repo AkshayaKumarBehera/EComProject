@@ -51,6 +51,8 @@ public class Cart extends BaseEntity {
     @Column(name = "market_id")         private UUID marketId;
     @Column(name = "website_market_id") private UUID websiteMarketId;
     @Column(name = "country", length = 2) private String country;
+    /** How this basket was being shopped — web, app, marketplace, kiosk. */
+    @Column(name = "channel_id")          private UUID channelId;
     @Column(name = "customer_id")                  private UUID customerId;
     @Column(name = "guest_token", length = 64)     private String guestToken;
     @Column(name = "guest_email", length = 255)    private String guestEmail;
@@ -114,12 +116,15 @@ public class Cart extends BaseEntity {
     public UUID getMarketId() { return marketId; }
     public UUID getWebsiteMarketId() { return websiteMarketId; }
     public String getCountry() { return country; }
+    public UUID getChannelId() { return channelId; }
 
     /** Records which market priced this cart. */
-    public void bindContext(UUID websiteId, UUID marketId, UUID websiteMarketId, String country) {
+    public void bindContext(UUID websiteId, UUID marketId, UUID websiteMarketId,
+                            UUID channelId, String country) {
         this.websiteId = websiteId;
         this.marketId = marketId;
         this.websiteMarketId = websiteMarketId;
+        this.channelId = channelId;
         this.country = country;
     }
 
@@ -132,7 +137,9 @@ public class Cart extends BaseEntity {
      */
     public void moveToMarket(UUID websiteId, UUID marketId, UUID websiteMarketId,
                              String country, String currency) {
-        bindContext(websiteId, marketId, websiteMarketId, country);
+        // The channel does not change with the market: a shopper on the app is
+        // still on the app after switching country.
+        bindContext(websiteId, marketId, websiteMarketId, this.channelId, country);
         this.currency = currency;
         this.calculated = false;
     }
@@ -253,6 +260,23 @@ public class Cart extends BaseEntity {
         this.grandTotal = subtotal.subtract(discountTotal).add(deliveryCost).add(codSurcharge);
         this.calculated = true;
         this.lastCalculatedAt = Instant.now();
+    }
+
+    /**
+     * Re-states the cart's money without clearing the confirmation gate.
+     *
+     * <p>A moved cart has to do two things at once that pull in opposite
+     * directions: show the new market's amounts, and still refuse to be placed
+     * until the shopper has seen what changed. Using {@link #applyTotals} alone
+     * would do the first and quietly undo the second, because it marks the cart
+     * calculated — and the shopper could then buy without ever being shown that
+     * their bag was repriced.
+     */
+    void applyTotalsPendingConfirmation(BigDecimal subtotal, BigDecimal discountTotal,
+                                        BigDecimal taxTotal, BigDecimal deliveryCost,
+                                        BigDecimal codSurcharge) {
+        applyTotals(subtotal, discountTotal, taxTotal, deliveryCost, codSurcharge);
+        this.calculated = false;
     }
 
     public void markOrdered() { this.status = "ORDERED"; }

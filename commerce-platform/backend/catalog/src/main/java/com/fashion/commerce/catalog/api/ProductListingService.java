@@ -33,4 +33,28 @@ public interface ProductListingService {
      */
     ProductPage inCategoryForMarket(String categoryCode, UUID storeId, UUID marketId, String locale,
                                     ProductFilter filter, String sort, int page, int size);
+
+    /**
+     * Market listing in the currency the commerce context resolved. Currency is
+     * an input to price resolution, never a symbol applied after the query.
+     */
+    ProductPage inCategoryForMarket(String categoryCode, UUID storeId, UUID marketId,
+                                    String currency, String locale, ProductFilter filter,
+                                    String sort, int page, int size);
+
+    /**
+     * Tiles for an explicit set of product codes, priced for this market.
+     *
+     * <p>For rails whose membership a browser remembers rather than the
+     * catalogue deciding — "recently viewed" being the one that exists. The
+     * price is resolved now, not replayed: a tile captured in the USA and shown
+     * in India has to read the Indian price, and a client that stored $33.99
+     * alongside the product cannot know that.
+     *
+     * <p>Returns only codes sellable here, in the order given, so recency
+     * survives and a product withdrawn in this market leaves the rail exactly as
+     * it leaves a listing. Facets are empty; a rail has nothing to filter.
+     */
+    ProductPage byCodes(java.util.List<String> codes, UUID storeId, UUID marketId,
+                        String currency, String locale);
 }

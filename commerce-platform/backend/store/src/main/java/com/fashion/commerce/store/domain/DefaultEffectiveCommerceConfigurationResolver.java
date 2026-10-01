@@ -3,15 +3,16 @@ package com.fashion.commerce.store.domain;
 import com.fashion.commerce.shared.error.BusinessException;
 import com.fashion.commerce.store.api.EffectiveCommerceConfigurationResolver;
 import com.fashion.commerce.store.api.PlatformCommerceDefaults;
+import com.fashion.commerce.store.domain.CommerceConfigurationSnapshots.Chain;
+import com.fashion.commerce.store.domain.CommerceConfigurationSnapshots.Snapshot;
+import com.fashion.commerce.store.domain.CommerceConfigurationSnapshots.SupportedSet;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Supplier;
 
 /**
  * Walks Platform → Store → Website → WebsiteMarket → customer selection once per
@@ -25,48 +26,37 @@ import java.util.function.Supplier;
 @EnableConfigurationProperties(PlatformCommerceDefaults.class)
 class DefaultEffectiveCommerceConfigurationResolver implements EffectiveCommerceConfigurationResolver {
 
-    private final JdbcTemplate jdbc;
+    private final CommerceConfigurationSnapshots snapshots;
     private final PlatformCommerceDefaults platform;
 
-    DefaultEffectiveCommerceConfigurationResolver(JdbcTemplate jdbc, PlatformCommerceDefaults platform) {
-        this.jdbc = jdbc;
+    DefaultEffectiveCommerceConfigurationResolver(CommerceConfigurationSnapshots snapshots,
+                                                  PlatformCommerceDefaults platform) {
+        this.snapshots = snapshots;
         this.platform = platform;
     }
-
-    /** One row of the whole chain, so the walk below is pure logic with no further queries. */
-    private record Chain(
-        UUID storeId, UUID websiteId, UUID websiteMarketId, UUID marketId, String marketCode,
-        String wmCurrency, String wmLanguage,
-        String websiteCurrency, String websiteLanguage,
-        String storeCurrency, String storeLanguage,
-        String marketDefaultCountry,
-        Boolean websiteGuestCheckout, Boolean websiteRegistration, Boolean websiteCheckout,
-        Integer storeReturnWindow,
-        String websiteStatus, String marketStatus, String websiteMarketStatus) {}
-
-    /**
-     * A supported set and the level that supplied it.
-     *
-     * <p>The source travels with the values because the last-resort branch of the
-     * walk answers from this set — and reporting that answer as WEBSITE_MARKET
-     * when the set was inherited from the store is exactly the kind of lie §34
-     * exists to prevent.
-     */
-    private record SupportedSet(List<String> values, ConfigurationSource source) {}
 
     @Override
     @Transactional(readOnly = true)
     public EffectiveConfiguration resolve(UUID websiteMarketId, CustomerSelection selection) {
-        Chain chain = load(websiteMarketId);
-        requireLive(chain);
-        return build(chain, selection);
+        Snapshot snapshot = snapshots.load(websiteMarketId);
+        requireLive(snapshot.chain());
+        return build(snapshot, selection, true);
     }
 
     @Override
     @Transactional(readOnly = true)
     public EffectiveConfiguration resolveForConfiguration(UUID websiteMarketId) {
-        // No requireLive: readiness must inspect a market before activating it.
-        return build(load(websiteMarketId), CustomerSelection.NONE);
+        // No requireLive and no throwing: this is the diagnostic view. A market
+        // that supports no currency is exactly what readiness and the back-office
+        // screen exist to report, so describing it is the job — refusing to
+        // describe it leaves an operator with a 422 and no idea which of a dozen
+        // settings is missing.
+        //
+        // Throwing here also broke the caller in a way worth remembering: the
+        // exception escaped an inner @Transactional method, marking the shared
+        // transaction rollback-only, so readiness catching it still failed at
+        // commit with UnexpectedRollbackException.
+        return build(snapshots.load(websiteMarketId), CustomerSelection.NONE, false);
     }
 
     /**
@@ -91,30 +81,37 @@ class DefaultEffectiveCommerceConfigurationResolver implements EffectiveCommerce
         }
     }
 
-    private EffectiveConfiguration build(Chain chain, CustomerSelection selection) {
+    /**
+     * @param strict true on the runtime path, where a market that cannot quote a
+     *               price must fail loudly rather than serve a broken context;
+     *               false on the diagnostic path, which has to describe a broken
+     *               market rather than refuse to look at it.
+     */
+    private EffectiveConfiguration build(Snapshot snapshot, CustomerSelection selection, boolean strict) {
         CustomerSelection choice = selection == null ? CustomerSelection.NONE : selection;
 
-        SupportedSet currencies = supportedCurrencies(chain);
-        SupportedSet languages = supportedLanguages(chain);
-        List<String> countries = supportedCountries(chain.marketId());
+        Chain chain = snapshot.chain();
+        SupportedSet currencies = snapshot.currencies();
+        SupportedSet languages = snapshot.languages();
+        List<String> countries = snapshot.countries();
 
         // A market that supports no currency cannot transact. Saying so here is
         // more useful than returning a context that fails at the first price.
-        if (currencies.values().isEmpty()) {
+        if (strict && currencies.values().isEmpty()) {
             throw BusinessException.unprocessable("website_market.no_currency",
                 "This Website Market supports no currency at any level");
         }
-        if (languages.values().isEmpty()) {
+        if (strict && languages.values().isEmpty()) {
             throw BusinessException.unprocessable("website_market.no_language",
                 "This Website Market supports no language at any level");
         }
 
         Resolved<String> currency = resolveString(currencies,
-            choice.currency(), chain.wmCurrency(), () -> wmDefaultCurrency(chain.websiteMarketId()),
+            choice.currency(), chain.wmCurrency(), snapshot.wmDefaultCurrency(),
             chain.websiteCurrency(), chain.storeCurrency(), platform.getCurrency());
 
         Resolved<String> language = resolveString(languages,
-            choice.language(), chain.wmLanguage(), () -> wmDefaultLanguage(chain.websiteMarketId()),
+            choice.language(), chain.wmLanguage(), snapshot.wmDefaultLanguage(),
             chain.websiteLanguage(), chain.storeLanguage(), platform.getLanguage());
 
         // Country has no website or store level: a country is a property of the
@@ -154,18 +151,21 @@ class DefaultEffectiveCommerceConfigurationResolver implements EffectiveCommerce
      */
     private Resolved<String> resolveString(SupportedSet supported,
                                            String customer, String websiteMarket,
-                                           Supplier<String> wmSetDefault,
+                                           String wmSetDefault,
                                            String website, String store, String platformValue) {
         List<String> values = supported.values();
         return canonical(values, customer).map(v -> new Resolved<>(v, ConfigurationSource.CUSTOMER_SELECTION))
-            // Lazily evaluated: the WM default-row query only runs when the
-            // higher-precedence levels have not already answered.
             .or(() -> canonical(values, websiteMarket).map(v -> new Resolved<>(v, ConfigurationSource.WEBSITE_MARKET)))
-            .or(() -> canonical(values, wmSetDefault.get()).map(v -> new Resolved<>(v, ConfigurationSource.WEBSITE_MARKET)))
+            .or(() -> canonical(values, wmSetDefault).map(v -> new Resolved<>(v, ConfigurationSource.WEBSITE_MARKET)))
             .or(() -> canonical(values, website).map(v -> new Resolved<>(v, ConfigurationSource.WEBSITE)))
             .or(() -> canonical(values, store).map(v -> new Resolved<>(v, ConfigurationSource.STORE)))
             .or(() -> canonical(values, platformValue).map(v -> new Resolved<>(v, ConfigurationSource.PLATFORM)))
-            .orElseGet(() -> new Resolved<>(values.get(0), supported.source()));
+            // An empty supported set only reaches here on the diagnostic path;
+            // a null value is the honest answer to "what currency does this
+            // market use" when it has none.
+            .orElseGet(() -> values.isEmpty()
+                ? new Resolved<>(null, supported.source())
+                : new Resolved<>(values.get(0), supported.source()));
     }
 
     /**
@@ -199,114 +199,4 @@ class DefaultEffectiveCommerceConfigurationResolver implements EffectiveCommerce
             : new Resolved<>(website, ConfigurationSource.WEBSITE);
     }
 
-    // ------------------------------------------------------------- supported
-
-    /**
-     * The market's supported set, or the first parent level that has one.
-     *
-     * <p>No rows means inherit; rows present mean this level decides, even if
-     * every one of them is disabled — that is a market deliberately offering
-     * nothing, not a market with no opinion.
-     */
-    private SupportedSet supportedCurrencies(Chain chain) {
-        if (hasRows("website_market_currency", "website_market_id", chain.websiteMarketId())) {
-            return new SupportedSet(jdbc.queryForList("""
-                SELECT currency FROM website_market_currency
-                 WHERE website_market_id = ? AND enabled ORDER BY currency
-                """, String.class, chain.websiteMarketId()), ConfigurationSource.WEBSITE_MARKET);
-        }
-        List<String> website = jdbc.queryForList("""
-            SELECT currency FROM website_currency WHERE website_id = ? AND enabled ORDER BY currency
-            """, String.class, chain.websiteId());
-        if (!website.isEmpty()) return new SupportedSet(website, ConfigurationSource.WEBSITE);
-
-        return new SupportedSet(jdbc.queryForList(
-            "SELECT currency FROM store_currency WHERE store_id = ? ORDER BY currency",
-            String.class, chain.storeId()), ConfigurationSource.STORE);
-    }
-
-    private SupportedSet supportedLanguages(Chain chain) {
-        if (hasRows("website_market_language", "website_market_id", chain.websiteMarketId())) {
-            return new SupportedSet(jdbc.queryForList("""
-                SELECT locale FROM website_market_language
-                 WHERE website_market_id = ? AND enabled ORDER BY locale
-                """, String.class, chain.websiteMarketId()), ConfigurationSource.WEBSITE_MARKET);
-        }
-        List<String> website = jdbc.queryForList("""
-            SELECT locale FROM website_language WHERE website_id = ? AND enabled ORDER BY locale
-            """, String.class, chain.websiteId());
-        if (!website.isEmpty()) return new SupportedSet(website, ConfigurationSource.WEBSITE);
-
-        return new SupportedSet(jdbc.queryForList(
-            "SELECT locale FROM store_locale WHERE store_id = ? ORDER BY locale",
-            String.class, chain.storeId()), ConfigurationSource.STORE);
-    }
-
-    private List<String> supportedCountries(UUID marketId) {
-        return jdbc.queryForList("""
-            SELECT country_code FROM market_country WHERE market_id = ?
-             ORDER BY is_default DESC, country_code
-            """, String.class, marketId);
-    }
-
-    private boolean hasRows(String table, String column, UUID id) {
-        Long n = jdbc.queryForObject(
-            "SELECT count(*) FROM " + table + " WHERE " + column + " = ?", Long.class, id);
-        return n != null && n > 0;
-    }
-
-    private String wmDefaultCurrency(UUID websiteMarketId) {
-        return one("""
-            SELECT currency FROM website_market_currency
-             WHERE website_market_id = ? AND is_default AND enabled
-            """, websiteMarketId);
-    }
-
-    private String wmDefaultLanguage(UUID websiteMarketId) {
-        return one("""
-            SELECT locale FROM website_market_language
-             WHERE website_market_id = ? AND is_default AND enabled
-            """, websiteMarketId);
-    }
-
-    private String one(String sql, UUID id) {
-        return jdbc.query(sql, (rs, n) -> rs.getString(1), id).stream().findFirst().orElse(null);
-    }
-
-    private Chain load(UUID websiteMarketId) {
-        Optional<Chain> chain = jdbc.query("""
-            SELECT s.id  AS store_id, w.id AS website_id, wm.id AS website_market_id,
-                   m.id  AS market_id, m.code AS market_code,
-                   wm.default_currency AS wm_currency, wm.default_locale AS wm_language,
-                   w.default_currency  AS website_currency, w.default_locale AS website_language,
-                   s.default_currency  AS store_currency,  s.default_locale  AS store_language,
-                   m.country AS market_default_country,
-                   w.guest_checkout_enabled, w.customer_registration_enabled, w.checkout_enabled,
-                   s.return_window_days,
-                   w.status AS website_status, m.status AS market_status, wm.status AS wm_status
-              FROM website_market wm
-              JOIN website w ON w.id = wm.website_id
-              JOIN store   s ON s.id = w.store_id
-              JOIN market  m ON m.id = wm.market_id
-             WHERE wm.id = ?
-            """,
-            (rs, n) -> new Chain(
-                rs.getObject("store_id", UUID.class), rs.getObject("website_id", UUID.class),
-                rs.getObject("website_market_id", UUID.class), rs.getObject("market_id", UUID.class),
-                rs.getString("market_code"),
-                rs.getString("wm_currency"), rs.getString("wm_language"),
-                rs.getString("website_currency"), rs.getString("website_language"),
-                rs.getString("store_currency"), rs.getString("store_language"),
-                rs.getString("market_default_country"),
-                (Boolean) rs.getObject("guest_checkout_enabled"),
-                (Boolean) rs.getObject("customer_registration_enabled"),
-                (Boolean) rs.getObject("checkout_enabled"),
-                (Integer) rs.getObject("return_window_days"),
-                rs.getString("website_status"), rs.getString("market_status"),
-                rs.getString("wm_status")),
-            websiteMarketId).stream().findFirst();
-
-        return chain.orElseThrow(
-            () -> BusinessException.notFound("WebsiteMarket", websiteMarketId.toString()));
-    }
 }

@@ -31,6 +31,18 @@ class StockAdminController {
         return inventory.levelsFor(variantId);
     }
 
+    /**
+     * Every warehouse holding any variant of one product.
+     *
+     * <p>By product code, because that is what the screen editing a product
+     * has. Asking per variant would be one request per SKU — fifteen for a
+     * style in five sizes and three colours.
+     */
+    @GetMapping("/products/{productCode}")
+    List<InventoryService.ProductStockLevel> levelsForProduct(@PathVariable String productCode) {
+        return inventory.levelsForProduct(productCode);
+    }
+
     record ReceiveRequest(@NotNull UUID warehouseId, @Positive int quantity, String reference) {}
     record CountRequest(@NotNull UUID warehouseId, @PositiveOrZero int counted, String reason) {}
     record SafetyStockRequest(@NotNull UUID warehouseId, @PositiveOrZero int safetyStock) {}

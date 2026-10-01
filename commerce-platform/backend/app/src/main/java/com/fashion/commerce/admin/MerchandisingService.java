@@ -5,6 +5,7 @@ import com.fashion.commerce.inventory.api.InventoryService;
 import com.fashion.commerce.pricing.api.PriceCommand;
 import com.fashion.commerce.pricing.api.PriceMaintenanceService;
 import com.fashion.commerce.tax.api.TaxAdminService;
+import com.fashion.commerce.shared.security.CurrentStaff;
 import com.fashion.commerce.user.api.StaffAudit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -93,10 +94,24 @@ public class MerchandisingService {
 
     @Transactional
     public UUID createCategory(String code, String name, String description, String parentCode) {
-        UUID id = categories.create(code);
+        return createCategory(code, name, description, parentCode, null);
+    }
+
+    /**
+     * @param catalogCode which catalog the category belongs to; null for the
+     *        default. Offered because without it every category created here
+     *        landed in the default catalog and could only be moved out
+     *        afterwards.
+     */
+    @Transactional
+    public UUID createCategory(String code, String name, String description, String parentCode,
+                               String catalogCode) {
+        UUID id = categories.create(code, catalogCode);
         categories.rename(code, name, description);
         if (parentCode != null && !parentCode.isBlank()) categories.addParent(code, parentCode);
-        audit.record("CATEGORY_CREATED", "CATEGORY", code, Map.of("name", name));
+        audit.record("CATEGORY_CREATED", "CATEGORY", code,
+            catalogCode == null ? Map.of("name", name)
+                                : Map.of("name", name, "catalog", catalogCode));
         return id;
     }
 
@@ -280,15 +295,16 @@ public class MerchandisingService {
     }
 
     @Transactional
-    public void reprice(UUID priceRowId, BigDecimal amount, BigDecimal mrp) {
-        prices.reprice(priceRowId, amount, mrp);
+    public void reprice(UUID priceRowId, long expectedVersion, BigDecimal amount, BigDecimal mrp) {
+        String actor = CurrentStaff.require().email();
+        prices.reprice(priceRowId, expectedVersion, amount, mrp, actor);
         audit.record("PRICE_CHANGED", "PRICE_ROW", priceRowId.toString(),
             Map.of("amount", amount.toPlainString()));
     }
 
     @Transactional
-    public void withdrawPrice(UUID priceRowId) {
-        prices.withdraw(priceRowId);
+    public void withdrawPrice(UUID priceRowId, long expectedVersion) {
+        prices.withdraw(priceRowId, expectedVersion, CurrentStaff.require().email());
         audit.record("PRICE_WITHDRAWN", "PRICE_ROW", priceRowId.toString(), Map.of());
     }
 

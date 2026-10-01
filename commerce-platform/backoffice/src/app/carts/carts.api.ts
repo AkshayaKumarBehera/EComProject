@@ -10,6 +10,7 @@ export interface AbandonedCartRow {
   readonly customerId: string | null;
   readonly guestEmail: string | null;
   readonly grandTotal: number;
+  readonly currency: string;
   readonly itemCount: number;
   readonly updatedAt: string;
 }

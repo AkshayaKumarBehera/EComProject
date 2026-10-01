@@ -39,6 +39,15 @@ public record CommerceContext(
     /** Null until a catalog entity exists. */
     UUID catalogVersionId,
     String storeCode,
+    /**
+     * The Website's own code.
+     *
+     * <p>Carried rather than re-queried from {@code websiteId}, because the
+     * callers that need it — content scoping, audit lines, diagnostics — are on
+     * request paths that already resolved it once. Null on a store-only context,
+     * where no website was identified.
+     */
+    String websiteCode,
     String marketCode,
     String country,
     String currency,
@@ -81,7 +90,9 @@ public record CommerceContext(
     /** The store-only scope a request carries when it named a store directly. */
     public static CommerceContext ofStore(UUID storeId, String storeCode,
                                           String country, String currency, String language) {
+        // storeCode, then a null websiteCode and marketCode: a store-only context
+        // identifies neither.
         return new CommerceContext(storeId, null, null, null, null, null, null,
-            storeCode, null, country, currency, language);
+            storeCode, null, null, country, currency, language);
     }
 }

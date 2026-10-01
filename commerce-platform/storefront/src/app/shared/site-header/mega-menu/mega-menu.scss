@@ -17,6 +17,12 @@
        font-weight: var(--w-medium); }
 .top:hover, .top[aria-expanded="true"] { color: var(--c-accent);
                                          border-bottom-color: var(--c-accent); }
+/* A published menu may carry a heading that opens a panel without linking
+   anywhere itself. It is a button so the keyboard can reach it, and reset here
+   so it sits on the same baseline as the links beside it. */
+button.top { background: none; border-width: 0 0 2px; font: inherit;
+             text-transform: uppercase; letter-spacing: var(--track-wide);
+             cursor: pointer; }
 .sale { color: var(--c-urgent); font-weight: var(--w-semibold); }
 
 /* Full-bleed panel anchored to the nav bar rather than the item: a three

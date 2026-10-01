@@ -28,6 +28,20 @@ public interface WebsiteCommerceMethodsService {
     List<PaymentMethodView> paymentMethods(UUID websiteId);
 
     /**
+     * The payment methods a checkout in this market may actually offer.
+     *
+     * <p>§20's chain: the store holds the merchant accounts, the website enables
+     * a subset, and the market may narrow it further — India taking Razorpay and
+     * COD while the US takes Stripe. A market with no override rows inherits the
+     * website's set; one with rows offers only those.
+     *
+     * <p>Narrowing only. A market cannot enable a gateway the website has not,
+     * because there is no merchant account behind it to route a payment through
+     * — a configuration that saves and then fails at the moment money moves.
+     */
+    List<PaymentMethodView> paymentMethodsForMarket(UUID websiteId, UUID websiteMarketId);
+
+    /**
      * @throws com.fashion.commerce.shared.error.BusinessException 409 (code
      *         {@code website.payment_method_already_added}) if this
      *         merchant account is already enabled on this website.

@@ -37,6 +37,7 @@ class DefaultWebsiteLocalizationService implements WebsiteLocalizationService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public void addLanguage(UUID websiteId, String locale) {
         jdbc.update("""
             INSERT INTO website_language (website_id, locale) VALUES (?, ?)
@@ -46,6 +47,7 @@ class DefaultWebsiteLocalizationService implements WebsiteLocalizationService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public void removeLanguage(UUID websiteId, String locale) {
         Boolean isDefault = jdbc.queryForObject(
             "SELECT is_default FROM website_language WHERE website_id = ? AND locale = ?",
@@ -59,6 +61,7 @@ class DefaultWebsiteLocalizationService implements WebsiteLocalizationService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public void setDefaultLanguage(UUID websiteId, String locale) {
         addLanguage(websiteId, locale);
         jdbc.update("UPDATE website_language SET is_default = FALSE WHERE website_id = ?", websiteId);
@@ -68,6 +71,7 @@ class DefaultWebsiteLocalizationService implements WebsiteLocalizationService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public void setLanguageEnabled(UUID websiteId, String locale, boolean enabled) {
         if (!enabled) {
             Boolean isDefault = jdbc.queryForObject(
@@ -94,6 +98,7 @@ class DefaultWebsiteLocalizationService implements WebsiteLocalizationService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public void addCurrency(UUID websiteId, String currency) {
         jdbc.update("""
             INSERT INTO website_currency (website_id, currency) VALUES (?, ?)
@@ -103,6 +108,7 @@ class DefaultWebsiteLocalizationService implements WebsiteLocalizationService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public void removeCurrency(UUID websiteId, String currency) {
         Boolean isDefault = jdbc.queryForObject(
             "SELECT is_default FROM website_currency WHERE website_id = ? AND currency = ?",
@@ -116,6 +122,7 @@ class DefaultWebsiteLocalizationService implements WebsiteLocalizationService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public void setDefaultCurrency(UUID websiteId, String currency) {
         addCurrency(websiteId, currency);
         jdbc.update("UPDATE website_currency SET is_default = FALSE WHERE website_id = ?", websiteId);
@@ -125,6 +132,7 @@ class DefaultWebsiteLocalizationService implements WebsiteLocalizationService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public void setCurrencyEnabled(UUID websiteId, String currency, boolean enabled) {
         if (!enabled) {
             Boolean isDefault = jdbc.queryForObject(

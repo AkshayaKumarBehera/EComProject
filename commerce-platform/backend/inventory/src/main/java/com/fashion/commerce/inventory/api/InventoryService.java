@@ -12,6 +12,32 @@ public interface InventoryService {
                            int quantityOnHand, int quantityReserved, int safetyStock,
                            int quantityAvailable) {}
 
+    /**
+     * Every warehouse holding any of a product's variants.
+     *
+     * <p>A product's stock is the stock of its SKUs, so the row is a variant in
+     * a warehouse rather than a product in one. Summing to the product would
+     * hide the case that actually matters — a style that looks well stocked
+     * because one size is, while the size the shopper wants is gone.
+     *
+     * @param warehouseActive an inactive warehouse still holds what it holds,
+     *        and its stock still shows here, but nothing is sold from it. Saying
+     *        so is the difference between "we have none" and "we have 40 in a
+     *        warehouse that is switched off".
+     * @param quantityAvailable on hand minus reserved minus safety stock. May be
+     *        negative — more has been sold than a stock count found — and that
+     *        is reported rather than clamped, because the clamp belongs to
+     *        sourcing and hiding it here would hide the discrepancy.
+     */
+    record ProductStockLevel(UUID variantId, String sku,
+                             UUID warehouseId, String warehouseCode, String warehouseName,
+                             boolean warehouseActive,
+                             int quantityOnHand, int quantityReserved, int safetyStock,
+                             int quantityAvailable) {}
+
+    /** Stock for every variant of one product, across every warehouse holding it. */
+    List<ProductStockLevel> levelsForProduct(String productCode);
+
     /** Available to promise: on-hand minus reserved minus safety stock. */
     int available(UUID variantId, UUID warehouseId);
 

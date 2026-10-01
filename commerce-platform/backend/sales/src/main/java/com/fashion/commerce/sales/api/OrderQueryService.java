@@ -47,18 +47,29 @@ public interface OrderQueryService {
     Optional<OrderView> byNumberForAdmin(String orderNumber);
 
     record OrderSummary(UUID id, String orderNumber, String status,
-                        java.math.BigDecimal grandTotal, java.time.Instant placedAt) {}
+                        java.math.BigDecimal grandTotal, String currency,
+                        java.time.Instant placedAt) {}
 
     /** Who placed it — a registered customer's id, or a guest's email — plus what it was worth. */
     record AdminOrderSummary(UUID id, String orderNumber, String status,
                              UUID customerId, String guestEmail,
-                             java.math.BigDecimal grandTotal, java.time.Instant placedAt) {}
+                             java.math.BigDecimal grandTotal, String currency,
+                             java.time.Instant placedAt) {}
 
     /** A page of {@link AdminOrderSummary}, spelled out rather than a library type the web layer would have to import. */
     record AdminOrderPage(List<AdminOrderSummary> items, long totalCount, int page, int size) {}
 
     /** Orders placed since a point in time, cancellations excluded — a dashboard metric, not a ledger. */
-    record OrderStats(long orderCount, java.math.BigDecimal revenue) {}
+    /**
+     * Revenue per currency, because a total across currencies is not a number.
+     *
+     * <p>Summing ₹2,999 and $35.99 into 3,034.99 says nothing true, and labelling
+     * the result with either symbol makes it a lie. Until there is a reporting
+     * currency and a rate to convert at, the honest answer is the list.
+     */
+    record CurrencyRevenue(String currency, java.math.BigDecimal revenue) {}
+
+    record OrderStats(long orderCount, java.util.List<CurrencyRevenue> revenue) {}
 
     OrderStats statsSince(java.time.Instant since);
 

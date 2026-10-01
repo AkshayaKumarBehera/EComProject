@@ -1,0 +1,229 @@
+<div class="head">
+  <h1>Pricing rules</h1>
+  <p>
+    A rule is one row that prices many SKUs. "This organization gets 25% off shirts" stays
+    correct for the shirt launched tomorrow, because nothing here is written per product.
+  </p>
+</div>
+
+<div class="section-head">
+  <div>
+    <h2>Rules</h2>
+    <p class="hint">Narrower scope wins outright — rules do not compound unless a stacking policy says so.</p>
+  </div>
+  <button type="button" class="btn ghost" [disabled]="busy()" (click)="load()">Refresh</button>
+</div>
+
+<div class="card rows">
+  @if (rules().length === 0) {
+    <p class="hint">No pricing rules yet.</p>
+  } @else {
+    <table>
+      <thead>
+        <tr>
+          <th>Code</th><th>Applies to</th><th>For</th><th>Adjustment</th>
+          <th>Bands</th><th>Stacking</th><th>Status</th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (rule of rules(); track rule.id) {
+          <tr>
+            <td><strong>{{ rule.code }}</strong><br><span class="hint">{{ rule.name }}</span></td>
+            <td>
+              {{ humanise(rule.targetType) }}
+              @if (rule.targetId) { <br><span class="hint">{{ rule.targetId }}</span> }
+            </td>
+            <td>
+              {{ humanise(rule.scopeType) }}
+              @if (rule.scopeId) { <br><span class="hint">{{ rule.scopeId }}</span> }
+            </td>
+            <td>{{ describeAdjustment(rule.adjustmentType, rule.adjustmentValue) }}</td>
+            <td>
+              @if (rule.tiers.length === 0) {
+                <span class="hint">—</span>
+              } @else {
+                <button type="button" class="btn ghost sm" (click)="toggle(rule.id)">
+                  {{ rule.tiers.length }} {{ rule.tiers.length === 1 ? 'band' : 'bands' }}
+                </button>
+              }
+            </td>
+            <td>{{ humanise(rule.stackingPolicy) }}</td>
+            <td><span class="pill" [class.danger]="rule.status !== 'ACTIVE'">{{ rule.status }}</span></td>
+            <td class="actions">
+              @if (rule.status !== 'ACTIVE') {
+                <button type="button" class="btn ghost sm" [disabled]="busy()"
+                        (click)="setStatus(rule, 'ACTIVE')">Activate</button>
+              }
+              @if (rule.status === 'ACTIVE') {
+                <button type="button" class="btn ghost sm" [disabled]="busy()"
+                        (click)="setStatus(rule, 'INACTIVE')">Deactivate</button>
+              }
+            </td>
+          </tr>
+          @if (expanded().has(rule.id)) {
+            <tr>
+              <td colspan="8">
+                <table class="tiers">
+                  <thead><tr><th>Quantity</th><th>Adjustment</th></tr></thead>
+                  <tbody>
+                    @for (tier of rule.tiers; track tier.id) {
+                      <tr>
+                        <td>{{ describeBand(tier) }}</td>
+                        <td>{{ describeAdjustment(tier.adjustmentType, tier.adjustmentValue) }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </td>
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+  }
+</div>
+
+<div class="section-head"><h2>New rule</h2></div>
+
+<div class="card">
+  <div class="row two">
+    <label>Code <input type="text" [(ngModel)]="code" placeholder="ACME-SHIRTS"></label>
+    <label>Name <input type="text" [(ngModel)]="name" placeholder="ACME shirts discount"></label>
+  </div>
+  <label>Description <input type="text" [(ngModel)]="description"></label>
+
+  <div class="row two">
+    <label>Applies for
+      <select [ngModel]="scopeType()" (ngModelChange)="scopeType.set($event)">
+        @for (scope of scopeTypes; track scope) {
+          <option [value]="scope">{{ humanise(scope) }}</option>
+        }
+      </select>
+    </label>
+    @if (needsScopeId()) {
+      <label>{{ humanise(scopeType()) }} id <input type="text" [(ngModel)]="scopeId"></label>
+    } @else {
+      <p class="hint">A global rule names nobody — it reaches every customer.</p>
+    }
+  </div>
+
+  <div class="row two">
+    <label>Applies to
+      <select [ngModel]="targetType()" (ngModelChange)="targetType.set($event)">
+        @for (target of targetTypes; track target) {
+          <option [value]="target">{{ humanise(target) }}</option>
+        }
+      </select>
+    </label>
+    @if (needsTargetId()) {
+      <label>{{ humanise(targetType()) }} id <input type="text" [(ngModel)]="targetId"></label>
+    } @else {
+      <p class="hint">Every product in scope, including ones added later.</p>
+    }
+  </div>
+
+  <div class="row two">
+    <label>Adjustment
+      <select [ngModel]="adjustmentType()" (ngModelChange)="adjustmentType.set($event)">
+        @for (adjustment of adjustmentTypes; track adjustment) {
+          <option [value]="adjustment">{{ humanise(adjustment) }}</option>
+        }
+      </select>
+    </label>
+    <label>Value <input type="number" [(ngModel)]="adjustmentValue"></label>
+  </div>
+  <p class="hint">
+    The direction is carried by the adjustment, never by a minus sign — a discount is entered
+    as a positive number.
+  </p>
+
+  @if (needsCurrency()) {
+    <label>Currency <input type="text" [(ngModel)]="currencyCode" placeholder="USD"></label>
+    <p class="hint">A fixed amount is meaningless without the currency it is denominated in.</p>
+  }
+
+  <div class="row two">
+    <label>Market id <input type="text" [(ngModel)]="marketId"></label>
+    <label>WebsiteMarket id <input type="text" [(ngModel)]="websiteMarketId"></label>
+  </div>
+  <label>Store id <input type="text" [(ngModel)]="storeId"></label>
+  <p class="hint">Where the deal is honoured. Leave blank for anywhere.</p>
+
+  <div class="row two">
+    <label>Priority <input type="number" [(ngModel)]="priority"></label>
+    <label>Stacking
+      <select [ngModel]="stackingPolicy()" (ngModelChange)="stackingPolicy.set($event)">
+        @for (policy of stackingPolicies; track policy) {
+          <option [value]="policy">{{ humanise(policy) }}</option>
+        }
+      </select>
+    </label>
+  </div>
+  @if (needsStackingGroup()) {
+    <label>Stacking group <input type="text" [(ngModel)]="stackingGroup"></label>
+  }
+  <p class="hint">
+    Priority only breaks ties between rules of equal specificity — it cannot promote a broad
+    rule over one that names the customer directly.
+  </p>
+
+  <label>Promotion policy
+    <select [(ngModel)]="promotionPolicy">
+      <option value="ALLOW_PROMOTIONS">Allow promotions</option>
+      <option value="NO_PROMOTIONS">No promotions</option>
+      <option value="SELECTED_PROMOTIONS_ONLY">Selected promotions only</option>
+    </select>
+  </label>
+
+  <div class="row two">
+    <label>Valid from <input type="datetime-local" [(ngModel)]="validFrom"></label>
+    <label>Valid to <input type="datetime-local" [(ngModel)]="validTo"></label>
+  </div>
+
+  <h3>Quantity bands</h3>
+  <p class="hint">
+    Optional. Three bands cover the whole target — they are not written per SKU. A band
+    overrides the rule's own adjustment for the quantities it covers.
+  </p>
+  @if (tiers().length > 0) {
+    <table class="tiers">
+      <thead><tr><th>Quantity</th><th>Adjustment</th><th></th></tr></thead>
+      <tbody>
+        @for (tier of tiers(); track tier) {
+          <tr>
+            <td>{{ describeBand(tier) }}</td>
+            <td>{{ describeAdjustment(tier.adjustmentType, tier.adjustmentValue) }}</td>
+            <td class="actions">
+              <button type="button" class="btn ghost sm" (click)="removeTier(tier)">Remove</button>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  }
+  <div class="row">
+    <label>From <input type="number" [(ngModel)]="tierMin"></label>
+    <label>To <input type="number" [(ngModel)]="tierMax" placeholder="no limit"></label>
+    <label>Adjustment
+      <select [(ngModel)]="tierType">
+        @for (adjustment of adjustmentTypes; track adjustment) {
+          <option [value]="adjustment">{{ humanise(adjustment) }}</option>
+        }
+      </select>
+    </label>
+    <label>Value <input type="number" [(ngModel)]="tierValue"></label>
+    <button type="button" class="btn ghost" (click)="addTier()">Add band</button>
+  </div>
+
+  <div class="preview-panel">
+    <strong>What this rule will do</strong>
+    <p class="hint">{{ reach() }}</p>
+  </div>
+
+  @if (error(); as message) { <p class="error" role="alert">{{ message }}</p> }
+  @if (status(); as message) { <p class="ok" role="status">{{ message }}</p> }
+
+  <button type="button" class="btn" [disabled]="busy()" (click)="create()">
+    {{ busy() ? 'Saving…' : 'Create rule' }}
+  </button>
+</div>

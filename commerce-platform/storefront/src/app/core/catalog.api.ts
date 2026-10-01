@@ -74,4 +74,19 @@ export class CatalogApi {
     return firstValueFrom(
       this.http.get<ProductPage>(`${this.base}/categories/${code}/products`, { params }));
   }
+
+  /**
+   * Tiles for products named by code, priced for the current market.
+   *
+   * <p>What a rail built from browser-remembered codes calls. The browser knows
+   * which products the shopper looked at; only the server knows what they cost
+   * here and now.
+   */
+  async byCodes(codes: readonly string[]): Promise<ProductPage> {
+    if (!codes.length) {
+      return { items: [], facets: [], page: 0, size: 0, totalItems: 0, sort: 'relevance' } as ProductPage;
+    }
+    const params = new HttpParams().set('codes', codes.join(','));
+    return firstValueFrom(this.http.get<ProductPage>(`${this.base}/products`, { params }));
+  }
 }

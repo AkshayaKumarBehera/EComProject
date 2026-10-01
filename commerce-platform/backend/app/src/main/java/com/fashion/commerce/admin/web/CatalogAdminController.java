@@ -4,6 +4,9 @@ import com.fashion.commerce.admin.MerchandisingService;
 import com.fashion.commerce.catalog.api.AttributeValue;
 import com.fashion.commerce.catalog.api.CategoryAdminView;
 import com.fashion.commerce.catalog.api.CategoryService;
+import com.fashion.commerce.catalog.api.ProductCompositionService;
+import com.fashion.commerce.catalog.api.ProductAttribute;
+import com.fashion.commerce.catalog.api.AttributeService;
 import com.fashion.commerce.catalog.api.MediaService;
 import com.fashion.commerce.catalog.api.MediaUploadService;
 import com.fashion.commerce.catalog.api.MediaView;
@@ -48,11 +51,15 @@ class CatalogAdminController {
     private final VariantAdminService variantAdmin;
     private final MediaService media;
     private final StoreDirectory storeDirectory;
+    private final ProductCompositionService composition;
+    private final AttributeService attributes;
 
     CatalogAdminController(MerchandisingService merchandising, ProductQueryService products,
                            ProductAdminService productAdmin, CategoryService categories,
                            VariantAdminService variantAdmin, MediaService media,
-                           StoreDirectory storeDirectory) {
+                           StoreDirectory storeDirectory,
+                           ProductCompositionService composition,
+                           AttributeService attributes) {
         this.merchandising = merchandising;
         this.products = products;
         this.productAdmin = productAdmin;
@@ -60,6 +67,8 @@ class CatalogAdminController {
         this.variantAdmin = variantAdmin;
         this.media = media;
         this.storeDirectory = storeDirectory;
+        this.composition = composition;
+        this.attributes = attributes;
     }
 
     @GetMapping("/products")
@@ -144,12 +153,12 @@ class CatalogAdminController {
     }
 
     record CreateCategoryRequest(@NotBlank String code, @NotBlank String name,
-                                 String description, String parentCode) {}
+                                 String description, String parentCode, String catalogCode) {}
 
     @PostMapping("/categories")
     Map<String, UUID> createCategory(@Valid @RequestBody CreateCategoryRequest request) {
         return Map.of("id", merchandising.createCategory(request.code(), request.name(),
-            request.description(), request.parentCode()));
+            request.description(), request.parentCode(), request.catalogCode()));
     }
 
     record RenameCategoryRequest(@NotBlank String name, String description) {}
@@ -333,5 +342,29 @@ class CatalogAdminController {
     @DeleteMapping("/products/{code}/references")
     void unlink(@PathVariable String code, @Valid @RequestBody ReferenceRequest request) {
         merchandising.unlink(code, request.targetCode(), request.referenceType());
+    }
+
+    // ------------------------------------------------- what a product is made of
+    //
+    // Reads for the tabs on the product edit screen. Each of these had a write
+    // endpoint and no read, which is why editing them lived on a separate tools
+    // page: with no way to show what a product already had, a screen could only
+    // offer a box to type another one into.
+
+    @GetMapping("/products/{code}/categories")
+    List<ProductCompositionService.ProductCategoryView> categoriesOf(@PathVariable String code) {
+        return composition.categoriesOf(code);
+    }
+
+    @GetMapping("/products/{code}/references")
+    List<ProductCompositionService.ProductReferenceView> referencesOf(@PathVariable String code) {
+        return composition.referencesOf(code);
+    }
+
+    /** Current values, not the vocabulary — the vocabulary is /attribute-definitions. */
+    @GetMapping("/products/{code}/attributes")
+    List<ProductAttribute> attributesOf(@PathVariable String code,
+                                        @RequestParam(defaultValue = "en-IN") String locale) {
+        return attributes.valuesFor(code, locale);
     }
 }

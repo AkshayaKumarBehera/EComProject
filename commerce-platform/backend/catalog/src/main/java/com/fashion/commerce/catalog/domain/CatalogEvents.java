@@ -99,6 +99,28 @@ public class CatalogEvents {
             "websiteId", websiteId.toString()));
     }
 
+    /**
+     * Withdrawn from one market's assortment.
+     *
+     * <p>Named for the subtraction it is. The store and website equivalents
+     * announce a publication; this announces a removal, and the search index
+     * has to drop the product from that market's projections rather than add it
+     * to them.
+     */
+    public void withdrawnFromMarket(UUID productId, String productCode, UUID marketId) {
+        emit(productId, "ProductWithdrawnFromMarket", Map.of(
+            "productId", productId.toString(),
+            "productCode", productCode,
+            "marketId", marketId.toString()));
+    }
+
+    public void restoredToMarket(UUID productId, String productCode, UUID marketId) {
+        emit(productId, "ProductRestoredToMarket", Map.of(
+            "productId", productId.toString(),
+            "productCode", productCode,
+            "marketId", marketId.toString()));
+    }
+
     private void emit(UUID productId, String eventType, Map<String, String> payload) {
         outbox.publish(AGGREGATE, productId, eventType, payload);
     }

@@ -1,12 +1,17 @@
 package com.fashion.commerce.admin.web;
 
 import com.fashion.commerce.admin.MerchandisingService;
+import com.fashion.commerce.admin.PriceOperationsService;
 import com.fashion.commerce.catalog.api.ProductQueryService;
 import com.fashion.commerce.pricing.api.PriceCommand;
 import com.fashion.commerce.pricing.api.PriceMaintenanceService;
 import com.fashion.commerce.pricing.api.PriceMaintenanceService.AdminPriceRow;
 import com.fashion.commerce.pricing.api.PriceMaintenanceService.CatalogPriceRow;
+import com.fashion.commerce.pricing.api.PriceMaintenanceService.AdminPriceEntry;
+import com.fashion.commerce.pricing.api.PriceMaintenanceService.PriceEntryCommand;
+import com.fashion.commerce.pricing.api.PriceSource;
 import com.fashion.commerce.shared.error.BusinessException;
+import com.fashion.commerce.shared.security.CurrentStaff;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.web.bind.annotation.*;
@@ -25,13 +30,15 @@ class PriceAdminController {
 
     private final MerchandisingService merchandising;
     private final PriceMaintenanceService prices;
+    private final PriceOperationsService operations;
     private final ProductQueryService products;
 
     PriceAdminController(MerchandisingService merchandising, PriceMaintenanceService prices,
-                         ProductQueryService products) {
+                         ProductQueryService products, PriceOperationsService operations) {
         this.merchandising = merchandising;
         this.prices = prices;
         this.products = products;
+        this.operations = operations;
     }
 
     @GetMapping("/variants/{variantId}")
@@ -42,6 +49,39 @@ class PriceAdminController {
     @GetMapping("/products/{productId}")
     List<AdminPriceRow> forProduct(@PathVariable UUID productId) {
         return prices.listForProduct(productId);
+    }
+
+    record ContextualEntryRequest(@NotNull UUID priceListId, UUID variantId, UUID productId,
+                                  @Min(1) int minQuantity, Integer maxQuantity,
+                                  BigDecimal listPrice, @NotNull @Positive BigDecimal sellingPrice,
+                                  PriceSource source, Instant validFrom, Instant validTo) {
+        PriceEntryCommand command() {
+            return new PriceEntryCommand(priceListId, variantId, productId,
+                minQuantity == 0 ? 1 : minQuantity, maxQuantity, listPrice, sellingPrice,
+                source, validFrom, validTo);
+        }
+    }
+
+    /**
+     * Prices on a product's variants, as opposed to the product's own.
+     *
+     * <p>Both exist and mean different things: {@code /products/{id}} returns
+     * the style price every variant falls back to, this returns the per-SKU
+     * overrides. A screen listing variants needs the second beside each row.
+     */
+    @GetMapping("/products/{productId}/variant-prices")
+    List<PriceMaintenanceService.VariantPriceRow> forProductVariants(@PathVariable UUID productId) {
+        return prices.listForProductVariants(productId);
+    }
+
+    @GetMapping("/price-lists/{priceListId}/entries")
+    List<AdminPriceEntry> forPriceList(@PathVariable UUID priceListId) {
+        return prices.listForPriceList(priceListId);
+    }
+
+    @PostMapping("/entries")
+    Map<String, UUID> createEntry(@Valid @RequestBody ContextualEntryRequest request) {
+        return Map.of("priceEntryId", operations.createEntry(request.command()));
     }
 
     // marketId is optional: a price with no market applies across every market
@@ -57,7 +97,14 @@ class PriceAdminController {
         }
     }
 
-    record RepriceRequest(@NotNull @Positive BigDecimal amount, BigDecimal mrp) {}
+    /**
+     * @param version the row as the screen last saw it. Required, so a client
+     *        that has not read the row cannot overwrite one it never looked at.
+     */
+    record RepriceRequest(@NotNull Long version, @NotNull @Positive BigDecimal amount,
+                          BigDecimal mrp) {}
+
+    record WithdrawRequest(@NotNull Long version) {}
 
     @PostMapping("/variants/{variantId}")
     Map<String, UUID> priceVariant(@PathVariable UUID variantId,
@@ -73,7 +120,7 @@ class PriceAdminController {
 
     @PutMapping("/{priceRowId}")
     void reprice(@PathVariable UUID priceRowId, @Valid @RequestBody RepriceRequest request) {
-        merchandising.reprice(priceRowId, request.amount(), request.mrp());
+        merchandising.reprice(priceRowId, request.version(), request.amount(), request.mrp());
     }
 
     /**
@@ -82,8 +129,8 @@ class PriceAdminController {
      * chargeback.
      */
     @PostMapping("/{priceRowId}/withdraw")
-    void withdraw(@PathVariable UUID priceRowId) {
-        merchandising.withdrawPrice(priceRowId);
+    void withdraw(@PathVariable UUID priceRowId, @Valid @RequestBody WithdrawRequest request) {
+        merchandising.withdrawPrice(priceRowId, request.version());
     }
 
     // -------------------------------------------------------- bulk repricing
@@ -108,6 +155,7 @@ class PriceAdminController {
      */
     @PostMapping("/bulk-import")
     List<BulkPriceResult> bulkImport(@RequestParam(defaultValue = "INR") String currency,
+                                     @RequestParam(required = false) UUID marketId,
                                      @RequestBody List<BulkPriceRowRequest> rows) {
         if (rows.size() > 5000) {
             throw BusinessException.badRequest("prices.bulk_too_large",
@@ -115,12 +163,12 @@ class PriceAdminController {
         }
         List<BulkPriceResult> results = new ArrayList<>();
         for (BulkPriceRowRequest row : rows) {
-            results.add(applyOne(currency, row));
+            results.add(applyOne(currency, marketId, row));
         }
         return results;
     }
 
-    private BulkPriceResult applyOne(String currency, BulkPriceRowRequest row) {
+    private BulkPriceResult applyOne(String currency, UUID marketId, BulkPriceRowRequest row) {
         String sku = row.sku() == null ? "" : row.sku().trim();
         if (sku.isEmpty()) {
             return new BulkPriceResult(sku, false, "Missing SKU");
@@ -132,7 +180,9 @@ class PriceAdminController {
             UUID variantId = products.findVariantByCode(sku)
                 .orElseThrow(() -> BusinessException.notFound("Variant", sku))
                 .id();
-            merchandising.priceVariant(variantId, PriceCommand.of(currency, row.amount(), row.mrp()));
+            PriceCommand command = PriceCommand.of(currency, row.amount(), row.mrp());
+            merchandising.priceVariant(variantId,
+                marketId == null ? command : command.inMarket(marketId));
             return new BulkPriceResult(sku, true, null);
         } catch (BusinessException e) {
             return new BulkPriceResult(sku, false, e.getMessage());

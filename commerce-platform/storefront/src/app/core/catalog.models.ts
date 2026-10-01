@@ -103,3 +103,31 @@ export interface ProductPage {
   readonly totalItems: number;
   readonly sort: string;
 }
+
+/**
+ * A listing item as the tile every rail and grid renders.
+ *
+ * <p>Shared rather than copied into each caller: the listing grid and the
+ * "recently viewed" rail show the same product the same way, and two mappers
+ * would eventually disagree about which price field wins.
+ *
+ * <p>{@code currency} comes from the caller's current commerce context, which
+ * is safe only because the server resolved these amounts in that same currency.
+ * It is a label for a figure already denominated correctly — never a conversion.
+ */
+export function productListItemToTile(item: ProductListItem, currency: string): ProductTile {
+  return {
+    code: item.code,
+    name: item.name,
+    brand: item.brandName,
+    imageUrl: item.imageUrl ?? '',
+    price: {
+      from: item.priceFrom, to: item.priceTo, highestMrp: item.highestMrp,
+      currency, varies: item.priceVaries,
+    },
+    swatches: item.swatches,
+    badge: null,
+    rating: item.averageRating,
+    reviewCount: item.reviewCount,
+  };
+}

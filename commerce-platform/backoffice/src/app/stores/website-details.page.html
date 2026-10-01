@@ -80,6 +80,207 @@
         }
       </div>
     }
+    @case ('markets') {
+      <div class="card wide">
+        <div class="section-head">
+          <h2>Markets</h2>
+        </div>
+        <p class="hint">
+          One website serves many markets. Each decides its own currency, language,
+          assortment, prices, payment and delivery — or inherits them from this website.
+        </p>
+
+        @if (assignableMarkets().length > 0) {
+          <form class="inline-form" (ngSubmit)="assignMarket()">
+            <div class="row">
+              <label>Assign a market
+                <select name="marketToAssign" [(ngModel)]="marketToAssign">
+                  <option value="">Choose a market…</option>
+                  @for (market of assignableMarkets(); track market.id) {
+                    <option [value]="market.id">{{ market.code }} — {{ market.name }}</option>
+                  }
+                </select>
+              </label>
+              <div class="actions align-end">
+                <button type="submit" class="btn" [disabled]="busy() || !marketToAssign">Assign</button>
+              </div>
+            </div>
+          </form>
+        }
+
+        @if (marketsLoading()) {
+          <app-loading-indicator />
+        } @else if (websiteMarkets().length === 0) {
+          <p class="empty">No markets yet — this website cannot resolve one for a request.</p>
+        } @else {
+          <table class="mini-table">
+            <thead>
+              <tr><th>Market</th><th>Status</th><th>Currency</th><th>Language</th><th></th><th></th></tr>
+            </thead>
+            <tbody>
+              @for (market of websiteMarkets(); track market.id) {
+                <tr>
+                  <td>
+                    <button type="button" class="link" (click)="toggleMarketDetail(market)">
+                      {{ market.marketCode }}
+                    </button>
+                    @if (market.isDefault) { <span class="pill">DEFAULT</span> }
+                  </td>
+                  <td><span class="pill" [class.inactive]="market.status !== 'ACTIVE'">{{ market.status }}</span></td>
+                  <!-- Empty means inherited, which the expanded view names precisely. -->
+                  <td>{{ market.defaultCurrency || 'inherited' }}</td>
+                  <td>{{ market.defaultLanguage || 'inherited' }}</td>
+                  <td class="row-actions">
+                    @if (market.status === 'ACTIVE') {
+                      <button type="button" class="link" [disabled]="busy()"
+                              (click)="deactivateMarket(market)">Deactivate</button>
+                    } @else if (market.status !== 'ARCHIVED') {
+                      <button type="button" class="link" [disabled]="busy()"
+                              (click)="activateMarket(market)">Activate</button>
+                    }
+                    @if (!market.isDefault && market.status === 'ACTIVE') {
+                      <button type="button" class="link" [disabled]="busy()"
+                              (click)="makeDefaultMarket(market)">Set default</button>
+                    }
+                  </td>
+                  <td>
+                    @if (market.status === 'DRAFT' && !market.isDefault) {
+                      <button type="button" class="link" [disabled]="busy()"
+                              (click)="removeMarket(market)">Remove</button>
+                    }
+                  </td>
+                </tr>
+
+                @if (expandedMarket() === market.id) {
+                  <tr class="detail-row">
+                    <td colspan="6">
+                      @if (readiness()[market.id]; as report) {
+                        <div class="readiness" [class.ready]="report.ready">
+                          <strong>{{ report.ready ? 'Ready to go live' : 'Not ready' }}</strong>
+                          @if (report.issues.length > 0) {
+                            <ul>
+                              @for (issue of report.issues; track issue.check) {
+                                <li [class.blocker]="issue.severity === 'BLOCKER'">
+                                  <span class="severity">{{ issue.severity }}</span>
+                                  {{ issue.detail }}
+                                </li>
+                              }
+                            </ul>
+                          }
+                        </div>
+                      }
+
+                      @if (effective()[market.id]; as config) {
+                        <!-- Where each value came from, so "why is this USD" is
+                             answerable without reading the resolver. -->
+                        <h3>Effective configuration</h3>
+                        <table class="mini-table effective">
+                          <thead><tr><th>Setting</th><th>Value</th><th>Decided by</th></tr></thead>
+                          <tbody>
+                            <tr>
+                              <td>Currency</td><td>{{ config.currency.value || '—' }}</td>
+                              <td [class.inherited]="isInherited(config.currency.source)">
+                                {{ config.currency.source }}
+                              </td>
+                            </tr>
+                            <tr>
+                              <td>Language</td><td>{{ config.language.value || '—' }}</td>
+                              <td [class.inherited]="isInherited(config.language.source)">
+                                {{ config.language.source }}
+                              </td>
+                            </tr>
+                            <tr>
+                              <td>Country</td><td>{{ config.country.value || '—' }}</td>
+                              <td [class.inherited]="isInherited(config.country.source)">
+                                {{ config.country.source }}
+                              </td>
+                            </tr>
+                            <tr>
+                              <td>Guest checkout</td><td>{{ config.guestCheckout.value }}</td>
+                              <td [class.inherited]="isInherited(config.guestCheckout.source)">
+                                {{ config.guestCheckout.source }}
+                              </td>
+                            </tr>
+                            <tr>
+                              <td>Return window</td><td>{{ config.returnWindowDays.value }} days</td>
+                              <td [class.inherited]="isInherited(config.returnWindowDays.source)">
+                                {{ config.returnWindowDays.source }}
+                              </td>
+                            </tr>
+                          </tbody>
+                        </table>
+                        <p class="hint">
+                          Supported: {{ config.supportedCurrencies.join(', ') || 'no currencies' }} ·
+                          {{ config.supportedLanguages.join(', ') || 'no languages' }} ·
+                          {{ config.supportedCountries.join(', ') || 'no countries' }}
+                        </p>
+                      }
+
+                      <!-- What this market offers. Each set is either inherited
+                           from the website or overridden here; the two are shown
+                           differently because they behave differently later. -->
+                      <h3>What this market offers</h3>
+                      <div class="kinds">
+                        @for (kind of configurationKinds; track kind.id) {
+                          <button type="button" class="kind-tab"
+                                  [class.selected]="selectedKind() === kind.id"
+                                  (click)="selectKind(market, kind.id)">{{ kind.label }}</button>
+                        }
+                      </div>
+
+                      @if (configuration()[market.id + ':' + selectedKind()]; as set) {
+                        @if (set.available.length === 0) {
+                          <p class="empty">
+                            This website offers no {{ kindLabel(selectedKind()) }}, so there is
+                            nothing for a market to narrow. Add them to the website first.
+                          </p>
+                        } @else {
+                          <p class="hint">
+                            @if (set.inherited) {
+                              Inheriting this website's {{ kindLabel(selectedKind()) }}.
+                              Enabling any below overrides that for this market only.
+                            } @else {
+                              Overridden for this market. Reset to follow the website again.
+                            }
+                          </p>
+                          <table class="mini-table">
+                            <thead><tr><th>Offered</th><th></th><th>Order</th></tr></thead>
+                            <tbody>
+                              @for (option of set.available; track option.targetId) {
+                                <tr>
+                                  <td>{{ option.name || option.code }}</td>
+                                  <td>
+                                    <label class="checkbox">
+                                      <input type="checkbox"
+                                             [checked]="isOffered(market, selectedKind(), option.targetId)"
+                                             (change)="toggleOffered(market, selectedKind(), option.targetId)">
+                                      <span>Offered here</span>
+                                    </label>
+                                  </td>
+                                  <td>{{ orderOf(market, selectedKind(), option.targetId) }}</td>
+                                </tr>
+                              }
+                            </tbody>
+                          </table>
+                          <div class="actions">
+                            <button type="button" class="btn" [disabled]="busy()"
+                                    (click)="saveConfiguration(market)">Save</button>
+                            @if (!set.inherited) {
+                              <button type="button" class="ghost" [disabled]="busy()"
+                                      (click)="resetConfiguration(market)">Reset to website default</button>
+                            }
+                          </div>
+                        }
+                      }
+                    </td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        }
+      </div>
+    }
     @case ('languages') {
       <div class="card wide">
         <div class="section-head"><h2>Languages</h2></div>
@@ -365,6 +566,20 @@
               <label>Contact email <input type="text" name="contactEmail" [(ngModel)]="form.contactEmail"></label>
               <label>Contact phone <input type="text" name="contactPhone" [(ngModel)]="form.contactPhone"></label>
             </div>
+
+            <label>Theme
+              <select name="themeCode" [(ngModel)]="form.themeCode">
+                <option [ngValue]="null">Inherit from store</option>
+                @for (t of themes; track t.code) {
+                  <option [ngValue]="t.code">{{ t.label }}</option>
+                }
+              </select>
+            </label>
+            <p class="hint">
+              Which visual identity this site renders. Leave it inheriting unless this website
+              should deliberately not look like the rest of the store — a site that inherits
+              follows the store when the store is rethemed; one with its own theme does not.
+            </p>
 
             <label>SEO title <input type="text" name="seoTitle" [(ngModel)]="form.seoTitle"></label>
             <label>SEO description <input type="text" name="seoDescription" [(ngModel)]="form.seoDescription"></label>

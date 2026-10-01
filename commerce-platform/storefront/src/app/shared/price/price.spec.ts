@@ -40,6 +40,11 @@ describe('price', () => {
     expect(rendered).not.toContain('from');
   });
 
+  it('uses the currency attached to the resolved price, not a context symbol', () => {
+    expect(render(range({ from: 59, to: 59, currency: 'USD' }))).toContain('$59');
+    expect(render(range({ from: 59, to: 59, currency: 'USD' }))).not.toContain('₹59');
+  });
+
   it('says "from" when the SKUs are priced differently', () => {
     // A single figure here would disagree with the product page, and the
     // customer finds out at exactly the wrong moment.

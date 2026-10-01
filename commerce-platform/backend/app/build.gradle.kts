@@ -8,6 +8,7 @@ dependencies {
     implementation(project(":pricing"))
     implementation(project(":tax"))
     implementation(project(":delivery"))
+    implementation(project(":content"))
     implementation(project(":promotion"))
     implementation(project(":inventory"))
     implementation(project(":billing"))
@@ -26,6 +27,10 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
+    // Commerce-context resolution ran 21 configuration queries on every
+    // storefront request before this; see CommerceConfigurationCaches.
+    implementation("org.springframework.boot:spring-boot-starter-cache")
+    implementation(rootProject.libs.caffeine)
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
     implementation(rootProject.libs.flyway.core)

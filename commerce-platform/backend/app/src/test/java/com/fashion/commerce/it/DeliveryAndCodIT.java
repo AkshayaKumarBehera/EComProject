@@ -37,6 +37,7 @@ class DeliveryAndCodIT extends AbstractIntegrationTest {
     @BeforeEach
     void world() {
         storeId = fixtures.store("IN-WEB");
+        fixtures.paymentRoute(storeId);
         UUID product = fixtures.product("KURTA-001");
         variant = fixtures.variant(product, "KURTA-001-NAVY-M");
         tx.executeWithoutResult(s ->
@@ -155,7 +156,7 @@ class DeliveryAndCodIT extends AbstractIntegrationTest {
 
         assertThatThrownBy(() -> carts.setDeliveryMode(cart.id(), "same-day"))
             .isInstanceOf(BusinessException.class)
-            .hasMessageContaining("not available for this store");
+            .hasMessageContaining("not available here");
     }
 
     // ----------------------------------------------------------------- COD

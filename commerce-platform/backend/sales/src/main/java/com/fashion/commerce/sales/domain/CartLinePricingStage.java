@@ -2,17 +2,17 @@ package com.fashion.commerce.sales.domain;
 
 import com.fashion.commerce.catalog.api.ProductQueryService;
 import com.fashion.commerce.catalog.api.VariantSummary;
-import com.fashion.commerce.pricing.api.PriceQuery;
-import com.fashion.commerce.pricing.api.PriceResolver;
-import com.fashion.commerce.pricing.api.ResolvedPrice;
+import com.fashion.commerce.pricing.api.*;
 import com.fashion.commerce.shared.error.BusinessException;
 import com.fashion.commerce.shared.money.Money;
 import com.fashion.commerce.tax.api.TaxBreakdown;
 import com.fashion.commerce.tax.api.TaxCalculator;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -27,13 +27,19 @@ import java.util.Set;
 class CartLinePricingStage {
 
     private final ProductQueryService products;
-    private final PriceResolver prices;
+    private final PricingService prices;
+    private final PricingContextFactory pricingContexts;
     private final TaxCalculator tax;
+    private final JdbcTemplate jdbc;
 
-    CartLinePricingStage(ProductQueryService products, PriceResolver prices, TaxCalculator tax) {
+    CartLinePricingStage(ProductQueryService products, PricingService prices,
+                         PricingContextFactory pricingContexts, TaxCalculator tax,
+                         JdbcTemplate jdbc) {
         this.products = products;
         this.prices = prices;
+        this.pricingContexts = pricingContexts;
         this.tax = tax;
+        this.jdbc = jdbc;
     }
 
     /** Subtotal and tax for the whole cart, with each line's figures written onto it. */
@@ -42,6 +48,8 @@ class CartLinePricingStage {
     LineTotals apply(Cart cart) {
         BigDecimal subtotal = BigDecimal.ZERO;
         BigDecimal taxTotal = BigDecimal.ZERO;
+        TaxCalculator.Destination destination = destinationOf(cart);
+        PricingContext pricingContext = pricingContext(cart);
 
         for (CartEntry entry : cart.getEntries()) {
             VariantSummary variant = requireSellable(entry.getVariantId());
@@ -49,17 +57,16 @@ class CartLinePricingStage {
             // The cart's own market, not the store's: a cart priced without it
             // cannot see market-specific prices at all, and a catalogue priced
             // per market would have no price to offer.
-            ResolvedPrice price = prices.resolve(new PriceQuery(
-                    variant.id(), variant.productId(), null, Set.of(),
-                    cart.getStoreId(), cart.getMarketId(), cart.getCurrency(),
-                    entry.getQuantity(), Instant.now()))
+            ContextualPrice price = prices.resolvePrice(pricingContext,
+                    PriceRequest.sku(variant.id(), variant.productId(),
+                        BigDecimal.valueOf(entry.getQuantity())))
                 .orElseThrow(() -> BusinessException.unprocessable("cart.unpriced",
                     "No price is available for " + variant.sku()));
 
-            Money lineGross = price.amount().multiply(entry.getQuantity());
+            Money lineGross = price.sellingPrice().multiply(entry.getQuantity());
             TaxBreakdown breakdown = variant.taxClassId() == null
                 ? null
-                : tax.onGrossLine(variant.taxClassId(), lineGross, Instant.now());
+                : tax.onGrossLine(variant.taxClassId(), lineGross, destination, Instant.now());
 
             BigDecimal lineTax = breakdown == null ? BigDecimal.ZERO : breakdown.tax().amount();
 
@@ -70,12 +77,63 @@ class CartLinePricingStage {
             // this point when the lookup misses, so the previous values stand.
             entry.describe(variant.productId(), variant.sku(), variant.productName(),
                 cart.getCurrency());
-            entry.applyPricing(price.amount().amount(), BigDecimal.ZERO, lineTax);
+            entry.applyPricing(price, BigDecimal.ZERO, lineTax);
 
             subtotal = subtotal.add(entry.getLineTotal());
             taxTotal = taxTotal.add(lineTax);
         }
         return new LineTotals(subtotal, taxTotal);
+    }
+
+    /**
+     * Delegated rather than derived here.
+     *
+     * <p>This stage used to read the customer's segments and resolve the active
+     * contract itself, with the same SQL the product page kept its own copy of.
+     * Whichever of the two drifted first would have quoted a price the other did
+     * not charge, and nothing would have failed.
+     */
+    private PricingContext pricingContext(Cart cart) {
+        return pricingContexts.forCart(cart.getStoreId(), cart.getWebsiteId(),
+            cart.getWebsiteMarketId(), cart.getMarketId(), cart.getChannelId(),
+            cart.getCountry(), cart.getCurrency(), cart.getCustomerId(),
+            cart.getOrganizationId(), Instant.now());
+    }
+
+    /**
+     * Where this cart is going, for tax.
+     *
+     * <p>The delivery address wins when there is one: tax is owed where the
+     * parcel lands, and a market may cover several countries. The market's own
+     * country stands in before an address is chosen, so a cart is taxed
+     * plausibly from the first line rather than untaxed until checkout — and it
+     * is re-taxed the moment a real address arrives, because every mutation
+     * recalculates.
+     */
+    private TaxCalculator.Destination destinationOf(Cart cart) {
+        if (cart.getDeliveryAddressId() != null) {
+            List<TaxCalculator.Destination> found = jdbc.query(
+                "SELECT country, state FROM address WHERE id = ?",
+                (rs, n) -> new TaxCalculator.Destination(rs.getString("country"), rs.getString("state")),
+                cart.getDeliveryAddressId());
+            if (!found.isEmpty()) return found.get(0);
+        }
+        // Then the market's country, then the store's. Tax matching is strict —
+        // an unknown destination matches no rate and yields zero — so the caller
+        // owes it the best country it knows. Without the store fallback a cart on
+        // a deployment that has not configured markets would be taxed at zero on
+        // every line, which is a worse failure than the arbitrary regional rate
+        // the strictness was introduced to prevent.
+        String country = cart.getCountry() != null ? cart.getCountry() : storeCountry(cart);
+        return country == null
+            ? TaxCalculator.Destination.UNKNOWN
+            : new TaxCalculator.Destination(country, null);
+    }
+
+    private String storeCountry(Cart cart) {
+        List<String> rows = jdbc.query("SELECT country FROM store WHERE id = ?",
+            (rs, n) -> rs.getString(1), cart.getStoreId());
+        return rows.isEmpty() ? null : rows.get(0);
     }
 
     /** Copied verbatim from DefaultCartService: the message and codes are contract. */

@@ -41,6 +41,6 @@ export class CheckoutHeaderComponent {
   }
 
   protected get home(): string {
-    return `/${this.context.market().urlPrefix}`;
+    return this.context.path();
   }
 }

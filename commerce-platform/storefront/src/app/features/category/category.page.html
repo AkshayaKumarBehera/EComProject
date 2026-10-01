@@ -4,7 +4,7 @@
   @if (breadcrumb().length) {
     <nav class="crumbs" aria-label="Breadcrumb">
       <ol>
-        <li><a [href]="'/' + context.market().urlPrefix">Home</a></li>
+        <li><a [href]="context.path()">Home</a></li>
         @for (crumb of breadcrumb(); track crumb.code; let last = $last) {
           <li>
             @if (last) {

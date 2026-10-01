@@ -18,10 +18,13 @@ class DefaultWebsiteAdminService implements WebsiteAdminService {
 
     private final WebsiteRepository websites;
     private final StoreRepository stores;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
-    DefaultWebsiteAdminService(WebsiteRepository websites, StoreRepository stores) {
+    DefaultWebsiteAdminService(WebsiteRepository websites, StoreRepository stores,
+                               org.springframework.jdbc.core.JdbcTemplate jdbc) {
         this.websites = websites;
         this.stores = stores;
+        this.jdbc = jdbc;
     }
 
     @Override
@@ -42,6 +45,7 @@ class DefaultWebsiteAdminService implements WebsiteAdminService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public WebsiteView create(UUID storeId, CreateCommand command) {
         Store store = requireStore(storeId);
         if (websites.existsByCode(command.code())) {
@@ -56,13 +60,15 @@ class DefaultWebsiteAdminService implements WebsiteAdminService {
             command.baseUrl(), command.defaultLocale(), command.defaultCurrency(), command.country());
         applyOptionalFields(website, command.websiteType(), command.secureUrl(), command.region(),
             command.timezone(), command.contactEmail(), command.contactPhone(), command.logoMediaId(),
-            command.faviconMediaId(), command.seoTitle(), command.seoDescription(),
+            command.faviconMediaId(), command.themeCode(), command.seoTitle(),
+            command.seoDescription(),
             command.checkoutEnabled(), command.guestCheckoutEnabled(), command.customerRegistrationEnabled());
         return toView(websites.save(website), store);
     }
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public WebsiteView update(UUID websiteId, UpdateCommand command) {
         Website website = require(websiteId);
         if (website.getRowVersion() != command.expectedVersion()) {
@@ -81,13 +87,15 @@ class DefaultWebsiteAdminService implements WebsiteAdminService {
         website.setCountry(command.country());
         applyOptionalFields(website, command.websiteType(), command.secureUrl(), command.region(),
             command.timezone(), command.contactEmail(), command.contactPhone(), command.logoMediaId(),
-            command.faviconMediaId(), command.seoTitle(), command.seoDescription(),
+            command.faviconMediaId(), command.themeCode(), command.seoTitle(),
+            command.seoDescription(),
             command.checkoutEnabled(), command.guestCheckoutEnabled(), command.customerRegistrationEnabled());
         return toView(website, requireStore(website.getStoreId()));
     }
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public WebsiteView changeStatus(UUID websiteId, WebsiteStatus status) {
         Website website = require(websiteId);
         if (status == WebsiteStatus.ACTIVE) {
@@ -125,7 +133,8 @@ class DefaultWebsiteAdminService implements WebsiteAdminService {
 
     private void applyOptionalFields(Website website, String websiteType, String secureUrl, String region,
                                      String timezone, String contactEmail, String contactPhone,
-                                     UUID logoMediaId, UUID faviconMediaId, String seoTitle,
+                                     UUID logoMediaId, UUID faviconMediaId, String themeCode,
+                                     String seoTitle,
                                      String seoDescription, boolean checkoutEnabled,
                                      boolean guestCheckoutEnabled, boolean customerRegistrationEnabled) {
         website.setWebsiteType(websiteType);
@@ -136,6 +145,9 @@ class DefaultWebsiteAdminService implements WebsiteAdminService {
         website.setContactPhone(contactPhone);
         website.setLogoMediaId(logoMediaId);
         website.setFaviconMediaId(faviconMediaId);
+        // Blank is the operator clearing the field, which means inherit — not a
+        // website themed with the empty string.
+        website.setThemeCode(themeCode == null || themeCode.isBlank() ? null : themeCode.trim());
         website.setSeoTitle(seoTitle);
         website.setSeoDescription(seoDescription);
         website.setCheckoutEnabled(checkoutEnabled);
@@ -153,12 +165,35 @@ class DefaultWebsiteAdminService implements WebsiteAdminService {
             .orElseThrow(() -> BusinessException.notFound("Store", storeId.toString()));
     }
 
+    @Override
+    @Transactional
+    @EvictsCommerceConfiguration
+    public WebsiteView assignChannel(UUID websiteId, UUID channelId) {
+        Website website = require(websiteId);
+        if (channelId != null) {
+            // The channel must belong to this website's own store. Without this a
+            // website could serve a channel another store operates, and every
+            // order placed through it would be attributed to a channel its store
+            // never ran.
+            Long owned = jdbc.queryForObject(
+                "SELECT count(*) FROM store_channel WHERE id = ? AND store_id = ?",
+                Long.class, channelId, website.getStoreId());
+            if (owned == null || owned == 0) {
+                throw BusinessException.unprocessable("website.channel_not_in_store",
+                    "That channel belongs to a different store");
+            }
+        }
+        website.setChannelId(channelId);
+        return toView(website, requireStore(website.getStoreId()));
+    }
+
     private WebsiteView toView(Website w, Store store) {
         return new WebsiteView(w.getId(), w.getStoreId(), store.getCode(), w.getCode(), w.getName(),
             w.getStatus(), w.getWebsiteType(), w.getDomain(), w.getBaseUrl(), w.getSecureUrl(),
             w.getDefaultLocale(), w.getDefaultCurrency(), w.getCountry(), w.getRegion(), w.getTimezone(),
             w.getContactEmail(), w.getContactPhone(), w.getLogoMediaId(), w.getFaviconMediaId(),
-            w.getSeoTitle(), w.getSeoDescription(), w.isCheckoutEnabled(), w.isGuestCheckoutEnabled(),
-            w.isCustomerRegistrationEnabled(), w.getRowVersion(), w.getCreatedAt(), w.getUpdatedAt());
+            w.getThemeCode(), w.getSeoTitle(), w.getSeoDescription(), w.isCheckoutEnabled(), w.isGuestCheckoutEnabled(),
+            w.isCustomerRegistrationEnabled(), w.getChannelId(),
+            w.getRowVersion(), w.getCreatedAt(), w.getUpdatedAt());
     }
 }

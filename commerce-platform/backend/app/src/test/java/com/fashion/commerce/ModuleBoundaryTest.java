@@ -40,7 +40,7 @@ class ModuleBoundaryTest {
         // Added at creation rather than later: a module that is not in this list
         // is unpoliced, and the five contract-only modules that were added
         // without it have been unpoliced ever since.
-        "tax", "delivery");
+        "tax", "delivery", "content");
 
     private static ArchRule modulesRespectTheirApi(String... modules) {
         List<ArchRule> rules = Arrays.stream(modules)

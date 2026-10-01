@@ -36,7 +36,7 @@ export class OrderHistoryComponent {
   }
 
   protected link(order: OrderSummary): string {
-    return `/${this.context.market().urlPrefix}/orders/${order.orderNumber}`;
+    return this.context.path('orders', order.orderNumber);
   }
 
   protected placedOn(order: OrderSummary): string {

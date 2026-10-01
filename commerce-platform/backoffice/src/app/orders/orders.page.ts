@@ -1,4 +1,5 @@
 import { Component, ChangeDetectionStrategy, inject, signal } from '@angular/core';
+import { formatMoney } from '../shared/money';
 import { Router } from '@angular/router';
 import { OrdersAdminApi, AdminOrderSummary } from './orders.api';
 import { AdminPage } from '../admin-page.model';
@@ -29,7 +30,7 @@ export class OrdersAdminPageComponent {
     { key: 'status', label: 'Status', cellClass: () => 'pill' },
     { key: 'customer', label: 'Placed by',
       render: order => order.guestEmail ?? order.customerId ?? '—' },
-    { key: 'grandTotal', label: 'Total', align: 'end', render: order => this.money(order.grandTotal) },
+    { key: 'grandTotal', label: 'Total', align: 'end', render: order => formatMoney(order.grandTotal, order.currency) },
     { key: 'placedAt', label: 'Placed at', render: order => this.placedOn(order.placedAt) },
   ];
 
@@ -52,11 +53,6 @@ export class OrdersAdminPageComponent {
     this.loading.set(true);
     this.result.set(await this.api.list(this.page(), this.size));
     this.loading.set(false);
-  }
-
-  private money(amount: number): string {
-    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR',
-      maximumFractionDigits: 0 }).format(amount);
   }
 
   private placedOn(iso: string): string {

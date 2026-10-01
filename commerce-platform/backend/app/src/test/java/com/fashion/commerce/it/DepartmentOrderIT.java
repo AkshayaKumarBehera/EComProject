@@ -31,10 +31,15 @@ class DepartmentOrderIT extends AbstractIntegrationTest {
     @Autowired CategoryService categories;
     @Autowired JdbcTemplate jdbc;
     @Autowired com.fashion.commerce.admin.MerchandisingService merchandising;
+    @Autowired com.fashion.commerce.catalog.api.ProductPublishingService publishing;
+    @Autowired org.springframework.transaction.support.TransactionTemplate tx;
+
+    java.util.UUID storeId;
 
     /** Alphabetically: accessories, everyday, party, womenswear. Deliberately not the wanted order. */
     @BeforeEach
     void taxonomy() {
+        storeId = fixtures.store("DEPT-STORE");
         categories.create("womenswear");
         categories.create("accessories");
         categories.create("party");
@@ -46,6 +51,21 @@ class DepartmentOrderIT extends AbstractIntegrationTest {
         name("accessories", "Accessories");
         name("party", "Party");
         name("everyday", "Everyday");
+
+        // Navigation lists what a store actually sells, so an ordering test
+        // needs something in each department to order. Stocking them here keeps
+        // these tests about position rather than about visibility — and the
+        // emptiness rule has its own test, below.
+        stock("party", "DEPT-PARTY");
+        stock("everyday", "DEPT-EVERYDAY");
+        stock("accessories", "DEPT-ACC");
+    }
+
+    /** One published product in a category, which is what puts it in the menu. */
+    private void stock(String categoryCode, String productCode) {
+        fixtures.product(productCode);
+        categories.assignProduct(productCode, categoryCode);
+        tx.executeWithoutResult(s -> publishing.publish(productCode, "DEPT-STORE"));
     }
 
     @Test
@@ -54,7 +74,7 @@ class DepartmentOrderIT extends AbstractIntegrationTest {
         position("womenswear", 10);
         position("accessories", 20);
 
-        assertThat(codes(navigation.navigationTree("en-IN")))
+        assertThat(codes(navigation.navigationTree(storeId, "en-IN")))
             .as("position wins; alphabetical would put accessories first")
             .containsExactly("womenswear", "accessories");
     }
@@ -70,7 +90,7 @@ class DepartmentOrderIT extends AbstractIntegrationTest {
         edge("everyday", "womenswear", 10);
         edge("party", "womenswear", 20);
 
-        CategoryNode womenswear = navigation.navigationTree("en-IN").stream()
+        CategoryNode womenswear = navigation.navigationTree(storeId, "en-IN").stream()
             .filter(node -> node.code().equals("womenswear")).findFirst().orElseThrow();
 
         assertThat(codes(womenswear.children()))
@@ -84,7 +104,7 @@ class DepartmentOrderIT extends AbstractIntegrationTest {
         position("womenswear", 10);
         // accessories keeps the default 0, so it sorts ahead on position and
         // then by name — the behaviour every root had before this column.
-        assertThat(codes(navigation.navigationTree("en-IN")))
+        assertThat(codes(navigation.navigationTree(storeId, "en-IN")))
             .as("nothing disappears for want of a position")
             .contains("womenswear", "accessories");
     }
@@ -96,12 +116,12 @@ class DepartmentOrderIT extends AbstractIntegrationTest {
     void departments_can_be_reordered() {
         merchandising.orderDepartments(List.of("accessories", "womenswear"));
 
-        assertThat(codes(navigation.navigationTree("en-IN")))
+        assertThat(codes(navigation.navigationTree(storeId, "en-IN")))
             .containsExactly("accessories", "womenswear");
 
         // And back again, because a reorder that only works once is not a reorder.
         merchandising.orderDepartments(List.of("womenswear", "accessories"));
-        assertThat(codes(navigation.navigationTree("en-IN")))
+        assertThat(codes(navigation.navigationTree(storeId, "en-IN")))
             .containsExactly("womenswear", "accessories");
     }
 
@@ -111,6 +131,7 @@ class DepartmentOrderIT extends AbstractIntegrationTest {
         // party hangs under both roots — the whole reason position lives on the
         // edge rather than on the category.
         categories.create("gifts");
+        stock("gifts", "DEPT-GIFTS");
         categories.addParent("party", "accessories");
         categories.addParent("gifts", "accessories");
         name("gifts", "Gifts");
@@ -132,7 +153,7 @@ class DepartmentOrderIT extends AbstractIntegrationTest {
             .hasMessageContaining("accessories");
 
         // Nothing moved: the whole list is applied or none of it is.
-        assertThat(codes(navigation.navigationTree("en-IN"))).hasSize(2);
+        assertThat(codes(navigation.navigationTree(storeId, "en-IN"))).hasSize(2);
     }
 
     @Test
@@ -163,7 +184,7 @@ class DepartmentOrderIT extends AbstractIntegrationTest {
     }
 
     private List<String> childCodesOf(String parent) {
-        return navigation.navigationTree("en-IN").stream()
+        return navigation.navigationTree(storeId, "en-IN").stream()
             .filter(node -> node.code().equals(parent)).findFirst().orElseThrow()
             .children().stream().map(CategoryNode::code).toList();
     }

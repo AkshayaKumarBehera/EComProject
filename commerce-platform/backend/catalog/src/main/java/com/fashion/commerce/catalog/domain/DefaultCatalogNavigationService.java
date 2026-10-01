@@ -26,40 +26,41 @@ class DefaultCatalogNavigationService implements CatalogNavigationService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<CategoryNode> navigationTree(String locale) {
-        return roots(load(locale));
+    public List<CategoryNode> navigationTree(java.util.UUID storeId, String locale) {
+        return roots(load(storeId, locale));
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<CategoryNode> category(String code, String locale) {
-        return find(roots(load(locale)), code);
+    public Optional<CategoryNode> category(String code, java.util.UUID storeId, String locale) {
+        return find(roots(load(storeId, locale)), code);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<CategoryNode> breadcrumb(String code, String locale) {
+    public List<CategoryNode> breadcrumb(String code, java.util.UUID storeId, String locale) {
         List<CategoryNode> trail = new ArrayList<>();
         // Walks the built tree rather than the graph, so the trail is the route
         // actually taken — a DAG node has more than one set of ancestors, and
         // only the path used to reach it is meaningful to the customer.
-        collectTrail(roots(load(locale)), code, new ArrayDeque<>(), trail);
+        collectTrail(roots(load(storeId, locale)), code, new ArrayDeque<>(), trail);
         return trail;
     }
 
     @Override
-    public List<CategoryNode> breadcrumbForProduct(String productCode, String locale) {
+    public List<CategoryNode> breadcrumbForProduct(String productCode, java.util.UUID storeId,
+                                                  String locale) {
         // No category pinned is a merchandising gap, not a failure: the product
         // page still works, it just has no trail above it.
         return categories.primaryCategoryCode(productCode)
-            .map(code -> breadcrumb(code, locale))
+            .map(code -> breadcrumb(code, storeId, locale))
             .orElseGet(List::of);
     }
 
     // ------------------------------------------------------------- internals
 
-    private List<CategoryRow> load(String locale) {
-        return listings.categoryEdges(locale == null ? FALLBACK_LOCALE : locale, FALLBACK_LOCALE);
+    private List<CategoryRow> load(java.util.UUID storeId, String locale) {
+        return listings.categoryEdges(storeId, locale == null ? FALLBACK_LOCALE : locale, FALLBACK_LOCALE);
     }
 
     /**

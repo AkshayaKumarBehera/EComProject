@@ -29,6 +29,7 @@ class DefaultWebsiteDomainService implements WebsiteDomainService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public DomainView add(UUID websiteId, String domain) {
         Website website = requireWebsite(websiteId);
         if (domains.existsByDomain(domain)) {
@@ -49,6 +50,7 @@ class DefaultWebsiteDomainService implements WebsiteDomainService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public void remove(UUID websiteId, UUID domainId) {
         WebsiteDomain entry = require(websiteId, domainId);
         if (entry.isPrimary()) {
@@ -64,6 +66,7 @@ class DefaultWebsiteDomainService implements WebsiteDomainService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public DomainView setPrimary(UUID websiteId, UUID domainId) {
         Website website = requireWebsite(websiteId);
         WebsiteDomain target = require(websiteId, domainId);
@@ -86,6 +89,7 @@ class DefaultWebsiteDomainService implements WebsiteDomainService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public DomainView verify(UUID websiteId, UUID domainId) {
         WebsiteDomain entry = require(websiteId, domainId);
         entry.verify();

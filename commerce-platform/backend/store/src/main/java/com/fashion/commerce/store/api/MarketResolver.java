@@ -30,8 +30,15 @@ import java.util.UUID;
  */
 public interface MarketResolver {
 
-    /** A market as configured on one website. */
-    record MarketRef(UUID websiteMarketId, UUID marketId, String marketCode, boolean isDefault) {}
+    /**
+     * A market as configured on one website.
+     *
+     * @param marketName the operator-facing name, carried because the storefront's
+     *        market switcher has to label its options with something a shopper
+     *        recognises — a code like {@code EU-WEST} is not that.
+     */
+    record MarketRef(UUID websiteMarketId, UUID marketId, String marketCode, String marketName,
+                     String urlPrefix, List<String> countries, boolean isDefault) {}
 
     /**
      * Candidate market codes in precedence order; nulls and blanks are skipped.

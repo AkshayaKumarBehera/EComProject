@@ -67,6 +67,15 @@ class StorefrontApiIT extends AbstractIntegrationTest {
             storeId, warehouse);
         jdbc.update("INSERT INTO stock_level (variant_id, warehouse_id, quantity_on_hand)"
             + " VALUES (?,?,50)", variant, warehouse);
+
+        UUID merchant = jdbc.queryForObject("""
+            INSERT INTO merchant_account (legal_entity_id, gateway, merchant_id, active)
+            VALUES (?, 'stub', 'storefront-api', true) RETURNING id
+            """, UUID.class, entity);
+        jdbc.update("""
+            INSERT INTO store_merchant_account(store_id, merchant_account_id, priority, active)
+            VALUES (?, ?, 0, true)
+            """, storeId, merchant);
     }
 
     /** Every storefront call carries the store; the filter refuses to guess. */
@@ -105,6 +114,103 @@ class StorefrontApiIT extends AbstractIntegrationTest {
     }
 
     // ------------------------------------------------------------- security
+
+    @Test
+    void selected_sku_price_works_for_authenticated_customer_without_organization() throws Exception {
+        jdbc.update("""
+            INSERT INTO product_store(product_id, store_id, visible)
+            SELECT product_id, ?, true FROM product_variant WHERE id = ?
+            """, storeId, variant);
+        String token = registerAndGetToken("9800000001", "retail-price@example.com");
+        mvc.perform(inStore(get("/storefront/v1/product-details/KURTA-001"))
+                .param("variantId", variant.toString())
+                .header("Authorization", "Bearer " + token))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.selectedPrice.variantId").value(variant.toString()))
+            .andExpect(jsonPath("$.selectedPrice.sellingPrice").value(1500))
+            .andExpect(jsonPath("$.selectedPrice.currency").value("INR"));
+    }
+
+
+    /**
+     * A second product that is genuinely sellable here: ACTIVE, published to
+     * this store, and priced. `product.status` defaults to DRAFT, so a fixture
+     * product is invisible to the listing query until it is activated.
+     */
+    private UUID sellableProduct(String code) {
+        UUID product = fixtures.product(code);
+        UUID sku = fixtures.variant(product, code + "-1");
+        tx.executeWithoutResult(t ->
+            prices.save(PriceRow.forVariant(sku, "INR", new BigDecimal("999"))));
+        jdbc.update("UPDATE product SET status = 'ACTIVE' WHERE id = ?", product);
+        jdbc.update("INSERT INTO product_store (product_id, store_id, visible) VALUES (?,?,true)",
+            product, storeId);
+        return product;
+    }
+
+    private void reference(String from, String to, String type) {
+        jdbc.update("""
+            INSERT INTO product_reference (source_product_id, target_product_id, reference_type,
+                                           position, active)
+            SELECT s.id, t.id, ?, 0, true FROM product s, product t
+             WHERE s.code = ? AND t.code = ?
+            """, type, from, to);
+    }
+
+    @Test
+    @DisplayName("curated cross-references come back as rails of real products")
+    void curated_references_become_rails() throws Exception {
+        jdbc.update("UPDATE product SET status = 'ACTIVE' WHERE code = 'KURTA-001'");
+        jdbc.update("INSERT INTO product_store (product_id, store_id, visible) "
+            + "SELECT id, ?, true FROM product WHERE code = 'KURTA-001'", storeId);
+        sellableProduct("BAG-JUTE-004");
+        reference("KURTA-001", "BAG-JUTE-004", "COMPLETE_THE_LOOK");
+
+        mvc.perform(inStore(get("/storefront/v1/product-details/KURTA-001")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.recommendations.length()").value(1))
+            .andExpect(jsonPath("$.recommendations[0].type").value("COMPLETE_THE_LOOK"))
+            // A picture and a price are what make it a recommendation rather
+            // than a link; the PDP used to render these as bare names.
+            .andExpect(jsonPath("$.recommendations[0].products[0].code").value("BAG-JUTE-004"))
+            .andExpect(jsonPath("$.recommendations[0].products[0].priceFrom").value(999));
+    }
+
+    @Test
+    @DisplayName("every reference type gets its own rail, not just complete-the-look")
+    void each_type_is_its_own_rail() throws Exception {
+        jdbc.update("UPDATE product SET status = 'ACTIVE' WHERE code = 'KURTA-001'");
+        jdbc.update("INSERT INTO product_store (product_id, store_id, visible) "
+            + "SELECT id, ?, true FROM product WHERE code = 'KURTA-001'", storeId);
+        sellableProduct("SAREE-1");
+        sellableProduct("BAG-1");
+        reference("KURTA-001", "SAREE-1", "SIMILAR");
+        reference("KURTA-001", "BAG-1", "ACCESSORY");
+
+        // A curated SIMILAR link used to have no effect anywhere, because only
+        // COMPLETE_THE_LOOK was ever asked for.
+        mvc.perform(inStore(get("/storefront/v1/product-details/KURTA-001")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.recommendations.length()").value(2))
+            .andExpect(jsonPath("$.recommendations[0].type").value("SIMILAR"))
+            .andExpect(jsonPath("$.recommendations[1].type").value("ACCESSORY"));
+    }
+
+    @Test
+    @DisplayName("a reference to something this store does not sell is dropped, not shown dead")
+    void references_respect_store_visibility() throws Exception {
+        jdbc.update("UPDATE product SET status = 'ACTIVE' WHERE code = 'KURTA-001'");
+        jdbc.update("INSERT INTO product_store (product_id, store_id, visible) "
+            + "SELECT id, ?, true FROM product WHERE code = 'KURTA-001'", storeId);
+        // Exists and is referenced, but never published here.
+        fixtures.product("ELSEWHERE-1");
+        reference("KURTA-001", "ELSEWHERE-1", "SIMILAR");
+
+        // A curated link must not become a route to something unbuyable.
+        mvc.perform(inStore(get("/storefront/v1/product-details/KURTA-001")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.recommendations.length()").value(0));
+    }
 
     @Test
     @DisplayName("the filter chain rejects an unauthenticated account request")
@@ -252,6 +358,19 @@ class StorefrontApiIT extends AbstractIntegrationTest {
         mvc.perform(inStore(get("/storefront/v1/orders/" + order.get("orderNumber").asText()))
                 .header("X-Guest-Token", "wrong-token"))
             .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("payment cannot switch away from the method frozen on the order")
+    void payment_method_is_frozen_at_order_placement() throws Exception {
+        JsonNode order = body(placeOrder(null));
+
+        mvc.perform(inStore(post("/storefront/v1/orders/" + order.get("orderNumber").asText()
+                    + "/payment"))
+                .header("X-Guest-Token", order.get("guestLookupToken").asText())
+                .content("{\"methodType\":\"COD\"}"))
+            .andExpect(status().isUnprocessableEntity())
+            .andExpect(jsonPath("$.code").value("payment.method_mismatch"));
     }
 
     /** Builds a cart and places it; {@code token} null means a guest checkout. */

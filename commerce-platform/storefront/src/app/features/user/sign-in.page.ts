@@ -55,11 +55,11 @@ export class SignInPageComponent {
   }
 
   protected path(page: string): string {
-    return `/${this.context.market().urlPrefix}/${page}`;
+    return this.context.path(page);
   }
 
   /** Returns to the account area; a redirect target is a later refinement. */
   private afterSignIn(): void {
-    void this.router.navigate([this.context.market().urlPrefix, 'account']);
+    void this.router.navigate(this.context.route('account'));
   }
 }

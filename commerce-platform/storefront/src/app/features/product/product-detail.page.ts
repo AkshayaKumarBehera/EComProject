@@ -7,9 +7,10 @@ import { SiteFooterComponent } from '../../shared/site-footer/site-footer';
 import { ProductRailComponent } from '../../shared/product-rail/product-rail';
 import { StoreContextService } from '../../core/store-context';
 import { formatMoney, discountPercent } from '../../core/money';
-import { ProductTile } from '../../core/catalog.models';
+import { ProductTile, productListItemToTile } from '../../core/catalog.models';
+import { CatalogApi } from '../../core/catalog.api';
 import { RecentlyViewedService } from '../../core/recently-viewed';
-import { ProductApi, ProductDetail, SellableVariant, MediaView } from './product.api';
+import { ProductApi, ProductDetail, SellableVariant, MediaView, SelectedSkuPrice } from './product.api';
 import { SearchApi, hitToTile } from '../search/search.api';
 import { WishlistStore } from '../wishlist/wishlist.store';
 import { WishlistSummary } from '../wishlist/wishlist.models';
@@ -48,6 +49,7 @@ export class ProductDetailPageComponent {
   private readonly auth = inject(AuthStore);
   private readonly cart = inject(CartStore);
   private readonly recentlyViewedStore = inject(RecentlyViewedService);
+  private readonly catalog = inject(CatalogApi);
   private readonly title = inject(Title);
   private readonly meta = inject(Meta);
   private readonly document = inject(DOCUMENT);
@@ -56,6 +58,19 @@ export class ProductDetailPageComponent {
 
   protected readonly detail = signal<ProductDetail | null>(null);
   protected readonly error = signal(false);
+  protected readonly selectedPrice = signal<SelectedSkuPrice | null>(null);
+
+  /**
+   * Why there is no exact price on screen.
+   *
+   * <p>Three different things used to look identical to a shopper: the price is
+   * still loading, this SKU genuinely has no price here, and the request failed.
+   * All three rendered as a missing price block and a dead Add to bag button,
+   * with nothing said and nothing to do about it. Failing closed on price is
+   * right; failing silently is not.
+   */
+  protected readonly priceState =
+    signal<'idle' | 'loading' | 'ready' | 'unpriced' | 'failed'>('idle');
 
   /** What the customer has picked so far, keyed by axis code. */
   protected readonly chosen = signal<Record<string, string>>({});
@@ -116,6 +131,25 @@ export class ProductDetailPageComponent {
       codes.every(code => variant.axes[code] === picked[code])) ?? null;
   });
 
+  /** Only ever true for an authoritative price; the style range is not one. */
+  protected readonly canAddToBag = computed(() =>
+    !!this.selected()?.inStock && this.priceState() === 'ready' && !this.adding());
+
+  /** Exact authoritative SKU price once a variant is selected; otherwise the style range. */
+  protected readonly displayPrice = computed(() => {
+    const selected = this.selected();
+    if (!selected) return this.detail()?.price ?? null;
+    const exact = this.selectedPrice();
+    if (!exact || exact.variantId !== selected.id) return null;
+    return {
+      from: exact.sellingPrice,
+      to: exact.sellingPrice,
+      highestMrp: exact.listPrice,
+      currency: exact.currency,
+      varies: false,
+    };
+  });
+
   protected prompt(): string {
     const missing = this.axes().filter(a => !this.chosen()[a.code]).map(a => this.label(a.code));
     return missing.length ? `Select ${missing.join(' and ').toLowerCase()}` : 'Add to bag';
@@ -146,13 +180,17 @@ export class ProductDetailPageComponent {
   }
 
   private async load(code: string): Promise<void> {
+    ++this.galleryRequest;
     this.detail.set(null);
     this.error.set(false);
     this.chosen.set({});
+    this.selectedPrice.set(null);
+    this.priceState.set('idle');
     this.similar.set([]);
     this.zoomOpen.set(false);
     this.sizeGuideOpen.set(false);
     this.galleries.clear();
+    this.variantPrices.clear();
     try {
       const view = await this.api.detail(code);
       this.detail.set(view);
@@ -166,9 +204,10 @@ export class ProductDetailPageComponent {
 
       // Read before recording: a shopper should not see the page they are on
       // reflected back at them in their own "recently viewed" rail.
-      this.recentlyViewed.set(this.recentlyViewedStore.list(view.product.code));
-      const ownTile = this.toOwnTile(view);
-      if (ownTile) this.recentlyViewedStore.record(ownTile);
+      // Read before recording, then resolved server-side: the rail's prices are
+      // this market's, not whatever they were when each product was looked at.
+      void this.loadRecentlyViewed(this.recentlyViewedStore.codes(view.product.code));
+      this.recentlyViewedStore.record(view.product.code);
 
       void this.loadSimilar(view);
     } catch {
@@ -184,6 +223,45 @@ export class ProductDetailPageComponent {
 
   /** What this shopper looked at before landing here, most recent first. */
   protected readonly recentlyViewed = signal<readonly ProductTile[]>([]);
+
+
+  /**
+   * Labels for the curated rails.
+   *
+   * <p>Copy, so it lives here rather than on the server. A type with no label
+   * still renders — under its own name — rather than vanishing, because a
+   * merchandiser who curated something should see it even if this map was not
+   * kept up to date.
+   */
+  private static readonly RAIL_LABELS: Readonly<Record<string, string>> = {
+    COMPLETE_THE_LOOK: 'Complete the look',
+    SIMILAR: 'Similar products',
+    ACCESSORY: 'Accessories',
+    CROSS_SELL: 'Often bought with',
+    UP_SELL: 'You might also like',
+  };
+
+  /** Curated rails, as tiles, in the order the server sent them. */
+  protected readonly curatedRails = computed(() => {
+    const currency = this.context.currency();
+    return (this.detail()?.recommendations ?? []).map(rail => ({
+      type: rail.type,
+      title: ProductDetailPageComponent.RAIL_LABELS[rail.type]
+        ?? rail.type.toLowerCase().replace(/_/g, ' '),
+      products: rail.products.map(item => productListItemToTile(item, currency)),
+    }));
+  });
+
+  /**
+   * Whether the derived "Similar products" rail should be shown.
+   *
+   * <p>A merchandiser who curated SIMILAR links meant them, so those win and the
+   * category-derived rail stands down rather than showing a second rail with the
+   * same heading. With nothing curated, the derived one is still better than no
+   * rail at all.
+   */
+  protected readonly showDerivedSimilar = computed(() =>
+    !this.curatedRails().some(rail => rail.type === 'SIMILAR'));
 
   private async loadSimilar(view: ProductDetail): Promise<void> {
     // The breadcrumb is the trail from root to this product's own category, so
@@ -206,22 +284,22 @@ export class ProductDetailPageComponent {
     }
   }
 
-  /** The current product, shaped as the tile a rail needs — for recording it
-   * as a future "recently viewed" entry on some other page. */
-  private toOwnTile(view: ProductDetail): ProductTile | null {
-    const image = this.gallery()[0]?.url;
-    if (!image || !view.price) return null;
-    return {
-      code: view.product.code,
-      name: view.copy?.name ?? view.product.name,
-      brand: null,
-      imageUrl: image,
-      price: view.price,
-      swatches: [],
-      badge: null,
-      rating: view.rating.average,
-      reviewCount: view.rating.reviewCount,
-    };
+  /**
+   * Resolves the remembered codes into priced tiles.
+   *
+   * <p>A failure empties the rail rather than showing it half-priced. It is a
+   * convenience strip below the fold; nothing about the purchase depends on it,
+   * and a tile with no price is worse than no tile.
+   */
+  private async loadRecentlyViewed(codes: readonly string[]): Promise<void> {
+    if (!codes.length) { this.recentlyViewed.set([]); return; }
+    try {
+      const page = await this.catalog.byCodes(codes);
+      this.recentlyViewed.set(
+        page.items.map(item => productListItemToTile(item, this.context.currency())));
+    } catch {
+      this.recentlyViewed.set([]);
+    }
   }
 
   // ---------------------------------------------------------------- gallery
@@ -237,6 +315,7 @@ export class ProductDetailPageComponent {
 
   /** Per-variant galleries already fetched, keyed by variant id ('' = product). */
   private readonly galleries = new Map<string, readonly MediaView[]>();
+  private readonly variantPrices = new Map<string, SelectedSkuPrice | null>();
 
   /** Guards against a slow response for a colourway the customer left behind. */
   private galleryRequest = 0;
@@ -250,28 +329,60 @@ export class ProductDetailPageComponent {
    * returns its images, falling back to the product-level set when it has none
    * of its own.
    *
-   * <p>Only the gallery is taken from the response. Price, stock and copy on the
-   * page are already correct for the whole style, and replacing the view
-   * wholesale would flicker the page on every swatch tap.
+   * Refreshes photography and the selected SKU's authoritative price together.
    */
   private async loadGallery(variantId: string | null): Promise<void> {
+    const token = ++this.galleryRequest;
     const view = this.detail();
     if (!view) return;
 
-    const cached = this.galleries.get(variantId ?? '');
-    if (cached) { this.showGallery(cached); return; }
-    if (!variantId) return;   // the product-level set arrives with the detail
+    if (!variantId) {
+      this.selectedPrice.set(null);
+      this.priceState.set('idle');
+      const base = this.galleries.get('');
+      if (base) this.showGallery(base);
+      return;
+    }
+    const cached = this.galleries.get(variantId);
+    if (cached && this.variantPrices.has(variantId)) {
+      this.showGallery(cached);
+      const price = this.variantPrices.get(variantId) ?? null;
+      this.selectedPrice.set(price);
+      this.priceState.set(price ? 'ready' : 'unpriced');
+      return;
+    }
 
-    const token = ++this.galleryRequest;
+    // Clear the previous SKU's amount while the authoritative price is loading;
+    // showing it beside a newly selected size would be a cross-SKU pricing bug.
+    this.selectedPrice.set(null);
+    this.priceState.set('loading');
+
     try {
       const fresh = await this.api.detail(view.product.code, variantId);
+      // A colour picked while this was in flight owns the page now. Its own
+      // request will set the state; this one must not speak for it.
+      if (token !== this.galleryRequest) return;
       this.galleries.set(variantId, fresh.gallery);
-      // A colour picked while this was in flight owns the gallery now.
-      if (token === this.galleryRequest) this.showGallery(fresh.gallery);
+      this.variantPrices.set(variantId, fresh.selectedPrice);
+      this.showGallery(fresh.gallery);
+      this.selectedPrice.set(fresh.selectedPrice);
+      this.priceState.set(fresh.selectedPrice ? 'ready' : 'unpriced');
     } catch {
-      // Keep the photography already on screen: a blank frame is worse than a
-      // generic one, and nothing here is worth an error message to a shopper.
+      if (token !== this.galleryRequest) return;
+      // Nothing is cached, so choosing this variant again retries rather than
+      // serving the failure back from memory.
+      this.priceState.set('failed');
+      // The photography already on screen stays: a blank frame is worse than a
+      // generic one. The price is different — the shopper is told, and offered
+      // the retry below, because a missing price with no explanation reads as a
+      // broken shop.
     }
+  }
+
+  /** Re-asks for the selected SKU's price after a failure. */
+  protected retryPrice(): void {
+    const selected = this.selected();
+    if (selected) void this.loadGallery(selected.id);
   }
 
   private showGallery(images: readonly MediaView[]): void {
@@ -359,7 +470,10 @@ export class ProductDetailPageComponent {
    */
   protected async addToBag(): Promise<void> {
     const variant = this.selected();
-    if (!variant?.inStock || this.adding()) return;
+    // Guarded here as well as on the button: without an authoritative price this
+    // page cannot say what the shopper is agreeing to pay, and the cart would
+    // resolve its own figure behind a screen showing nothing.
+    if (!this.canAddToBag() || !variant) return;
 
     this.adding.set(true);
     this.addFailed.set(null);
@@ -498,15 +612,15 @@ export class ProductDetailPageComponent {
   }
 
   protected categoryHref(code: string): string {
-    return `/${this.context.market().urlPrefix}/c/${code}`;
+    return this.context.path('c', code);
   }
 
   protected productHref(code: string): string {
-    return `/${this.context.market().urlPrefix}/p/${code}`;
+    return this.context.path('p', code);
   }
 
   protected cartHref(): string {
-    return `/${this.context.market().urlPrefix}/cart`;
+    return this.context.path('cart');
   }
 
   protected money(amount: number): string {
@@ -537,7 +651,7 @@ export class ProductDetailPageComponent {
   /** Opens the "save to…" picker rather than saving straight to the default list. */
   protected openSaveMenu(): void {
     if (!this.auth.isSignedIn()) {
-      location.href = `/${this.context.market().urlPrefix}/sign-in`;
+      location.href = this.context.path('sign-in');
       return;
     }
     this.creatingList.set(false);

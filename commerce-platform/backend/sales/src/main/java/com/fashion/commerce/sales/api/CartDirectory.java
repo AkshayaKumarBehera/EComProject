@@ -86,7 +86,8 @@ public class CartDirectory {
 
     /** One stale cart, for the admin's own "why didn't they check out" view — see {@link #abandoned}. */
     public record AbandonedCartRow(UUID id, UUID storeId, UUID customerId, String guestEmail,
-                                   BigDecimal grandTotal, int itemCount, Instant updatedAt) {}
+                                   BigDecimal grandTotal, String currency, int itemCount,
+                                   Instant updatedAt) {}
 
     public record AbandonedCartPage(List<AbandonedCartRow> items, long totalCount, int page, int size) {}
 
@@ -114,7 +115,7 @@ public class CartDirectory {
 
         List<AbandonedCartRow> items = jdbc.query("""
             SELECT c.id, c.store_id, c.customer_id, c.guest_email,
-                   COALESCE(c.grand_total, 0) AS grand_total, c.updated_at,
+                   COALESCE(c.grand_total, 0) AS grand_total, c.currency, c.updated_at,
                    COALESCE(SUM(ce.quantity), 0) AS item_count
               FROM cart c
               LEFT JOIN cart_entry ce ON ce.cart_id = c.id
@@ -126,7 +127,8 @@ public class CartDirectory {
             (rs, n) -> new AbandonedCartRow(
                 rs.getObject("id", UUID.class), rs.getObject("store_id", UUID.class),
                 rs.getObject("customer_id", UUID.class), rs.getString("guest_email"),
-                rs.getBigDecimal("grand_total"), rs.getInt("item_count"),
+                rs.getBigDecimal("grand_total"), rs.getString("currency"),
+                rs.getInt("item_count"),
                 rs.getTimestamp("updated_at").toInstant()),
             cutoff, limit, offset);
 

@@ -20,15 +20,16 @@ public interface WebsiteAdminService {
         String websiteType, String domain, String baseUrl, String secureUrl,
         String defaultLocale, String defaultCurrency, String country, String region, String timezone,
         String contactEmail, String contactPhone, UUID logoMediaId, UUID faviconMediaId,
-        String seoTitle, String seoDescription,
+        String themeCode, String seoTitle, String seoDescription,
         boolean checkoutEnabled, boolean guestCheckoutEnabled, boolean customerRegistrationEnabled,
+        UUID channelId,
         long rowVersion, Instant createdAt, Instant updatedAt) {}
 
     record CreateCommand(
         String code, String name, String websiteType, String domain, String baseUrl, String secureUrl,
         String defaultLocale, String defaultCurrency, String country, String region, String timezone,
         String contactEmail, String contactPhone, UUID logoMediaId, UUID faviconMediaId,
-        String seoTitle, String seoDescription,
+        String themeCode, String seoTitle, String seoDescription,
         boolean checkoutEnabled, boolean guestCheckoutEnabled, boolean customerRegistrationEnabled) {}
 
     /** Identical fields to {@link CreateCommand} plus the version this edit was based on. */
@@ -36,7 +37,7 @@ public interface WebsiteAdminService {
         long expectedVersion, String name, String websiteType, String domain, String baseUrl,
         String secureUrl, String defaultLocale, String defaultCurrency, String country, String region,
         String timezone, String contactEmail, String contactPhone, UUID logoMediaId, UUID faviconMediaId,
-        String seoTitle, String seoDescription,
+        String themeCode, String seoTitle, String seoDescription,
         boolean checkoutEnabled, boolean guestCheckoutEnabled, boolean customerRegistrationEnabled) {}
 
     record WebsitePage(java.util.List<WebsiteView> items, long totalCount, int page, int size) {}
@@ -64,4 +65,19 @@ public interface WebsiteAdminService {
      *         to the phase that introduces each relationship.
      */
     WebsiteView changeStatus(UUID websiteId, WebsiteStatus status);
+
+    /**
+     * Points this website at the channel it serves.
+     *
+     * <p>A relationship edit rather than a field on the create and update
+     * commands: it carries no {@code expectedVersion}, because assigning a
+     * channel does not conflict with someone else renaming the site.
+     *
+     * <p>{@code null} clears it. The channel must belong to this website's own
+     * store — a website cannot serve a channel its store does not operate.
+     *
+     * @throws com.fashion.commerce.shared.error.BusinessException 422 when the
+     *         channel belongs to a different store
+     */
+    WebsiteView assignChannel(UUID websiteId, UUID channelId);
 }

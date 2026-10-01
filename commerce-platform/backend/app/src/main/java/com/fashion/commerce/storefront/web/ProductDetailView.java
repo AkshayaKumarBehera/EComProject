@@ -4,6 +4,7 @@ import com.fashion.commerce.catalog.api.CategoryNode;
 import com.fashion.commerce.catalog.api.MediaView;
 import com.fashion.commerce.catalog.api.ProductAttribute;
 import com.fashion.commerce.catalog.api.ProductCopy;
+import com.fashion.commerce.catalog.api.ProductListItem;
 import com.fashion.commerce.catalog.api.ProductSummary;
 import com.fashion.commerce.pricing.api.PriceRange;
 import com.fashion.commerce.review.api.RatingSummary;
@@ -11,6 +12,7 @@ import com.fashion.commerce.review.api.RatingSummary;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.math.BigDecimal;
 
 /**
  * One PDP payload, assembled from several bounded contexts.
@@ -28,7 +30,31 @@ public record ProductDetailView(ProductSummary product,
                                 List<SellableVariant> variants,
                                 List<ProductAttribute> attributes,
                                 List<MediaView> gallery,
-                                List<ProductSummary> completeTheLook) {
+                                List<RecommendationRail> recommendations,
+                                SelectedSkuPrice selectedPrice) {
+
+    /**
+     * One rail of merchandiser-curated recommendations.
+     *
+     * <p>Full listing items rather than bare summaries: a recommendation with no
+     * picture and no price is a link, and the PDP rendered these as a list of
+     * names for exactly that reason — there was nothing else to draw.
+     *
+     * <p>Resolved through the same listing query the grids use, so a referenced
+     * product that is not published in this store, or withdrawn in this market,
+     * does not appear. A curated link must not become a route to something the
+     * shopper cannot buy.
+     *
+     * <p>{@code type} is the raw reference type. The label belongs to the
+     * storefront, which is where copy is translated.
+     */
+    public record RecommendationRail(String type, List<ProductListItem> products) {}
+
+    /** Storefront-safe authoritative price for the explicitly selected SKU. */
+    public record SelectedSkuPrice(UUID variantId, BigDecimal listPrice,
+                                   BigDecimal sellingPrice, String currency,
+                                   BigDecimal savingsAmount,
+                                   BigDecimal savingsPercentage) {}
 
     /**
      * One size or colourway the customer can pick.

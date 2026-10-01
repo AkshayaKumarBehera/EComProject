@@ -1,0 +1,20 @@
+<div class="head">
+  <h1>Markets</h1>
+  <p>Reusable geography. A market is shared — editing one changes every website that uses it.</p>
+  <div class="actions">
+    <a class="btn" routerLink="new">New market</a>
+  </div>
+</div>
+
+<div class="card">
+  @if (loading()) {
+    <app-loading-indicator />
+  } @else {
+    <app-data-grid [columns]="columns" [rows]="markets()" [rowKey]="rowKey"
+                    [totalCount]="markets().length" [page]="0"
+                    [size]="markets().length || 1" [clickableRows]="true"
+                    emptyMessage="No markets yet." (rowClick)="open($event)" />
+  }
+</div>
+
+<p class="footnote">* default country</p>

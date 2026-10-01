@@ -16,6 +16,7 @@
 
 .rows { margin-bottom: var(--s-4); }
 .rows table { @include ui.table; }
+.rows { overflow-x: auto; }
 .pill { @include ui.pill(success); }
 .pill.danger { @include ui.pill; }
 
@@ -24,6 +25,47 @@
 .row.two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
 
 h2 { font-size: var(--t-base); margin: 0; }
+
+.section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: var(--s-3);
+  margin: var(--s-6) 0 var(--s-3);
+}
+
+.configuration-grid { margin-bottom: var(--s-5); }
+.actions { white-space: nowrap; }
+
+.preview-panel {
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-md);
+  padding: var(--s-3);
+  display: grid;
+  gap: var(--s-3);
+}
+
+.preview-panel dl {
+  display: grid;
+  grid-template-columns: minmax(120px, auto) 1fr;
+  gap: var(--s-2) var(--s-3);
+  margin: 0;
+}
+
+.preview-panel dt { color: var(--c-ink-muted); }
+.preview-panel dd { margin: 0; }
+.warning { color: var(--c-warning, #8a5a00); margin: 0; }
+
+.compact-table { gap: 0; }
+.config-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3) 0;
+  border-bottom: 1px solid var(--c-border);
+}
+.config-row:last-child { border-bottom: 0; }
 
 .btn { @include ui.btn; justify-self: start; }
 .btn.ghost { @include ui.btn(ghost); }

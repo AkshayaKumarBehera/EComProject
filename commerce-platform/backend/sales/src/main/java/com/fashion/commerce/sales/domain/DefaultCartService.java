@@ -9,10 +9,12 @@ import com.fashion.commerce.pricing.api.*;
 import com.fashion.commerce.tax.api.TaxBreakdown;
 import com.fashion.commerce.tax.api.TaxCalculator;
 import com.fashion.commerce.sales.api.CartContext;
+import com.fashion.commerce.shared.context.CommerceContextHolder;
 import com.fashion.commerce.sales.api.CartService;
 import com.fashion.commerce.sales.api.CartView;
 import com.fashion.commerce.sales.persistence.CartRepository;
 import com.fashion.commerce.shared.error.BusinessException;
+import com.fashion.commerce.store.api.PaymentEligibilityService;
 import com.fashion.commerce.shared.money.Money;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,11 +33,13 @@ class DefaultCartService implements CartService {
     private final InventoryService inventory;
     private final CartCalculationService calculation;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private final PaymentEligibilityService paymentEligibility;
 
     DefaultCartService(CartRepository carts, ProductQueryService products,
                        TaxCalculator tax, DeliveryDirectory delivery,
                        InventoryService inventory, CartCalculationService calculation,
-                       org.springframework.jdbc.core.JdbcTemplate jdbc) {
+                       org.springframework.jdbc.core.JdbcTemplate jdbc,
+                       PaymentEligibilityService paymentEligibility) {
         this.carts = carts;
         this.products = products;
         this.tax = tax;
@@ -43,19 +47,20 @@ class DefaultCartService implements CartService {
         this.inventory = inventory;
         this.calculation = calculation;
         this.jdbc = jdbc;
+        this.paymentEligibility = paymentEligibility;
     }
 
     @Override
     @Transactional
     public CartView create(UUID storeId, String currency, String locale) {
-        return create(storeId, currency, locale, CartContext.NONE);
+        return create(storeId, currency, locale, ambientContext());
     }
 
     @Override
     @Transactional
     public CartView create(UUID storeId, String currency, String locale, CartContext context) {
         Cart cart = new Cart(storeId, currency, locale);
-        bind(cart, context);
+        initialise(cart, context);
         return recalculate(carts.save(cart));
     }
 
@@ -66,16 +71,42 @@ class DefaultCartService implements CartService {
      * whose market arrives afterwards has already been priced against the wrong
      * one.
      */
-    private void bind(Cart cart, CartContext context) {
+    /**
+     * Everything every new cart needs, wherever it was created.
+     *
+     * <p>One place, because cart_number is NOT NULL and a creation path that
+     * skips it fails at insert — which is exactly what cloneSaved did until this
+     * was pulled out of {@code bind}. A cart is created in four places and the
+     * next one will not remember either.
+     */
+    /**
+     * The context of the request creating this cart.
+     *
+     * <p>The overloads without an explicit context used to default to
+     * {@link CartContext#NONE}, which made "I did not pass one" and "there is
+     * none" the same thing. They are not: the OCC surface called those overloads
+     * on requests that had a perfectly good market bound, and every cart it
+     * created was market-less — priced, stocked and discounted outside the market
+     * model while the storefront's carts were inside it.
+     *
+     * <p>Still NONE when nothing is bound, which is what a background job or a
+     * pre-market client gets.
+     */
+    private static CartContext ambientContext() {
+        return CommerceContextHolder.find().map(CartContext::from).orElse(CartContext.NONE);
+    }
+
+    private Cart initialise(Cart cart, CartContext context) {
         CartContext resolved = context == null ? CartContext.NONE : context;
         cart.bindContext(resolved.websiteId(), resolved.marketId(),
-            resolved.websiteMarketId(), resolved.country());
+            resolved.websiteMarketId(), resolved.channelId(), resolved.country());
         cart.assignNumber(nextCartNumber());
         // Read from the customer, not from the caller: a request that could name
         // its own organization could name somebody else's.
         if (cart.getCustomerId() != null) {
             cart.assignOrganization(organizationOf(cart.getCustomerId()));
         }
+        return cart;
     }
 
     /** Sequence-backed like order_number: short enough to read out, hard to mistype. */
@@ -96,7 +127,7 @@ class DefaultCartService implements CartService {
     @Override
     @Transactional
     public CartView createFor(UUID storeId, String currency, String locale, UUID customerId) {
-        return createFor(storeId, currency, locale, customerId, CartContext.NONE);
+        return createFor(storeId, currency, locale, customerId, ambientContext());
     }
 
     @Override
@@ -107,14 +138,14 @@ class DefaultCartService implements CartService {
             throw new IllegalArgumentException("customerId is required; use createGuest instead");
         }
         Cart cart = new Cart(storeId, currency, locale, customerId, null);
-        bind(cart, context);
+        initialise(cart, context);
         return recalculate(carts.save(cart));
     }
 
     @Override
     @Transactional
     public CartView createGuest(UUID storeId, String currency, String locale) {
-        return createGuest(storeId, currency, locale, CartContext.NONE);
+        return createGuest(storeId, currency, locale, ambientContext());
     }
 
     @Override
@@ -122,7 +153,7 @@ class DefaultCartService implements CartService {
     public CartView createGuest(UUID storeId, String currency, String locale, CartContext context) {
         String token = guestToken();
         Cart cart = new Cart(storeId, currency, locale, null, token);
-        bind(cart, context);
+        initialise(cart, context);
         CartView created = recalculate(carts.save(cart));
         // Handed back exactly here. view() does not read the column, so this is
         // the only response that ever carries it.
@@ -219,9 +250,13 @@ class DefaultCartService implements CartService {
             cart.chooseDeliveryMode(null);
             return recalculate(cart);
         }
-        if (!delivery.storeOffers(cart.getStoreId(), cart.getCurrency(), deliveryModeCode)) {
+        if (!delivery.storeOffers(cart.getStoreId(), cart.getCurrency(), deliveryModeCode,
+                cart.getWebsiteMarketId())) {
+            // "here", not "for this store": the mode may well be one the store
+            // runs and this market does not, and telling an operator the store
+            // lacks it sends them to the wrong screen to fix it.
             throw BusinessException.unprocessable("cart.delivery_mode_unavailable",
-                "%s is not available for this store".formatted(deliveryModeCode));
+                "%s is not available here".formatted(deliveryModeCode));
         }
         cart.chooseDeliveryMode(deliveryModeId(deliveryModeCode));
         return recalculate(cart);
@@ -230,12 +265,14 @@ class DefaultCartService implements CartService {
     @Override
     @Transactional
     public CartView setPaymentMethod(UUID cartId, String paymentMethod) {
-        if (!List.of("PREPAID", "COD").contains(paymentMethod)) {
-            throw BusinessException.unprocessable("cart.payment_method",
-                "Unknown payment method " + paymentMethod);
-        }
         Cart cart = require(cartId);
 
+        // COD's own policy is checked first so its refusal keeps its own words.
+        // The generic eligibility message lists what is available, which is
+        // useful — but "cash on delivery is not offered by this store" is the
+        // answer to the single most common support question in Indian checkout,
+        // and losing it to a generic list would be a worse error for a worse
+        // reason.
         if ("COD".equals(paymentMethod)) {
             var policy = delivery.codPolicy(cart.getStoreId());
             if (!policy.enabled()) {
@@ -251,6 +288,14 @@ class DefaultCartService implements CartService {
                     "Cash on delivery is not available above %s".formatted(policy.maxOrderValue()));
             }
         }
+
+        // What this market actually offers, not a hard-coded pair. The cart used
+        // to accept any of {PREPAID, COD} while the WebsiteMarket configured
+        // merchant accounts nobody consulted here — configuration that read as
+        // enforced and was not.
+        paymentEligibility.requireAvailable(cart.getStoreId(), cart.getWebsiteId(),
+            cart.getWebsiteMarketId(), paymentMethod);
+
         cart.choosePaymentMethod(paymentMethod);
         return recalculate(cart);
     }
@@ -302,7 +347,8 @@ class DefaultCartService implements CartService {
         if (cart.getDeliveryModeId() == null) return BigDecimal.ZERO;
 
         String modeCode = deliveryModeCode(cart.getDeliveryModeId());
-        return delivery.applicableRungs(cart.getStoreId(), cart.getCurrency(), subtotal).stream()
+        return delivery.applicableRungs(cart.getStoreId(), cart.getCurrency(), subtotal,
+                cart.getWebsiteMarketId()).stream()
             .filter(r -> r.modeCode().equals(modeCode))
             .map(DeliveryDirectory.Rung::cost)
             .findFirst()
@@ -429,8 +475,14 @@ class DefaultCartService implements CartService {
             ? source.getName() + " (copy)" : name.trim();
         requireNameIsFree(source.getCustomerId(), chosen, null);
 
-        Cart copy = carts.save(new Cart(source.getStoreId(), source.getCurrency(),
-            source.getLocale(), source.getCustomerId(), null));
+        // Inherits the source's commercial context: a copy of a basket is the
+        // same basket, and re-resolving would price it against whatever market
+        // the copying request happened to be in.
+        Cart copy = carts.save(initialise(
+            new Cart(source.getStoreId(), source.getCurrency(), source.getLocale(),
+                source.getCustomerId(), null),
+            new CartContext(source.getWebsiteId(), source.getMarketId(),
+                source.getWebsiteMarketId(), source.getChannelId(), source.getCountry())));
         for (CartEntry entry : source.getEntries()) {
             copy.addEntry(entry.getVariantId(), entry.getQuantity());
         }

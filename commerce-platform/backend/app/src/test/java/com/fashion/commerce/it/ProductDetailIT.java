@@ -31,6 +31,7 @@ class ProductDetailIT extends AbstractIntegrationTest {
     @Autowired StockLevelRepository stock;
     @Autowired TransactionTemplate tx;
     @Autowired JdbcTemplate jdbc;
+    @Autowired com.fashion.commerce.catalog.api.ProductPublishingService publishing;
 
     UUID storeId, product, small, medium, kolkata, bhubaneswar;
 
@@ -48,6 +49,12 @@ class ProductDetailIT extends AbstractIntegrationTest {
 
         kolkata     = warehouse("KOL-DC");
         bhubaneswar = warehouse("BBS-DC");
+
+        // Published to the store, because a breadcrumb is a walk through that
+        // store's navigation and navigation lists only what the store sells.
+        // Unpublished, this product's categories are not in the tree and the
+        // trail comes back empty.
+        tx.executeWithoutResult(s -> publishing.publish("KURTA-001", "IN-WEB"));
     }
 
     private void axisValue(String axis, String value, int position) {
@@ -223,7 +230,7 @@ class ProductDetailIT extends AbstractIntegrationTest {
         jdbc.update("INSERT INTO product_category (product_id, category_id, position) "
                   + "SELECT ?, id, 10 FROM category WHERE code = 'kurtas'", product);
 
-        var trail = navigation.breadcrumbForProduct("KURTA-001", "en-IN");
+        var trail = navigation.breadcrumbForProduct("KURTA-001", storeId, "en-IN");
 
         assertThat(trail).isNotEmpty();
         assertThat(trail.getLast().code()).isEqualTo("kurtas");
@@ -248,7 +255,7 @@ class ProductDetailIT extends AbstractIntegrationTest {
         jdbc.update("INSERT INTO product_category (product_id, category_id, position) "
                   + "SELECT ?, id, 0 FROM category WHERE code = 'sarees'", product);
 
-        var trail = navigation.breadcrumbForProduct("KURTA-001", "en-IN");
+        var trail = navigation.breadcrumbForProduct("KURTA-001", storeId, "en-IN");
 
         // Alphabetically 'festive' beats 'sarees', which put a saree under
         // "Men > Collections > Festive Edit". The single-parent category is the
@@ -271,7 +278,7 @@ class ProductDetailIT extends AbstractIntegrationTest {
         jdbc.update("INSERT INTO product_category (product_id, category_id, position) "
                   + "SELECT ?, id, 10 FROM category WHERE code = 'sarees'", product);
 
-        assertThat(navigation.breadcrumbForProduct("KURTA-001", "en-IN").getLast().code())
+        assertThat(navigation.breadcrumbForProduct("KURTA-001", storeId, "en-IN").getLast().code())
             .as("position is the field merchandising controls, so it wins")
             .isEqualTo("festive");
     }
@@ -279,7 +286,7 @@ class ProductDetailIT extends AbstractIntegrationTest {
     @Test
     @DisplayName("a product pinned to no category has an empty trail, not an error")
     void breadcrumb_tolerates_an_orphan() {
-        assertThat(navigation.breadcrumbForProduct("KURTA-001", "en-IN")).isEmpty();
+        assertThat(navigation.breadcrumbForProduct("KURTA-001", storeId, "en-IN")).isEmpty();
     }
 
     // ------------------------------------------------------------- attributes

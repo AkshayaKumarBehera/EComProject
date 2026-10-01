@@ -46,7 +46,7 @@ export class OrderDetailPageComponent {
   }
 
   protected link(path: string): string {
-    return `/${this.context.market().urlPrefix}/${path}`;
+    return this.context.path(path);
   }
 
   protected money(amount: number): string {

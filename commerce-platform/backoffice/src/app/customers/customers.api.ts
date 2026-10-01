@@ -56,6 +56,7 @@ export interface OrderSummary {
   readonly status: string;
   readonly grandTotal: number;
   readonly placedAt: string;
+  readonly currency: string;
 }
 
 /** Mirrors `CustomerOperationsService.CustomerDetail` — everything composed onto one screen. */

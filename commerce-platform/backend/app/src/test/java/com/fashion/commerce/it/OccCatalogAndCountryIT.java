@@ -24,6 +24,12 @@ class OccCatalogAndCountryIT extends AbstractIntegrationTest {
     UUID storeId;
     String token;
 
+    @Autowired com.fashion.commerce.catalog.api.CategoryService categories;
+
+    @Autowired com.fashion.commerce.catalog.api.ProductPublishingService publishing;
+
+    @Autowired org.springframework.transaction.support.TransactionTemplate tx;
+
     @BeforeEach
     void world() {
         storeId = fixtures.store("IN-WEB");
@@ -35,6 +41,14 @@ class OccCatalogAndCountryIT extends AbstractIntegrationTest {
 
         UUID women = category("women", "Women", null);
         category("kurtas", "Kurtas", women);
+
+        // OCC reads the same store-scoped navigation the storefront does, so
+        // this catalogue needs something in it. Unpriced deliberately: the
+        // category tests here are about shape, and a public price would put the
+        // product into the listing assertions elsewhere in this class.
+        UUID product = fixtures.product("OCC-KURTA");
+        categories.assignProduct("OCC-KURTA", "kurtas");
+        tx.executeWithoutResult(s -> publishing.publish("OCC-KURTA", "IN-WEB"));
     }
 
     private UUID category(String code, String name, UUID parent) {

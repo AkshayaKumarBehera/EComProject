@@ -1,4 +1,5 @@
 import { Component, ChangeDetectionStrategy, inject, signal } from '@angular/core';
+import { formatMoney } from '../shared/money';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { OrdersAdminApi, AdminOrderDetail } from './orders.api';
@@ -93,9 +94,13 @@ export class OrderDetailPageComponent {
     this.loading.set(false);
   }
 
-  protected money(amount: number): string {
-    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR',
-      maximumFractionDigits: 2 }).format(amount);
+  /**
+   * Every figure on this page belongs to one order, so the currency comes from
+   * the order rather than from each call site. A payment carries its own, which
+   * is normally the same and is used where it is available.
+   */
+  protected money(amount: number, currency?: string): string {
+    return formatMoney(amount, currency ?? this.detail()?.order.currency);
   }
 
   protected dateTime(iso: string | null): string {

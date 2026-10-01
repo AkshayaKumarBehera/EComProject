@@ -10,11 +10,64 @@ import java.util.UUID;
 
 public interface PriceRowRepository extends JpaRepository<PriceRow, UUID> {
 
+    /**
+     * The bulk twin of {@link #findCandidates}, and deliberately the same shape.
+     *
+     * <p>Price-group rows are matched here as well as by SKU and product. They
+     * were not, and the consequence was a product priced only at group level
+     * showing no price on a listing page and a correct one in the cart — two
+     * answers to one question, from two queries that were meant to agree.
+     */
+    @Query("""
+        select p from PriceRow p join fetch p.priceList l
+        where p.currency = :currency
+          and p.minQty <= :maximumQuantity
+          and ( p.variantId in :variantIds
+             or p.productId in :productIds
+             or p.priceGroupId in :priceGroupIds )
+          and (p.storeId is null or p.storeId = :storeId)
+          and (p.marketId is null or p.marketId = :marketId)
+        """)
+    List<PriceRow> findBulkCandidates(@Param("variantIds") java.util.Collection<UUID> variantIds,
+                                      @Param("productIds") java.util.Collection<UUID> productIds,
+                                      @Param("priceGroupIds") java.util.Collection<UUID> priceGroupIds,
+                                      @Param("storeId") UUID storeId,
+                                      @Param("marketId") UUID marketId,
+                                      @Param("currency") String currency,
+                                      @Param("maximumQuantity") int maximumQuantity);
+
     /** Every price ever written for a SKU, active and withdrawn alike — the back office's audit trail. */
     List<PriceRow> findByVariantIdOrderByCreatedAtDesc(UUID variantId);
 
     /** The style-level equivalent, for a price row created against the whole product. */
     List<PriceRow> findByProductIdOrderByCreatedAtDesc(UUID productId);
+
+    List<PriceRow> findByPriceListIdOrderByCreatedAtDesc(UUID priceListId);
+
+    @Query(value = """
+        SELECT * FROM price_row
+         WHERE price_list_id = CAST(:priceListId AS uuid)
+           AND variant_id IS NOT DISTINCT FROM CAST(:variantId AS uuid)
+           AND product_id IS NOT DISTINCT FROM CAST(:productId AS uuid)
+           AND price_group_id IS NULL
+           AND id IS DISTINCT FROM CAST(:excludeId AS uuid)
+           AND (max_qty IS NULL OR max_qty >= :minQty)
+           AND (CAST(:maxQty AS integer) IS NULL OR min_qty <= CAST(:maxQty AS integer))
+           AND (CAST(:validTo AS timestamptz) IS NULL OR valid_from IS NULL
+                OR valid_from < CAST(:validTo AS timestamptz))
+           AND (CAST(:validFrom AS timestamptz) IS NULL OR valid_to IS NULL
+                OR valid_to > CAST(:validFrom AS timestamptz))
+           AND (valid_to IS NULL OR valid_to > CAST(:now AS timestamptz))
+        """, nativeQuery = true)
+    List<PriceRow> findOverlappingInList(@Param("priceListId") String priceListId,
+                                         @Param("variantId") String variantId,
+                                         @Param("productId") String productId,
+                                         @Param("minQty") int minQty,
+                                         @Param("maxQty") Integer maxQty,
+                                         @Param("validFrom") java.time.Instant validFrom,
+                                         @Param("validTo") java.time.Instant validTo,
+                                         @Param("excludeId") String excludeId,
+                                         @Param("now") java.time.Instant now);
 
     /**
      * Every active SKU with its current untargeted base price, if it has one —
@@ -28,7 +81,8 @@ public interface PriceRowRepository extends JpaRepository<PriceRow, UUID> {
           JOIN product p ON p.id = pv.product_id
           LEFT JOIN product_translation pt ON pt.product_id = p.id AND pt.locale = 'en-IN'
           LEFT JOIN price_row pr ON pr.variant_id = pv.id AND pr.currency = :currency
-                                AND pr.store_id IS NULL AND pr.segment_id IS NULL AND pr.min_qty = 1
+                                AND pr.store_id IS NULL AND pr.market_id IS NULL
+                                AND pr.segment_id IS NULL AND pr.min_qty = 1
                                 AND (pr.valid_from IS NULL OR pr.valid_from <= now())
                                 AND (pr.valid_to IS NULL OR pr.valid_to > now())
          WHERE pv.status = 'ACTIVE'
@@ -112,4 +166,22 @@ public interface PriceRowRepository extends JpaRepository<PriceRow, UUID> {
                                    @Param("validTo") java.time.Instant validTo,
                                    @Param("excludeId") String excludeId,
                                    @Param("now") java.time.Instant now);
+
+    /**
+     * Every price row belonging to any variant of one product, with its SKU.
+     *
+     * <p>One query rather than a lookup per variant: a style in five sizes and
+     * three colours is fifteen SKUs, and the screen listing them needs a price
+     * against each.
+     */
+    @Query(value = """
+        SELECT pv.id AS variant_id, pv.sku AS sku, r.id AS id,
+               r.amount, r.mrp, r.currency, r.market_id, r.min_qty,
+               r.valid_from, r.valid_to, r.row_version
+          FROM price_row r
+          JOIN product_variant pv ON pv.id = r.variant_id
+         WHERE pv.product_id = :productId
+         ORDER BY pv.sku, r.currency, r.min_qty
+        """, nativeQuery = true)
+    List<Object[]> findForProductVariants(@Param("productId") UUID productId);
 }

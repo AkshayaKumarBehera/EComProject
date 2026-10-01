@@ -98,6 +98,11 @@ class MarketListingIT extends AbstractIntegrationTest {
             ProductFilter.none(), "newest", 0, 24);
     }
 
+    private ProductPage page(UUID marketId, String currency) {
+        return listings.inCategoryForMarket("list-cat", storeId, marketId, currency, "en-IN",
+            ProductFilter.none(), "newest", 0, 24);
+    }
+
     private static BigDecimal priceFromOf(ProductPage page, String code) {
         return page.items().stream().filter(i -> i.code().equals(code)).findFirst()
             .map(ProductListItem::priceFrom)
@@ -128,6 +133,19 @@ class MarketListingIT extends AbstractIntegrationTest {
         assertThat(priceFromOf(page(india), "KEPT-SHIRT"))
             .as("the grid must not show 2999 while the product page quotes 3499")
             .isEqualByComparingTo(new BigDecimal("3499"));
+    }
+
+    @Test
+    @DisplayName("a listing resolves the requested currency instead of relabelling INR")
+    void listing_price_matches_the_currency() {
+        UUID variantId = jdbc.queryForObject(
+            "SELECT id FROM product_variant WHERE product_id = ? LIMIT 1", UUID.class, keptProduct);
+        tx.executeWithoutResult(s -> prices.save(
+            PriceRow.forVariant(variantId, "GBP", new BigDecimal("49")).market(uk)));
+
+        assertThat(priceFromOf(page(uk, "GBP"), "KEPT-SHIRT"))
+            .as("£49 is authored commercial data, not ₹2999 with a pound symbol")
+            .isEqualByComparingTo(new BigDecimal("49"));
     }
 
     @Test

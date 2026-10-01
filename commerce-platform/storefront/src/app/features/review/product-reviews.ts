@@ -83,7 +83,7 @@ export class ProductReviewsComponent {
   }
 
   protected signInHref(): string {
-    return `/${this.context.market().urlPrefix}/sign-in`;
+    return this.context.path('sign-in');
   }
 
   protected startWriting(): void {

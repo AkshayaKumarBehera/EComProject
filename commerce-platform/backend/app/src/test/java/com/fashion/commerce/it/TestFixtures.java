@@ -1,6 +1,7 @@
 package com.fashion.commerce.it;
 
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.dao.PessimisticLockingFailureException;
 
 import java.util.UUID;
 
@@ -21,7 +22,7 @@ final class TestFixtures {
         "payment_transaction_entry", "payment_transaction", "payment_instrument",
         "webhook_event", "merchant_account",
         "wishlist_entry", "wishlist",
-        "search_document", "search_reindex_queue",
+        "search_price_projection", "search_document", "search_reindex_queue",
         "review_vote", "product_review",
         "credit_note", "credit_note_series_counter", "return_entry", "return_request",
         "notification_log", "process_event_inbox", "fulfilment_process",
@@ -35,7 +36,12 @@ final class TestFixtures {
         "refresh_token", "verification_token", "login_failure", "address", "customer",
         "outbox_event", "invoice_series_counter", "gst_registration", "legal_entity",
         "store_opening_exception", "store_opening_hours",
-        "stock_reservation", "stock_level", "price_row", "tax_rate",
+        "stock_reservation", "stock_level",
+        // Before price_row and price_list: a rule or override outliving the
+        // fixture it was written against would silently reprice the next test.
+        "price_rule_tier", "price_rule", "price_override",
+        "price_row", "price_list", "product_price_group",
+        "price_rounding_rule", "fx_rate", "b2b_contract", "tax_rate",
         "product_attribute_value", "category_attribute", "attribute_option",
         "attribute_definition", "media_assignment", "media_variant", "media_asset",
         // media_configuration/media_variant_setting are deliberately absent:
@@ -47,6 +53,7 @@ final class TestFixtures {
         // through the real update() API instead.
         "product_reference", "product_store", "product_category", "category_parent",
         "category", "product_variant", "product", "price_group", "customer_segment",
+        "organization",
         "store", "warehouse", "tax_class"
     };
 
@@ -58,10 +65,35 @@ final class TestFixtures {
 
     /** Wipes test-owned tables and restores the reference rows they depend on. */
     void reset() {
-        jdbc.update("TRUNCATE TABLE " + String.join(", ", SCRATCH_TABLES) + " CASCADE");
+        truncateWithDeadlockRetry();
         jdbc.update("INSERT INTO currency (code) VALUES ('INR') ON CONFLICT DO NOTHING");
         jdbc.update("INSERT INTO locale (code, name) VALUES ('en-IN', 'English (India)') "
                   + "ON CONFLICT DO NOTHING");
+    }
+
+    /**
+     * A few test contexts run background outbox workers against the shared
+     * Testcontainers database. PostgreSQL can detect a transient lock cycle
+     * between one of those writes and this all-table TRUNCATE. Retrying the
+     * test-only cleanup is safe and keeps that infrastructure race from being
+     * reported as a commerce failure.
+     */
+    private void truncateWithDeadlockRetry() {
+        String sql = "TRUNCATE TABLE " + String.join(", ", SCRATCH_TABLES) + " CASCADE";
+        for (int attempt = 1; ; attempt++) {
+            try {
+                jdbc.update(sql);
+                return;
+            } catch (PessimisticLockingFailureException deadlock) {
+                if (attempt == 3) throw deadlock;
+                try {
+                    Thread.sleep(50L * attempt);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw deadlock;
+                }
+            }
+        }
     }
 
     UUID product(String code) {
@@ -92,6 +124,24 @@ final class TestFixtures {
             INSERT INTO store (code, name, default_locale, default_currency)
             VALUES (?, ?, 'en-IN', 'INR') RETURNING id
             """, UUID.class, code, code);
+    }
+
+    /** Gives an ordinary commerce test one real prepaid route. */
+    UUID paymentRoute(UUID storeId) {
+        String suffix = storeId.toString();
+        UUID entity = jdbc.queryForObject("""
+            INSERT INTO legal_entity(code, legal_name)
+            VALUES (?, ?) RETURNING id
+            """, UUID.class, "T-" + suffix, "Test entity " + suffix);
+        UUID account = jdbc.queryForObject("""
+            INSERT INTO merchant_account(legal_entity_id, gateway, merchant_id, active)
+            VALUES (?, 'stub', ?, true) RETURNING id
+            """, UUID.class, entity, "test-" + suffix);
+        jdbc.update("""
+            INSERT INTO store_merchant_account(store_id, merchant_account_id, priority, active)
+            VALUES (?, ?, 1000, true)
+            """, storeId, account);
+        return account;
     }
 
     UUID warehouse(String code) {

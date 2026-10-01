@@ -4,8 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   WebsitesAdminApi, WebsiteView, WebsiteFields, WebsiteStatus,
   WebsiteDomainView, WebsiteLanguageAssignment, WebsiteCurrencyAssignment,
-  MerchantAccountRef, DeliveryModeRef, PaymentMethodView, DeliveryMethodView,
-} from './websites.api';
+  MerchantAccountRef, DeliveryModeRef, PaymentMethodView, DeliveryMethodView, STOREFRONT_THEMES } from './websites.api';
 import { AdminPublicationRow } from '../catalog/catalog.api';
 import { AdminPage } from '../admin-page.model';
 import { AuditAdminApi, AuditEntryView } from '../audit/audit.api';
@@ -16,10 +15,15 @@ import { ErrorStateComponent } from '../shared/error-state/error-state';
 import { TabsComponent, TabItem } from '../shared/tabs/tabs';
 import { DataGridComponent } from '../shared/data-grid/data-grid';
 import { DataGridColumn, BulkAction } from '../shared/data-grid/data-grid.model';
+import { MarketsAdminApi, MarketView } from '../markets/markets.api';
+import { WebsiteMarketsAdminApi, WebsiteMarketView, EffectiveConfiguration,
+         ReadinessReport, ConfigurationKind,
+         ConfigurationView } from '../markets/website-markets.api';
 
 const TABS: readonly TabItem[] = [
   { id: 'general', label: 'General' },
   { id: 'domains', label: 'Domain and URLs' },
+  { id: 'markets', label: 'Markets' },
   { id: 'catalog', label: 'Catalog' },
   { id: 'languages', label: 'Languages' },
   { id: 'currencies', label: 'Currencies' },
@@ -48,6 +52,10 @@ const TABS: readonly TabItem[] = [
 })
 export class WebsiteDetailsPageComponent {
 
+  /** Themes the storefront bundle ships; empty means inherit the store's. */
+  protected readonly themes = STOREFRONT_THEMES;
+
+
   private readonly api = inject(WebsitesAdminApi);
   private readonly auditApi = inject(AuditAdminApi);
   private readonly confirmation = inject(ConfirmationService);
@@ -64,6 +72,43 @@ export class WebsiteDetailsPageComponent {
 
   protected website: WebsiteView | null = null;
   protected form: WebsiteFields = this.emptyForm();
+
+  private readonly marketsApi = inject(MarketsAdminApi);
+  private readonly websiteMarketsApi = inject(WebsiteMarketsAdminApi);
+
+  protected readonly websiteMarkets = signal<readonly WebsiteMarketView[]>([]);
+  protected readonly assignableMarkets = signal<readonly MarketView[]>([]);
+  protected readonly marketsLoading = signal(false);
+  protected marketToAssign = '';
+  /** Keyed by websiteMarketId — loaded on demand, because each is two more calls. */
+  protected readonly effective = signal<Record<string, EffectiveConfiguration>>({});
+  protected readonly readiness = signal<Record<string, ReadinessReport>>({});
+  protected readonly expandedMarket = signal<string | null>(null);
+
+  /**
+   * Keyed `marketId:KIND`, because one expanded market shows one kind at a time
+   * but an operator switching tabs back and forth should not re-fetch what they
+   * have already looked at.
+   */
+  protected readonly configuration = signal<Record<string, ConfigurationView>>({});
+  protected readonly selectedKind = signal<ConfigurationKind>('PAYMENT_METHOD');
+
+  /**
+   * Pending checkbox state, keyed the same way.
+   *
+   * <p>Held apart from the loaded set so that ticking a box is not a write. The
+   * three-state rule means a half-finished edit sent early would read as "this
+   * market offers only these", which is a live decision about what a shopper can
+   * pay with.
+   */
+  protected readonly draftOffered = signal<Record<string, ReadonlySet<string>>>({});
+
+  protected readonly configurationKinds = [
+    { id: 'PAYMENT_METHOD' as const, label: 'Payment' },
+    { id: 'DELIVERY_METHOD' as const, label: 'Delivery' },
+    { id: 'WAREHOUSE' as const, label: 'Warehouses' },
+    { id: 'PROMOTION' as const, label: 'Promotions' },
+  ];
 
   protected readonly domains = signal<readonly WebsiteDomainView[]>([]);
   protected readonly domainsLoading = signal(false);
@@ -129,6 +174,7 @@ export class WebsiteDetailsPageComponent {
     if (id === 'catalog' && this.catalogResult() === null) void this.loadCatalog();
     if (id === 'payment' && this.paymentMethods().length === 0) void this.loadPaymentMethods();
     if (id === 'delivery' && this.deliveryMethods().length === 0) void this.loadDeliveryMethods();
+    if (id === 'markets' && this.websiteMarkets().length === 0) void this.loadMarkets();
     if (id === 'audit' && this.auditEntries().length === 0) void this.loadAudit();
   }
 
@@ -228,6 +274,222 @@ export class WebsiteDetailsPageComponent {
       await this.api.removeDomain(this.websiteId, domain.id);
       this.notifications.success('Domain removed.');
       await this.loadDomains();
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  // ---------------------------------------------------------------- markets
+
+  private async loadMarkets(): Promise<void> {
+    this.marketsLoading.set(true);
+    try {
+      const [assigned, all] = await Promise.all([
+        this.websiteMarketsApi.list(this.websiteId),
+        this.marketsApi.list(),
+      ]);
+      this.websiteMarkets.set(assigned);
+      // Only markets not already on this website, and only ones that could
+      // actually serve: assigning an archived market creates a row that can
+      // never resolve.
+      const taken = new Set(assigned.map(m => m.marketId));
+      this.assignableMarkets.set(
+        all.filter(m => !taken.has(m.id) && m.status !== 'ARCHIVED'));
+    } finally {
+      this.marketsLoading.set(false);
+    }
+  }
+
+  protected async assignMarket(): Promise<void> {
+    if (!this.marketToAssign) return;
+    await this.runMarket(() => this.websiteMarketsApi.assign(this.websiteId, this.marketToAssign),
+      'Market assigned.');
+    this.marketToAssign = '';
+  }
+
+  protected async activateMarket(market: WebsiteMarketView): Promise<void> {
+    await this.runMarket(
+      () => this.websiteMarketsApi.changeStatus(this.websiteId, market.id, 'ACTIVE'),
+      `${market.marketCode} activated.`);
+  }
+
+  protected async deactivateMarket(market: WebsiteMarketView): Promise<void> {
+    await this.runMarket(
+      () => this.websiteMarketsApi.changeStatus(this.websiteId, market.id, 'INACTIVE'),
+      `${market.marketCode} deactivated.`);
+  }
+
+  protected async makeDefaultMarket(market: WebsiteMarketView): Promise<void> {
+    await this.runMarket(() => this.websiteMarketsApi.setDefault(this.websiteId, market.id),
+      `${market.marketCode} is now the default.`);
+  }
+
+  protected async removeMarket(market: WebsiteMarketView): Promise<void> {
+    const confirmed = await this.confirmation.confirm({
+      title: `Remove ${market.marketCode} from this website?`,
+      message: 'Only a draft assignment can be removed; configured markets should be archived.',
+      confirmLabel: 'Remove',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
+    await this.runMarket(() => this.websiteMarketsApi.remove(this.websiteId, market.id),
+      `${market.marketCode} removed.`);
+  }
+
+  /**
+   * Expands one market and loads what it resolves to, plus whether it can go live.
+   *
+   * <p>On demand rather than with the list: each row costs two more calls, and an
+   * operator opens one market at a time.
+   */
+  protected async toggleMarketDetail(market: WebsiteMarketView): Promise<void> {
+    if (this.expandedMarket() === market.id) {
+      this.expandedMarket.set(null);
+      return;
+    }
+    this.expandedMarket.set(market.id);
+    const [configuration, report] = await Promise.all([
+      this.websiteMarketsApi.effectiveConfiguration(this.websiteId, market.id),
+      this.websiteMarketsApi.readiness(this.websiteId, market.id),
+    ]);
+    this.effective.update(current => ({ ...current, [market.id]: configuration }));
+    this.readiness.update(current => ({ ...current, [market.id]: report }));
+    await this.loadConfiguration(market, this.selectedKind());
+  }
+
+  /** Inherited values are the ones an operator has not decided here. */
+  protected isInherited(source: string): boolean {
+    return source !== 'WEBSITE_MARKET';
+  }
+
+  // ------------------------------------------------- collection overrides
+
+  private key(market: WebsiteMarketView, kind: ConfigurationKind): string {
+    return `${market.id}:${kind}`;
+  }
+
+  protected kindLabel(kind: ConfigurationKind): string {
+    return this.configurationKinds.find(k => k.id === kind)?.label.toLowerCase() ?? 'items';
+  }
+
+  protected async selectKind(market: WebsiteMarketView, kind: ConfigurationKind): Promise<void> {
+    this.selectedKind.set(kind);
+    await this.loadConfiguration(market, kind);
+  }
+
+  private async loadConfiguration(market: WebsiteMarketView,
+                                  kind: ConfigurationKind): Promise<void> {
+    const key = this.key(market, kind);
+    try {
+      const set = await this.websiteMarketsApi.configuration(this.websiteId, market.id, kind);
+      this.configuration.update(current => ({ ...current, [key]: set }));
+      // The draft starts from what is actually offered. An inherited set offers
+      // everything the website does, so the boxes start ticked — which is what
+      // "you are currently following the website" looks like.
+      this.draftOffered.update(current => ({
+        ...current,
+        [key]: new Set(set.inherited
+          ? set.available.map(a => a.targetId)
+          : set.assigned.filter(a => a.enabled).map(a => a.targetId)),
+      }));
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    }
+  }
+
+  protected isOffered(market: WebsiteMarketView, kind: ConfigurationKind,
+                      targetId: string): boolean {
+    return this.draftOffered()[this.key(market, kind)]?.has(targetId) ?? false;
+  }
+
+  protected orderOf(market: WebsiteMarketView, kind: ConfigurationKind, targetId: string): number {
+    const set = this.configuration()[this.key(market, kind)];
+    const assigned = set?.assigned.find(a => a.targetId === targetId);
+    if (assigned) return assigned.order;
+    // Not overridden yet: the position it would take, which is the order it is
+    // listed in rather than a zero that looks like a real priority.
+    return (set?.available.findIndex(a => a.targetId === targetId) ?? 0) + 1;
+  }
+
+  protected toggleOffered(market: WebsiteMarketView, kind: ConfigurationKind,
+                          targetId: string): void {
+    const key = this.key(market, kind);
+    this.draftOffered.update(current => {
+      const next = new Set(current[key] ?? []);
+      if (next.has(targetId)) next.delete(targetId); else next.add(targetId);
+      return { ...current, [key]: next };
+    });
+  }
+
+  /**
+   * Sends every option the website offers, each flagged on or off.
+   *
+   * <p>Not only the ticked ones: an override is the complete statement of what
+   * this market offers, and omitting the unticked ones would leave the server
+   * unable to tell "switched off" from "not mentioned".
+   */
+  protected async saveConfiguration(market: WebsiteMarketView): Promise<void> {
+    const kind = this.selectedKind();
+    const key = this.key(market, kind);
+    const set = this.configuration()[key];
+    if (!set) return;
+    const offered = this.draftOffered()[key] ?? new Set<string>();
+
+    await this.runConfiguration(market, kind, () =>
+      this.websiteMarketsApi.setConfiguration(this.websiteId, market.id, kind,
+        set.available.map((option, index) => ({
+          targetId: option.targetId,
+          enabled: offered.has(option.targetId),
+          order: index + 1,
+        }))),
+      `${this.kindLabel(kind)} updated for ${market.marketCode}`);
+  }
+
+  protected async resetConfiguration(market: WebsiteMarketView): Promise<void> {
+    const kind = this.selectedKind();
+    await this.runConfiguration(market, kind, () =>
+      this.websiteMarketsApi.resetConfiguration(this.websiteId, market.id, kind),
+      `${market.marketCode} now follows this website's ${this.kindLabel(kind)}`);
+  }
+
+  /**
+   * Refreshes readiness alongside the set.
+   *
+   * <p>Adding a payment method is usually someone clearing a readiness blocker,
+   * so leaving the old report on screen would tell them their fix did not work.
+   */
+  private async runConfiguration(market: WebsiteMarketView, kind: ConfigurationKind,
+                                 action: () => Promise<ConfigurationView>,
+                                 success: string): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      await action();
+      await this.loadConfiguration(market, kind);
+      const report = await this.websiteMarketsApi.readiness(this.websiteId, market.id);
+      this.readiness.update(current => ({ ...current, [market.id]: report }));
+      this.notifications.success(success);
+    } catch (failure: unknown) {
+      this.reportFailure(failure);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private async runMarket(action: () => Promise<unknown>, success: string): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      await action();
+      // Reloaded rather than patched in memory: a status change can move the
+      // default, and a stale row would show two defaults at once.
+      await this.loadMarkets();
+      this.expandedMarket.set(null);
+      this.notifications.success(success);
     } catch (failure: unknown) {
       this.reportFailure(failure);
     } finally {
@@ -573,6 +835,7 @@ export class WebsiteDetailsPageComponent {
       secureUrl: w.secureUrl, defaultLocale: w.defaultLocale, defaultCurrency: w.defaultCurrency,
       country: w.country, region: w.region, timezone: w.timezone, contactEmail: w.contactEmail,
       contactPhone: w.contactPhone, logoMediaId: w.logoMediaId, faviconMediaId: w.faviconMediaId,
+      themeCode: w.themeCode,
       seoTitle: w.seoTitle, seoDescription: w.seoDescription, checkoutEnabled: w.checkoutEnabled,
       guestCheckoutEnabled: w.guestCheckoutEnabled, customerRegistrationEnabled: w.customerRegistrationEnabled,
     };
@@ -583,6 +846,7 @@ export class WebsiteDetailsPageComponent {
       code: '', name: '', websiteType: null, domain: '', baseUrl: '', secureUrl: null,
       defaultLocale: '', defaultCurrency: '', country: '', region: null, timezone: null,
       contactEmail: null, contactPhone: null, logoMediaId: null, faviconMediaId: null,
+      themeCode: null,
       seoTitle: null, seoDescription: null,
       checkoutEnabled: true, guestCheckoutEnabled: true, customerRegistrationEnabled: true,
     };

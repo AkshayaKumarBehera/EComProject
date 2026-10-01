@@ -1,0 +1,147 @@
+<div class="head">
+  <h1>Negotiated prices</h1>
+  <p>
+    A price agreed with one party for one SKU. It beats every rule and blocks further
+    discounting. Anything that can be said about a category, a brand or a whole catalogue
+    belongs in a pricing rule, where it is one row instead of thousands.
+  </p>
+</div>
+
+<div class="section-head"><h2>Find</h2></div>
+
+<div class="card">
+  <div class="kind">
+    <label><input type="radio" name="lookupBy" value="party" [(ngModel)]="lookupBy"> By party</label>
+    <label><input type="radio" name="lookupBy" value="sku" [(ngModel)]="lookupBy"> By SKU</label>
+  </div>
+
+  @if (lookupBy === 'party') {
+    <div class="row two">
+      <label>Party
+        <select [(ngModel)]="lookupScope">
+          @for (scope of partyScopes; track scope) {
+            <option [value]="scope">{{ humanise(scope) }}</option>
+          }
+        </select>
+      </label>
+      <label>{{ humanise(lookupScope) }} id <input type="text" [(ngModel)]="lookupPartyId"></label>
+    </div>
+  } @else {
+    <label>SKU id <input type="text" [(ngModel)]="lookupSkuId"></label>
+    <p class="hint">Every party that negotiated this SKU — the question a buyer asks about margin.</p>
+  }
+
+  <button type="button" class="btn" [disabled]="busy()" (click)="lookup()">
+    {{ busy() ? 'Loading…' : 'Show overrides' }}
+  </button>
+</div>
+
+@if (overrides(); as rows) {
+  @if (sprawl()) {
+    <p class="warning" role="status">
+      {{ rows.length }} negotiated prices for one party. If these follow a pattern — a category,
+      a brand, a flat percentage — one pricing rule would express it, stay correct as the
+      catalogue grows, and be reviewable in a single row.
+    </p>
+  }
+
+  <div class="card rows">
+    @if (rows.length === 0) {
+      <p class="hint">No negotiated prices here.</p>
+    } @else {
+      <table>
+        <thead>
+          <tr>
+            <th>SKU</th><th>Party</th><th>Price</th><th>Against list</th>
+            <th>Quantity</th><th>Reason</th><th>Status</th><th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (override of rows; track override.id) {
+            <tr>
+              <td>{{ override.skuId }}</td>
+              <td>{{ humanise(override.scopeType) }}<br><span class="hint">{{ override.partyId }}</span></td>
+              <td><strong>{{ override.currencyCode }} {{ override.fixedPrice }}</strong></td>
+              <td>
+                @if (override.listPrice) {
+                  {{ override.listPrice }}
+                } @else {
+                  <span class="hint">—</span>
+                }
+              </td>
+              <td>{{ describeBand(override) }}</td>
+              <td>
+                @if (override.reason) {
+                  <span class="hint">{{ override.reason }}</span>
+                } @else {
+                  <span class="hint">—</span>
+                }
+              </td>
+              <td><span class="pill" [class.danger]="override.status !== 'ACTIVE'">{{ override.status }}</span></td>
+              <td class="actions">
+                @if (override.status !== 'ACTIVE') {
+                  <button type="button" class="btn ghost sm" [disabled]="busy()"
+                          (click)="setStatus(override, 'ACTIVE')">Activate</button>
+                }
+                @if (override.status === 'ACTIVE') {
+                  <button type="button" class="btn ghost sm" [disabled]="busy()"
+                          (click)="setStatus(override, 'INACTIVE')">Withdraw</button>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </div>
+}
+
+<div class="section-head"><h2>New negotiated price</h2></div>
+
+<div class="card">
+  <div class="row two">
+    <label>Agreed with
+      <select [(ngModel)]="scopeType">
+        @for (scope of partyScopes; track scope) {
+          <option [value]="scope">{{ humanise(scope) }}</option>
+        }
+      </select>
+    </label>
+    <label>{{ humanise(scopeType) }} id <input type="text" [(ngModel)]="partyId"></label>
+  </div>
+
+  <label>SKU id <input type="text" [(ngModel)]="skuId"></label>
+
+  <div class="row two">
+    <label>Currency <input type="text" [(ngModel)]="currencyCode"></label>
+    <label>Agreed price <input type="number" [(ngModel)]="fixedPrice"></label>
+  </div>
+
+  <label>List price it is measured against <input type="number" [(ngModel)]="listPrice"></label>
+  <p class="hint">
+    Optional, and kept so a negotiated price can still show what it saves against. Falls back
+    to the market price's MRP when left blank.
+  </p>
+
+  <div class="row two">
+    <label>From quantity <input type="number" [(ngModel)]="minQuantity" placeholder="any"></label>
+    <label>To quantity <input type="number" [(ngModel)]="maxQuantity" placeholder="no limit"></label>
+  </div>
+
+  <label>Reason <input type="text" [(ngModel)]="reason" placeholder="Negotiated 2026-03"></label>
+  <p class="hint">Why this price exists. The only record of it once the people involved move on.</p>
+
+  <div class="row two">
+    <label>Valid from <input type="datetime-local" [(ngModel)]="validFrom"></label>
+    <label>Valid to <input type="datetime-local" [(ngModel)]="validTo"></label>
+  </div>
+
+  <label>Priority <input type="number" [(ngModel)]="priority"></label>
+
+  @if (error(); as message) { <p class="error" role="alert">{{ message }}</p> }
+  @if (status(); as message) { <p class="ok" role="status">{{ message }}</p> }
+
+  <button type="button" class="btn" [disabled]="busy()" (click)="create()">
+    {{ busy() ? 'Saving…' : 'Save negotiated price' }}
+  </button>
+</div>

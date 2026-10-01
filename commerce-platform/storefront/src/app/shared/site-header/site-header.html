@@ -5,7 +5,7 @@
   <div class="container utility-inner">
     <p class="promo">
       Discover <strong>Svarnim</strong> — a festive collection crafted for every celebration.
-      <a href="/in/c/festive">Shop now</a>
+      <a [href]="context.path('c', 'festive')">Shop now</a>
     </p>
 
     <nav class="utility-links" aria-label="Customer services">
@@ -13,6 +13,11 @@
       <a [href]="marketPath('account')">Track Order</a>
       <a href="#">Gift Card</a>
       <a href="#">Bulk Orders</a>
+
+      <!-- Where the shopper is buying from, as opposed to which brand's site
+           they are on. The site switcher below changes storefront; this changes
+           what it costs, and the two are deliberately not one control. -->
+      <app-market-selector />
 
       <!-- Hidden on a single-store deployment: a switcher with one option is a
            control that cannot do anything. -->
@@ -29,7 +34,7 @@
           <ul class="market-menu">
             @for (market of context.markets(); track market.code) {
               <li>
-                <a [href]="'/' + market.urlPrefix"
+                <a [href]="rootOf(market.urlPrefix)"
                    [attr.aria-current]="market.code === context.market().code ? 'true' : null">
                   {{ market.name }} <span class="ccy">{{ market.currency }}</span>
                 </a>
@@ -45,7 +50,7 @@
 <!-- Band two: identity, search, and the three things a shopper acts on. -->
 <div class="brandbar">
   <div class="container brandbar-inner">
-    <a class="logo" [href]="'/' + context.market().urlPrefix">
+    <a class="logo" [href]="context.path()">
       <span class="wordmark">Kalā</span>
       <span class="tagline">Handmade in India</span>
     </a>
@@ -91,5 +96,4 @@
   </div>
 </div>
 
-<app-mega-menu [tree]="navigation.tree()"
-               [marketPrefix]="context.market().urlPrefix" />
+<app-mega-menu [items]="navigation.items()" />

@@ -3,7 +3,11 @@
 <head>
   <meta charset="utf-8">
   <title>Kalā Backoffice</title>
-  <base href="/">
+  <!-- The app is served under /backoffice, not at the root. Every router URL and
+       every relative asset resolves against this, which is why the API clients
+       address the backend with absolute paths (/admin/v1/…): those deliberately
+       bypass this and keep pointing at the server's own root. -->
+  <base href="/backoffice/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" type="image/x-icon" href="favicon.ico">
 </head>

@@ -1,6 +1,7 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { CategoryTile, HeroSlide, ProductRail, ProductTile } from '../../core/catalog.models';
 import { placeholderImage } from '../../core/placeholder-image';
+import { ProductApi } from '../product/product.api';
 
 /**
  * Home page content.
@@ -23,6 +24,8 @@ import { placeholderImage } from '../../core/placeholder-image';
  */
 @Injectable({ providedIn: 'root' })
 export class HomeDataService {
+
+  private readonly productApi = inject(ProductApi);
 
   // Swapped for CDN renditions when the media pipeline lands; `product_media`
   // and `media_rendition` already exist for it.
@@ -84,7 +87,7 @@ export class HomeDataService {
   // dupatta and jutti with no product behind the tile. Replaced with real,
   // purchasable SKUs that have real photography, pulled from the products
   // added this session (code, price, rating and image all match the database).
-  readonly rails = signal<readonly ProductRail[]>([
+  private readonly railTemplates: readonly ProductRail[] = [
     {
       title: 'New this week',
       subtitle: 'Fresh arrivals, restocked every Thursday',
@@ -123,7 +126,36 @@ export class HomeDataService {
                   ['#b7410e'], null, 5.0, 1),
       ],
     },
-  ]);
+  ];
+
+  /**
+   * Empty until the pricing domain answers. Rendering no rail for a moment is
+   * preferable to presenting an INR amount as if it were AUD, USD or GBP.
+   */
+  readonly rails = signal<readonly ProductRail[]>([]);
+
+  constructor() {
+    void this.loadPrices();
+  }
+
+  private async loadPrices(): Promise<void> {
+    const codes = this.railTemplates.flatMap(rail => rail.products.map(product => product.code));
+    try {
+      const prices = await this.productApi.priceRanges(codes);
+      this.rails.set(this.railTemplates.map(rail => ({
+        ...rail,
+        // An absent range means the product is not commercially priced in this
+        // market. It must disappear rather than retain its template INR amount.
+        products: rail.products
+          .filter(product => prices[product.code] != null)
+          .map(product => ({ ...product, price: prices[product.code]! })),
+      })));
+    } catch {
+      // The rest of the home page remains useful. A failed pricing call must
+      // never fall back to made-up or relabelled amounts.
+      this.rails.set([]);
+    }
+  }
 
   private tile(code: string, name: string, brand: string, imagePath: string,
                from: number, to: number, mrp: number, swatches: string[],

@@ -114,4 +114,46 @@ export class StoresAdminApi {
   delete(code: string): Promise<void> {
     return firstValueFrom(this.http.delete<void>(`${this.base}/${code}`));
   }
+
+  // ---------------------------------------------------------- navigation
+
+  /**
+   * Every category and where it stands in this store's menu.
+   *
+   * <p>Not just the decisions: the categories that are *out* of the menu are
+   * the point of the screen, and each has to say whether it is out because
+   * somebody chose that or because the catalogue implies it.
+   */
+  navigationStanding(storeId: string): Promise<NavigationStanding[]> {
+    return firstValueFrom(this.http.get<NavigationStanding[]>(
+      `/admin/v1/stores/${storeId}/navigation/standing`));
+  }
+
+  showInNavigation(storeId: string, code: string): Promise<void> {
+    return firstValueFrom(
+      this.http.post<void>(`/admin/v1/stores/${storeId}/navigation/${code}/show`, {}));
+  }
+
+  hideFromNavigation(storeId: string, code: string): Promise<void> {
+    return firstValueFrom(
+      this.http.post<void>(`/admin/v1/stores/${storeId}/navigation/${code}/hide`, {}));
+  }
+
+  /** Back to deriving — which may well hide it, and that is intended. */
+  deriveNavigation(storeId: string, code: string): Promise<void> {
+    return firstValueFrom(
+      this.http.delete<void>(`/admin/v1/stores/${storeId}/navigation/${code}`));
+  }
+}
+
+/**
+ * @param decided null when nobody has chosen and the category derives.
+ * @param visible what the storefront renders, decision applied.
+ */
+export interface NavigationStanding {
+  readonly categoryId: string;
+  readonly categoryCode: string;
+  readonly name: string;
+  readonly visible: boolean;
+  readonly decided: boolean | null;
 }

@@ -78,7 +78,10 @@ class ExternalApiResilienceE2EIT extends AbstractIntegrationTest {
                     + "org.springframework.boot.autoconfigure.security.oauth2.resource.servlet."
                     + "OAuth2ResourceServerAutoConfiguration,"
                     + "org.springframework.boot.actuate.autoconfigure.security.servlet."
-                    + "ManagementWebSecurityAutoConfiguration",
+                    + "ManagementWebSecurityAutoConfiguration,"
+                    + "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,"
+                    + "org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration,"
+                    + "org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration",
                 // Two application.yml files are also on that shared classpath,
                 // so the mock's own settings are pinned here instead of being
                 // left to whichever one Spring happens to load first.

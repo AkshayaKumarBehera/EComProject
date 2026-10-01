@@ -1,4 +1,5 @@
 import { Component, ChangeDetectionStrategy, inject, signal } from '@angular/core';
+import { formatMoney } from '../shared/money';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CustomersAdminApi, CustomerDetail } from './customers.api';
 import { ConfirmationService } from '../core/confirmation.service';
@@ -85,10 +86,8 @@ export class CustomerDetailPageComponent {
     void this.router.navigate(['/orders', orderNumber]);
   }
 
-  protected money(amount: number): string {
-    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR',
-      maximumFractionDigits: 0 }).format(amount);
-  }
+  /** Each order in the currency it was placed in. */
+  protected readonly money = formatMoney;
 
   protected dateTime(iso: string | null): string {
     if (!iso) return '—';

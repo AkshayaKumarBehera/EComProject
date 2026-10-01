@@ -39,6 +39,19 @@ public class Category extends BaseEntity {
     @Column(name = "position", nullable = false)
     private int position;
 
+    /**
+     * The catalog this category belongs to — exactly one, never none.
+     *
+     * <p>Single-valued rather than a join, which is the constraint that makes
+     * the hierarchy navigable: a drill-down from a catalog reaches each category
+     * once, and "which catalog is this in" has an answer. Categories shared
+     * between storefronts live in a catalog both stores carry, rather than in
+     * two catalogs at once.
+     */
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "catalog_id", nullable = false)
+    private Catalog catalog;
+
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(name = "category_parent",
         joinColumns = @JoinColumn(name = "category_id"),
@@ -47,9 +60,20 @@ public class Category extends BaseEntity {
 
     protected Category() {}
 
-    public Category(String code) { this.code = code; }
+    public Category(String code, Catalog catalog) {
+        this.code = code;
+        this.catalog = catalog;
+    }
 
     public String getCode() { return code; }
+    public Catalog getCatalog() { return catalog; }
+
+    /**
+     * Package-private: moving a category between catalogs goes through
+     * {@code CatalogAdminService}, which checks the target is not archived and
+     * records who did it.
+     */
+    void moveToCatalog(Catalog target) { this.catalog = target; }
     public String getStatus() { return status; }
     public int getPosition() { return position; }
 

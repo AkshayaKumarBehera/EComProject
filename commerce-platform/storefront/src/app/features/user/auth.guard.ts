@@ -16,6 +16,5 @@ export const signedInGuard: CanActivateFn = () => {
   const auth = inject(AuthStore);
   if (auth.isSignedIn()) return true;
 
-  const market = inject(StoreContextService).market().urlPrefix;
-  return inject(Router).createUrlTree([market, 'sign-in']);
+  return inject(Router).createUrlTree(inject(StoreContextService).route('sign-in'));
 };

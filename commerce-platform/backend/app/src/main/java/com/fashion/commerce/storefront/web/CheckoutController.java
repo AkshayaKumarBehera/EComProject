@@ -6,14 +6,18 @@ import com.fashion.commerce.sales.api.OrderQueryService;
 import com.fashion.commerce.sales.api.OrderView;
 import com.fashion.commerce.shared.context.StoreContext;
 import com.fashion.commerce.shared.context.StoreContextHolder;
+import com.fashion.commerce.shared.context.CommerceContext;
+import com.fashion.commerce.shared.context.CommerceContextHolder;
 import com.fashion.commerce.shared.error.BusinessException;
 import com.fashion.commerce.shared.security.CurrentCustomer;
 import com.fashion.commerce.store.api.StoreDirectory;
+import com.fashion.commerce.store.api.PaymentEligibilityService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
+import java.util.Locale;
 
 /**
  * Starting payment for a placed order.
@@ -35,12 +39,14 @@ class CheckoutController {
     private final OrderQueryService orders;
     private final PaymentService payments;
     private final StoreDirectory stores;
+    private final PaymentEligibilityService paymentEligibility;
 
     CheckoutController(OrderQueryService orders, PaymentService payments,
-                       StoreDirectory stores) {
+                       StoreDirectory stores, PaymentEligibilityService paymentEligibility) {
         this.orders = orders;
         this.payments = payments;
         this.stores = stores;
+        this.paymentEligibility = paymentEligibility;
     }
 
     record StartPayment(@NotBlank String methodType) {}
@@ -62,9 +68,30 @@ class CheckoutController {
             .orElseThrow(() -> BusinessException.notFound("Store", context.storeCode()));
 
         OrderView order = ownedOrder(orderNumber, guestToken);
+        String frozenMethod = order.paymentMethod().toUpperCase(Locale.ROOT);
+        String requestedMethod = request.methodType().trim().toUpperCase(Locale.ROOT);
+        CommerceContext commerce = CommerceContextHolder.require();
 
-        return payments.authorize(order.id(), storeId, request.methodType(),
-            order.grandTotal(), context.currency().getCurrencyCode());
+        // PREPAID is the legacy value for "online, method not recorded". It may
+        // be resolved to a concrete prepaid method now, but never to COD. Newer
+        // orders that already name CARD/UPI/etc. remain immutable.
+        boolean legacyPrepaid = "PREPAID".equals(frozenMethod);
+        boolean requestedIsPrepaid = paymentEligibility.availableFor(storeId,
+                commerce.websiteId(), commerce.websiteMarketId()).stream()
+            .anyMatch(option -> option.method().equals(requestedMethod) && option.prepaid());
+        if ((!legacyPrepaid && !frozenMethod.equals(requestedMethod))
+                || (legacyPrepaid && !requestedIsPrepaid)) {
+            throw BusinessException.unprocessable("payment.method_mismatch",
+                "Payment must use the method selected when the order was placed");
+        }
+        String paymentMethod = legacyPrepaid ? requestedMethod : frozenMethod;
+        paymentEligibility.requireAvailable(storeId, commerce.websiteId(),
+            commerce.websiteMarketId(), paymentMethod);
+        UUID merchantAccountId = paymentEligibility.routedAccount(storeId, commerce.websiteId(),
+            commerce.websiteMarketId(), paymentMethod).orElse(null);
+
+        return payments.authorize(order.id(), storeId, paymentMethod,
+            order.grandTotal(), context.currency().getCurrencyCode(), merchantAccountId);
     }
 
     @GetMapping("/{orderNumber}/payment")

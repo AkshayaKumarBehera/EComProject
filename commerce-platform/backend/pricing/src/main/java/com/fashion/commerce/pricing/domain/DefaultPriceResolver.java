@@ -1,13 +1,9 @@
 package com.fashion.commerce.pricing.domain;
 
 import com.fashion.commerce.pricing.api.*;
-import com.fashion.commerce.pricing.persistence.PriceRowRepository;
-import com.fashion.commerce.shared.money.Money;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Comparator;
-import java.util.Currency;
+import java.math.BigDecimal;
 import java.util.Optional;
 
 /**
@@ -24,25 +20,18 @@ import java.util.Optional;
 @Service
 class DefaultPriceResolver implements PriceResolver {
 
-    private final PriceRowRepository repository;
+    private final PricingService pricing;
 
-    DefaultPriceResolver(PriceRowRepository repository) { this.repository = repository; }
+    DefaultPriceResolver(PricingService pricing) { this.pricing = pricing; }
 
     @Override
-    @Transactional(readOnly = true)
     public Optional<ResolvedPrice> resolve(PriceQuery q) {
-        Currency currency = Currency.getInstance(q.currency());
-
-        return repository.findCandidates(q.variantId(), q.productId(), q.priceGroupId(),
-                                         q.storeId(), q.marketId(), q.currency(), q.quantity()).stream()
-            .filter(r -> r.isValidAt(q.at()))
-            .filter(r -> r.getSegmentId() == null || q.segmentIds().contains(r.getSegmentId()))
-            .max(Comparator
-                .comparingInt(PriceRow::specificity)
-                .thenComparingInt(PriceRow::getMinQty)
-                .thenComparing(Comparator.comparing(PriceRow::getAmount).reversed()))
-            .map(r -> ResolvedPrice.of(
-                new Money(r.getAmount(), currency),
-                r.getMrp() == null ? null : new Money(r.getMrp(), currency)));
+        PricingContext context = new PricingContext(q.storeId(), null, null, q.marketId(),
+            null, q.currency(), null, null, CustomerPriceType.B2C, q.segmentIds(),
+            null, java.util.Set.of(), null, q.at(), false);
+        PriceRequest request = new PriceRequest(q.variantId(), q.productId(), q.priceGroupId(),
+            BigDecimal.valueOf(q.quantity()));
+        return pricing.resolvePrice(context, request)
+            .map(price -> ResolvedPrice.of(price.sellingPrice(), price.listPrice()));
     }
 }

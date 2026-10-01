@@ -75,6 +75,87 @@ export interface Variant {
   readonly status: string;
 }
 
+/** Mirrors `ProductCompositionService.ProductCategoryView`. */
+export interface ProductCategoryRow {
+  readonly id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly status: string;
+  /** A product has no catalog of its own — it is in one by virtue of this category. */
+  readonly catalogCode: string;
+  readonly catalogName: string;
+}
+
+/** Mirrors `ProductCompositionService.ProductReferenceView`. */
+export interface ProductReferenceRow {
+  readonly targetId: string;
+  readonly targetCode: string;
+  readonly targetName: string;
+  readonly targetStatus: string;
+  readonly referenceType: string;
+  readonly position: number;
+}
+
+/** Mirrors `ProductAttribute` — one attribute with its current values. */
+export interface ProductAttributeRow {
+  readonly code: string;
+  readonly name: string;
+  readonly dataType: string;
+  readonly unit: string | null;
+  readonly facetable: boolean;
+  readonly values: readonly string[];
+}
+
+/** Mirrors `CatalogStructureService.CatalogSummary` — one catalog in the platform-wide list. */
+export interface CatalogSummary {
+  readonly id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly status: string;
+  readonly defaultCatalog: boolean;
+  readonly categoryCount: number;
+  readonly productCount: number;
+  /** Empty is meaningful: a catalog no store carries holds merchandise nothing can sell. */
+  readonly storeCodes: readonly string[];
+}
+
+/** Mirrors `CatalogStructureService.CatalogView` — one catalog a store carries. */
+export interface CatalogView {
+  readonly id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly status: string;
+  readonly defaultCatalog: boolean;
+  readonly position: number;
+  /** Every category in the catalog, at any depth. */
+  readonly categoryCount: number;
+  /** Distinct products reachable through them — one product in two categories counts once. */
+  readonly productCount: number;
+}
+
+/** Mirrors `CatalogStructureService.CategoryNodeView`. */
+export interface CatalogCategoryNode {
+  readonly id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly status: string;
+  readonly position: number;
+  /** Products directly in this category. Departments read 0 — products hang off the leaves. */
+  readonly productCount: number;
+  readonly children: readonly CatalogCategoryNode[];
+}
+
+/** Mirrors `CatalogStructureService.CategoryProductView`. */
+export interface CatalogProductRow {
+  readonly id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly status: string;
+  readonly brandCode: string | null;
+  readonly variantCount: number;
+  readonly liveInStore: boolean;
+}
+
 /** Mirrors `ProductQueryService.AdminPublicationRow` — one product's visibility in one store. */
 export interface AdminPublicationRow {
   readonly productId: string;
@@ -138,10 +219,12 @@ export class CatalogAdminApi {
     return firstValueFrom(this.http.get<readonly AdminCategoryView[]>(`${this.base}/categories`));
   }
 
+  /** @param catalogCode omitted lands the category in the default catalog. */
   createCategory(code: string, name: string, description: string | null,
-                 parentCode: string | null): Promise<{ id: string }> {
+                 parentCode: string | null,
+                 catalogCode?: string | null): Promise<{ id: string }> {
     return firstValueFrom(this.http.post<{ id: string }>(`${this.base}/categories`,
-      { code, name, description, parentCode }));
+      { code, name, description, parentCode, catalogCode }));
   }
 
   renameCategory(code: string, name: string, description: string | null): Promise<void> {
@@ -160,6 +243,17 @@ export class CatalogAdminApi {
   removeCategoryParent(childCode: string, parentCode: string): Promise<void> {
     return firstValueFrom(this.http.request<void>('DELETE',
       `${this.base}/categories/${childCode}/parents/${parentCode}`));
+  }
+
+  /**
+   * A whole ordering, not one position.
+   *
+   * <p>`codes` is the menu top to bottom, and must name every active department
+   * — the server rejects a partial list rather than leaving the ones left out
+   * interleaved at their old positions.
+   */
+  orderDepartments(codes: readonly string[]): Promise<void> {
+    return firstValueFrom(this.http.put<void>(`${this.base}/categories/order`, { codes }));
   }
 
   /** The re-scoped "Catalog Management" view — every product, any status, with its visibility in one store. */
@@ -224,6 +318,98 @@ export class CatalogAdminApi {
     return firstValueFrom(this.http.post<AxisValue>(`${this.base}/variant-axes/${axisCode}/values`,
       { code, name }));
   }
+
+  // ------------------------------------------------- catalog hierarchy
+  //
+  // Store -> catalog -> category -> product -> variant. One call per level,
+  // because the screen opens a level at a time and the whole tree with its
+  // products attached is the entire catalogue.
+
+  /** Every catalog on the platform, with the storefronts carrying each. */
+  allCatalogs(): Promise<readonly CatalogSummary[]> {
+    return firstValueFrom(this.http.get<readonly CatalogSummary[]>('/admin/v1/catalogs'));
+  }
+
+  // ----------------------------------------------- catalog structure writes
+
+  createCatalog(code: string, name: string): Promise<string> {
+    return firstValueFrom(this.http.post<{ id: string }>('/admin/v1/catalogs', { code, name }))
+      .then(r => r.id);
+  }
+
+  renameCatalog(code: string, name: string): Promise<void> {
+    return firstValueFrom(this.http.put<void>(`/admin/v1/catalogs/${code}`, { name }));
+  }
+
+  /** Refused while a store still carries it, and for the default catalog. */
+  archiveCatalog(code: string): Promise<void> {
+    return firstValueFrom(this.http.post<void>(`/admin/v1/catalogs/${code}/archive`, {}));
+  }
+
+  /** Where a category lands when its creator names no catalog. Exactly one at a time. */
+  makeDefaultCatalog(code: string): Promise<void> {
+    return firstValueFrom(this.http.post<void>(`/admin/v1/catalogs/${code}/default`, {}));
+  }
+
+  assignCatalogToStore(storeCode: string, catalogCode: string): Promise<void> {
+    return firstValueFrom(
+      this.http.post<void>(`/admin/v1/stores/${storeCode}/catalogs/${catalogCode}`, {}));
+  }
+
+  removeCatalogFromStore(storeCode: string, catalogCode: string): Promise<void> {
+    return firstValueFrom(this.http.request<void>('DELETE',
+      `/admin/v1/stores/${storeCode}/catalogs/${catalogCode}`));
+  }
+
+  /** Moves the named category only — its children keep the catalog they are in. */
+  moveCategoryToCatalog(categoryCode: string, catalogCode: string): Promise<void> {
+    return firstValueFrom(this.http.patch<void>(
+      `/admin/v1/categories/${categoryCode}/catalog`, { catalogCode }));
+  }
+
+  /** The catalogs this store carries. Empty is legitimate — a store need not have one. */
+  catalogsForStore(storeCode: string): Promise<readonly CatalogView[]> {
+    return firstValueFrom(
+      this.http.get<readonly CatalogView[]>(`/admin/v1/stores/${storeCode}/catalogs`));
+  }
+
+  catalogCategories(catalogCode: string): Promise<readonly CatalogCategoryNode[]> {
+    return firstValueFrom(
+      this.http.get<readonly CatalogCategoryNode[]>(`/admin/v1/catalogs/${catalogCode}/categories`));
+  }
+
+  /**
+   * @param storeCode decides `liveInStore`; it never narrows which products come
+   *        back. Omitted from a platform-wide view, where there is no one store
+   *        to be live in — `liveInStore` then reads false for everything, which
+   *        is why that column is not shown there.
+   */
+  categoryProducts(categoryCode: string, storeCode?: string): Promise<readonly CatalogProductRow[]> {
+    return firstValueFrom(this.http.get<readonly CatalogProductRow[]>(
+      `/admin/v1/categories/${categoryCode}/products`,
+      storeCode ? { params: { storeCode } } : {}));
+  }
+
+  // ------------------------------------------ what one product is made of
+  //
+  // Reads for the product edit tabs. Each of these had a write and no read,
+  // which is why they used to live on a separate tools page.
+
+  productCategories(code: string): Promise<readonly ProductCategoryRow[]> {
+    return firstValueFrom(
+      this.http.get<readonly ProductCategoryRow[]>(`${this.base}/products/${code}/categories`));
+  }
+
+  productReferences(code: string): Promise<readonly ProductReferenceRow[]> {
+    return firstValueFrom(
+      this.http.get<readonly ProductReferenceRow[]>(`${this.base}/products/${code}/references`));
+  }
+
+  productAttributes(code: string): Promise<readonly ProductAttributeRow[]> {
+    return firstValueFrom(
+      this.http.get<readonly ProductAttributeRow[]>(`${this.base}/products/${code}/attributes`));
+  }
+
 
   listVariants(productCode: string): Promise<readonly Variant[]> {
     return firstValueFrom(this.http.get<readonly Variant[]>(`${this.base}/products/${productCode}/variants`));

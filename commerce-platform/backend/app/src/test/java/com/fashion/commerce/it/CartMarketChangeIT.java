@@ -100,7 +100,7 @@ class CartMarketChangeIT extends AbstractIntegrationTest {
         // Created through the real path, context and all. Setting the market with
         // raw SQL afterwards would test a state production never produces.
         cartId = carts.create(storeId, "INR", "en-IN",
-            new CartContext(websiteId, indiaMarket, indiaWm, "IN")).id();
+            new CartContext(websiteId, indiaMarket, indiaWm, null, "IN")).id();
         carts.addEntry(cartId, shirtVariant, 1);
     }
 
@@ -218,6 +218,23 @@ class CartMarketChangeIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("moving country inside one market updates the cart context")
+    void country_change_inside_market_updates_cart() {
+        jdbc.update("""
+            INSERT INTO market_country (market_id, country_code, is_default)
+            VALUES (?, 'SG', false)
+            """, indiaMarket);
+
+        MarketChangeResult result = marketChanges.changeMarket(cartId, indiaWm, "SG", "INR");
+
+        assertThat(result.toMarketCode()).isEqualTo("CRT-IN");
+        assertThat(jdbc.queryForObject(
+            "SELECT country FROM cart WHERE id = ?", String.class, cartId)).isEqualTo("SG");
+        assertThat(jdbc.queryForObject(
+            "SELECT calculated FROM cart WHERE id = ?", Boolean.class, cartId)).isFalse();
+    }
+
+    @Test
     @DisplayName("a mismatch is detectable before checkout, not after the money moves")
     void mismatch_is_detectable() {
         assertThat(marketChanges.needsMarketChange(cartId, indiaWm)).isFalse();
@@ -255,7 +272,7 @@ class CartMarketChangeIT extends AbstractIntegrationTest {
     @DisplayName("a cart is born knowing its market, not bound to one afterwards")
     void cart_records_its_market_at_creation() {
         UUID fresh = carts.create(storeId, "INR", "en-IN",
-            new CartContext(websiteId, indiaMarket, indiaWm, "IN")).id();
+            new CartContext(websiteId, indiaMarket, indiaWm, null, "IN")).id();
 
         assertThat(jdbc.queryForObject("SELECT market_id FROM cart WHERE id = ?", UUID.class, fresh))
             .isEqualTo(indiaMarket);
@@ -281,5 +298,35 @@ class CartMarketChangeIT extends AbstractIntegrationTest {
             .isNull();
         assertThat(jdbc.queryForObject("SELECT subtotal FROM cart WHERE id = ?",
             BigDecimal.class, legacy)).isEqualByComparingTo("2999");
+    }
+
+    @Test
+    @DisplayName("a moved cart holds the new market's amounts, not the old ones relabelled")
+    void moved_cart_is_repriced_not_just_relabelled() {
+        assertThat(jdbc.queryForObject("SELECT subtotal FROM cart WHERE id = ?",
+                BigDecimal.class, cartId))
+            .as("priced in India to begin with")
+            .isEqualByComparingTo("3499");
+
+        marketChanges.changeMarket(cartId, ukWm);
+
+        // The bug this pins: moveToMarket swapped the currency to GBP and left
+        // the Indian amounts in place, so the cart read "GBP 3,499" when the UK
+        // price is £49. Placement refused it, so nobody could buy at that
+        // figure — but the shopper was shown it.
+        assertThat(jdbc.queryForObject("SELECT currency FROM cart WHERE id = ?",
+                String.class, cartId)).isEqualTo("GBP");
+        assertThat(jdbc.queryForObject("SELECT subtotal FROM cart WHERE id = ?",
+                BigDecimal.class, cartId))
+            .as("£49, not ₹3,499 wearing a pound sign")
+            .isEqualByComparingTo("49");
+        assertThat(jdbc.queryForObject("SELECT base_unit_price FROM cart_entry WHERE cart_id = ?",
+                BigDecimal.class, cartId))
+            .isEqualByComparingTo("49");
+
+        assertThat(jdbc.queryForObject("SELECT calculated FROM cart WHERE id = ?",
+                Boolean.class, cartId))
+            .as("honest amounts must not cost us the confirmation gate")
+            .isFalse();
     }
 }

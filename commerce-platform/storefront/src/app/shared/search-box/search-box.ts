@@ -148,7 +148,7 @@ export class SearchBoxComponent {
     const query = term.trim();
     if (!query) return;   // an empty search is not a question
     this.close();
-    void this.router.navigate([this.context.market().urlPrefix, 'search'],
+    void this.router.navigate(this.context.route('search'),
       { queryParams: { q: query } });
   }
 

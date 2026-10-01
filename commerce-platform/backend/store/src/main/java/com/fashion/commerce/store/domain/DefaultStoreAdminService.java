@@ -77,6 +77,7 @@ class DefaultStoreAdminService implements StoreAdminService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public StoreView create(String code, String name, String defaultLocale, String defaultCurrency,
                             String country, String timezone, int returnWindowDays) {
         if (stores.existsByCodeIgnoreCase(code)) {
@@ -100,6 +101,7 @@ class DefaultStoreAdminService implements StoreAdminService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public void update(String code, String name, String country, String timezone, int returnWindowDays,
                        String themeCode, String urlPath, long expectedVersion) {
         Store store = require(code);
@@ -133,6 +135,7 @@ class DefaultStoreAdminService implements StoreAdminService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public StoreView updateTaxConfiguration(String code, TaxConfiguration config, long expectedVersion) {
         Store store = require(code);
         checkVersion(store, expectedVersion);
@@ -144,6 +147,7 @@ class DefaultStoreAdminService implements StoreAdminService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public StoreView updateConfiguration(String code, CheckoutConfiguration config, long expectedVersion) {
         Store store = require(code);
         checkVersion(store, expectedVersion);
@@ -170,6 +174,7 @@ class DefaultStoreAdminService implements StoreAdminService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public void activate(String code) {
         Store store = require(code);
         if (store.getStatus() == StoreStatus.ARCHIVED) {
@@ -181,12 +186,14 @@ class DefaultStoreAdminService implements StoreAdminService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public void deactivate(String code) {
         require(code).deactivate();
     }
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public StoreView changeStatus(String code, StoreStatus status) {
         Store store = require(code);
         if (status == StoreStatus.ACTIVE && store.getStatus() != StoreStatus.ARCHIVED) validateActivation(store);
@@ -196,6 +203,7 @@ class DefaultStoreAdminService implements StoreAdminService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public StoreView duplicate(String code, String newCode, String newName) {
         Store source = require(code);
         return create(newCode, newName, source.getDefaultLocale(), source.getDefaultCurrency(),
@@ -204,6 +212,7 @@ class DefaultStoreAdminService implements StoreAdminService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public void delete(String code) {
         Store store = require(code);
         if (store.getStatus() != StoreStatus.DRAFT) {

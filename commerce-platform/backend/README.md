@@ -61,7 +61,7 @@ suite goes red — one mutation at a time, so the signal is unambiguous:
 
 ### Schema equivalence, checked rather than assumed
 
-`migration-phase4-target-schema.sql` (the design document) and `V1 + V2` (the
+`sql/migration-phase4-target-schema.sql` (the design document) and `V1 + V2` (the
 Flyway migrations) are applied to two separate PostgreSQL containers and their
 `information_schema` catalogs diffed — **1041 columns and 270 indexes, identical**. The design document cannot silently drift from what deploys;
 this check caught V3 and V4 missing from it.
@@ -136,8 +136,18 @@ docker run -d --name commerce-db -p 5432:5432 \
 ./gradlew :app:bootRun
 ```
 
-Then load seed data in order: `reference-data-seed.sql`, `apparel-attributes-seed.sql`,
-`rule-definitions-seed.sql` (all in `../seed/`).
+Then load the seed data:
+
+```bash
+../../sql/run-seed.sh commerce
+```
+
+The seeds live in `../../sql/`, organised per store and then by what each file
+configures; `run-seed.sh` holds the load order, which is not the same as
+alphabetical. It expects a freshly migrated, unseeded database and refuses to
+run against one that already has products — the set is not re-runnable. See
+[`sql/README.md`](../../sql/README.md), which also records what does not load
+yet and why.
 
 ### Verified end to end
 

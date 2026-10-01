@@ -1,4 +1,5 @@
 import { Component, ChangeDetectionStrategy, inject, signal } from '@angular/core';
+import { formatMoney } from '../shared/money';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { ReturnsAdminApi, ReturnView, InspectionResult } from './returns.api';
@@ -119,9 +120,9 @@ export class ReturnDetailPageComponent {
     }
   }
 
+  /** A refund is denominated in whatever the customer paid on the order. */
   protected money(amount: number | null): string {
     if (amount === null) return '—';
-    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR',
-      maximumFractionDigits: 2 }).format(amount);
+    return formatMoney(amount, this.view()?.currency);
   }
 }

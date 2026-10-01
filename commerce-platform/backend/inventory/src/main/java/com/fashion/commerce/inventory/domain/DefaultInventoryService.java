@@ -54,6 +54,18 @@ class DefaultInventoryService implements InventoryService {
             .toList();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<ProductStockLevel> levelsForProduct(String productCode) {
+        return stock.findByProductCode(productCode).stream()
+            .map(row -> new ProductStockLevel(
+                (UUID) row[0], (String) row[1],
+                (UUID) row[2], (String) row[3], (String) row[4], (Boolean) row[5],
+                ((Number) row[6]).intValue(), ((Number) row[7]).intValue(),
+                ((Number) row[8]).intValue(), ((Number) row[9]).intValue()))
+            .toList();
+    }
+
     /**
      * REQUIRES_NEW so a failed reservation does not poison a caller's transaction:
      * running out of stock is an expected outcome, not an error.

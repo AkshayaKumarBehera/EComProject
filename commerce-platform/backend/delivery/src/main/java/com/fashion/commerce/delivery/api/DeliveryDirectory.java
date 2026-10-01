@@ -33,11 +33,50 @@ public class DeliveryDirectory {
     public record Rung(String modeCode, BigDecimal minOrderValue, BigDecimal cost) {}
 
     /**
+     * The market override, as a clause every delivery read can share.
+     *
+     * <p>Written once because it encodes the three-state rule, and three copies
+     * of a three-state rule is two chances to implement only two of the states:
+     *
+     * <ul>
+     *   <li>no market supplied — the store's full set (the pre-market callers)</li>
+     *   <li>a market with no override rows — inherits the store's set</li>
+     *   <li>a market with rows — only the enabled ones</li>
+     * </ul>
+     *
+     * <p>Has three {@code ?} placeholders, so every caller binds the market id
+     * three times after its own arguments.
+     */
+    private static final String MARKET_FILTER = """
+           AND ( CAST(? AS uuid) IS NULL
+              OR NOT EXISTS (SELECT 1 FROM website_market_delivery_method any_row
+                              WHERE any_row.website_market_id = CAST(? AS uuid))
+              OR EXISTS (SELECT 1 FROM website_market_delivery_method pick
+                          WHERE pick.website_market_id = CAST(? AS uuid)
+                            AND pick.delivery_mode_id = dm.id AND pick.enabled) )
+        """;
+
+
+    /**
      * The applicable rung per mode: the highest {@code min_order_value} the
      * subtotal reaches. {@code DISTINCT ON} picks it in one pass rather than
      * fetching the whole ladder and filtering in Java.
      */
     public List<Rung> applicableRungs(UUID storeId, String currency, BigDecimal subtotal) {
+        return applicableRungs(storeId, currency, subtotal, null);
+    }
+
+    /**
+     * The same ladder, narrowed to what this market offers.
+     *
+     * <p>This is the checkout path. Filtering only {@link #storeModes} would let
+     * a market's own delivery list govern what a site advertises while the
+     * basket still quoted, and took, a method that market does not run.
+     */
+    public List<Rung> applicableRungs(UUID storeId, String currency, BigDecimal subtotal,
+                                      UUID websiteMarketId) {
+        Object[] args = new Object[] { storeId, currency, subtotal,
+            websiteMarketId, websiteMarketId, websiteMarketId };
         return jdbc.query("""
             SELECT DISTINCT ON (dm.code)
                    dm.code AS mode_code, dc.min_order_value, dc.cost
@@ -45,11 +84,12 @@ public class DeliveryDirectory {
               JOIN delivery_mode dm ON dm.id = dc.delivery_mode_id
              WHERE dc.store_id = ? AND dc.currency = ? AND dm.active
                AND dc.min_order_value <= ?
+            """ + MARKET_FILTER + """
              ORDER BY dm.code, dc.min_order_value DESC
             """,
             (rs, n) -> new Rung(rs.getString("mode_code"),
                 rs.getBigDecimal("min_order_value"), rs.getBigDecimal("cost")),
-            storeId, currency, subtotal);
+            args);
     }
 
     /**
@@ -94,11 +134,26 @@ public class DeliveryDirectory {
     }
 
     public boolean storeOffers(UUID storeId, String currency, String modeCode) {
+        return storeOffers(storeId, currency, modeCode, null);
+    }
+
+    /**
+     * Whether this market — not merely this store — offers the mode.
+     *
+     * <p>The check behind "choose a delivery method", so it has to apply the same
+     * narrowing the list did. A mode hidden from the list but accepted by the
+     * write is the oldest shape of authorisation bug there is: the customer
+     * never sees it, and anyone posting the code directly gets it anyway.
+     */
+    public boolean storeOffers(UUID storeId, String currency, String modeCode,
+                               UUID websiteMarketId) {
+        Object[] args = new Object[] { storeId, currency, modeCode,
+            websiteMarketId, websiteMarketId, websiteMarketId };
         Integer n = jdbc.queryForObject("""
             SELECT count(*) FROM delivery_cost dc
               JOIN delivery_mode dm ON dm.id = dc.delivery_mode_id
              WHERE dc.store_id = ? AND dc.currency = ? AND dm.code = ? AND dm.active
-            """, Integer.class, storeId, currency, modeCode);
+            """ + MARKET_FILTER, Integer.class, args);
         return n != null && n > 0;
     }
 
@@ -120,6 +175,19 @@ public class DeliveryDirectory {
      * means by "delivery from".
      */
     public List<DeliveryMode> storeModes(UUID storeId) {
+        return storeModes(storeId, null);
+    }
+
+    /**
+     * The delivery methods this market offers, which may be fewer than the store's.
+     *
+     * <p>Three states, as every other market override: no market offers the
+     * store's full set, a market with no override rows inherits it, and a market
+     * with rows offers only those. India running COD and the US not is the case
+     * this exists for — and a market cannot add a method the store has no
+     * contract for, because the ladder it would be priced from does not exist.
+     */
+    public List<DeliveryMode> storeModes(UUID storeId, UUID websiteMarketId) {
         return jdbc.query("""
             SELECT DISTINCT ON (dm.code)
                    dm.code, dm.lead_time_days, dc.cost, dc.currency,
@@ -129,12 +197,13 @@ public class DeliveryDirectory {
               LEFT JOIN delivery_mode_translation dmt
                      ON dmt.delivery_mode_id = dm.id AND dmt.locale = 'en-IN'
              WHERE dc.store_id = ? AND dm.active
+            """ + MARKET_FILTER + """
              ORDER BY dm.code, dc.min_order_value ASC
             """,
             (rs, n) -> new DeliveryMode(rs.getString("code"),
                 rs.getString("name"), rs.getString("description"),
                 rs.getBigDecimal("cost"), rs.getString("currency"),
                 rs.getInt("lead_time_days")),
-            storeId);
+            storeId, websiteMarketId, websiteMarketId, websiteMarketId);
     }
 }

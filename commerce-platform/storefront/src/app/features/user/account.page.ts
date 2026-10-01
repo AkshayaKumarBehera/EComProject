@@ -86,7 +86,7 @@ export class AccountPageComponent {
   }
 
   protected link(path: string): string {
-    return `/${this.context.market().urlPrefix}/${path}`;
+    return this.context.path(path);
   }
 
   protected select(section: AccountSection): void {
@@ -132,6 +132,6 @@ export class AccountPageComponent {
 
   protected signOut(): void {
     this.store.signOut();
-    location.href = `/${this.context.market().urlPrefix}`;
+    location.href = this.context.path();
   }
 }

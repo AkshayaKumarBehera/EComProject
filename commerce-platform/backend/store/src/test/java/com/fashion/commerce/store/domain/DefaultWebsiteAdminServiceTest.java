@@ -28,7 +28,10 @@ class DefaultWebsiteAdminServiceTest {
     void setUp() {
         websites = mock(WebsiteRepository.class);
         stores = mock(StoreRepository.class);
-        service = new DefaultWebsiteAdminService(websites, stores);
+        // jdbc is only touched by assignChannel, which this class does not cover;
+        // a mock keeps the constructor honest without pretending otherwise.
+        service = new DefaultWebsiteAdminService(websites, stores,
+            mock(org.springframework.jdbc.core.JdbcTemplate.class));
 
         store = new Store("IN-WEB", "Kalā India", "hi-IN", "INR");
         when(stores.findById(any())).thenReturn(Optional.of(store));
@@ -38,7 +41,7 @@ class DefaultWebsiteAdminServiceTest {
     private CreateCommand validCommand() {
         return new CreateCommand("in-web-site", "Kalā Storefront", "STOREFRONT",
             "kala.example.com", "https://kala.example.com", null, "hi-IN", "INR", "IN", null, null,
-            null, null, null, null, null, null, true, true, true);
+            null, null, null, null, null, null, null, true, true, true);
     }
 
     @Test
@@ -78,7 +81,7 @@ class DefaultWebsiteAdminServiceTest {
 
         UpdateCommand command = new UpdateCommand(5, "New name", null, "kala.example.com",
             "https://kala.example.com", null, "hi-IN", "INR", "IN", null, null, null, null, null, null,
-            null, null, true, true, true);
+            null, null, null, true, true, true);
 
         assertThatThrownBy(() -> service.update(id, command))
             .isInstanceOf(BusinessException.class)

@@ -70,6 +70,16 @@ public class Website extends BaseEntity {
     @Column(name = "favicon_media_id")
     private UUID faviconMediaId;
 
+    /**
+     * This website's own theme, or null to inherit the store's.
+     *
+     * <p>Null is deliberate rather than a copy of the store's value: a copy
+     * stops following the store the moment somebody rethemes it, and then two
+     * websites that were meant to look alike quietly drift apart.
+     */
+    @Column(name = "theme_code", length = 40)
+    private String themeCode;
+
     @Column(name = "seo_title", length = 255)
     private String seoTitle;
 
@@ -96,7 +106,19 @@ public class Website extends BaseEntity {
     @Column(name = "default_market_id")
     private UUID defaultMarketId;
 
+    /**
+     * The channel this website serves — web, app, marketplace, kiosk.
+     *
+     * <p>On the Website rather than the Market because a channel is how a
+     * customer reached the business, not where they are buying from. A shopper's
+     * channel does not change because they switched country.
+     */
+    @Column(name = "channel_id")
+    private UUID channelId;
+
     public UUID getDefaultMarketId() { return defaultMarketId; }
+    public UUID getChannelId() { return channelId; }
+    public void setChannelId(UUID channelId) { this.channelId = channelId; }
     public void setDefaultMarketId(UUID defaultMarketId) { this.defaultMarketId = defaultMarketId; }
 
     protected Website() {}
@@ -130,6 +152,7 @@ public class Website extends BaseEntity {
     public String getContactPhone() { return contactPhone; }
     public UUID getLogoMediaId() { return logoMediaId; }
     public UUID getFaviconMediaId() { return faviconMediaId; }
+    public String getThemeCode() { return themeCode; }
     public String getSeoTitle() { return seoTitle; }
     public String getSeoDescription() { return seoDescription; }
     public boolean isCheckoutEnabled() { return checkoutEnabled; }
@@ -150,6 +173,7 @@ public class Website extends BaseEntity {
     public void setContactPhone(String contactPhone) { this.contactPhone = contactPhone; }
     public void setLogoMediaId(UUID logoMediaId) { this.logoMediaId = logoMediaId; }
     public void setFaviconMediaId(UUID faviconMediaId) { this.faviconMediaId = faviconMediaId; }
+    public void setThemeCode(String themeCode) { this.themeCode = themeCode; }
     public void setSeoTitle(String seoTitle) { this.seoTitle = seoTitle; }
     public void setSeoDescription(String seoDescription) { this.seoDescription = seoDescription; }
     public void setCheckoutEnabled(boolean checkoutEnabled) { this.checkoutEnabled = checkoutEnabled; }

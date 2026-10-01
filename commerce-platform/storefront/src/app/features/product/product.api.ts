@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { PriceRange } from '../../core/catalog.models';
+import { ProductListItem } from '../../core/catalog.models';
 
 /** One size or colourway, with what is actually available in this store. */
 export interface SellableVariant {
@@ -69,7 +70,26 @@ export interface ProductDetail {
   readonly variants: readonly SellableVariant[];
   readonly attributes: readonly ProductAttribute[];
   readonly gallery: readonly MediaView[];
-  readonly completeTheLook: readonly { code: string; name: string }[];
+  /**
+   * Merchandiser-curated rails, one per reference type that has any.
+   *
+   * <p>Full listing items, so each renders as a real tile with a picture and a
+   * price. The label lives here rather than on the server because it is copy.
+   */
+  readonly recommendations: readonly {
+    readonly type: string;
+    readonly products: readonly ProductListItem[];
+  }[];
+  readonly selectedPrice: SelectedSkuPrice | null;
+}
+
+export interface SelectedSkuPrice {
+  readonly variantId: string;
+  readonly listPrice: number;
+  readonly sellingPrice: number;
+  readonly currency: string;
+  readonly savingsAmount: number;
+  readonly savingsPercentage: number;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -88,5 +108,17 @@ export class ProductApi {
     const params = variantId ? new HttpParams().set('variantId', variantId) : undefined;
     return firstValueFrom(
       this.http.get<ProductDetail>(`/storefront/v1/product-details/${code}`, { params }));
+  }
+
+  /**
+   * Resolves curated tiles in one request through the same pricing domain as
+   * PDP and cart. Missing keys deliberately mean "not priced in this market".
+   */
+  priceRanges(codes: readonly string[]): Promise<Readonly<Record<string, PriceRange>>> {
+    let params = new HttpParams();
+    for (const code of [...new Set(codes)]) params = params.append('code', code);
+    return firstValueFrom(
+      this.http.get<Readonly<Record<string, PriceRange>>>(
+        '/storefront/v1/product-prices', { params }));
   }
 }

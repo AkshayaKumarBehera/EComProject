@@ -1,10 +1,11 @@
-import { ApplicationConfig, REQUEST, inject, provideAppInitializer,
+import { ApplicationConfig, PLATFORM_ID, REQUEST, inject, provideAppInitializer,
          provideBrowserGlobalErrorListeners } from '@angular/core';
-import { DOCUMENT } from '@angular/common';
+import { DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
 import { storeContextInterceptor } from './core/store-context.interceptor';
 import { StoreContextApi } from './core/store-context.api';
 import { StoreContextService } from './core/store-context';
+import { CommerceContextService } from './core/commerce-context';
 import { ThemeService } from './core/theme.service';
 import { authInterceptor } from './features/user/auth.interceptor';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
@@ -44,8 +45,17 @@ function storeInitializer(): Promise<void> {
   const api = inject(StoreContextApi);
   const context = inject(StoreContextService);
   const theme = inject(ThemeService);
-  const prefix = StoreContextService.prefixOf(currentPath());
+  const commerce = inject(CommerceContextService);
+  const document = inject(DOCUMENT);
+  const platformId = inject(PLATFORM_ID);
+  const initialPath = currentPath();
+  const scope = StoreContextService.scopeOf(initialPath);
+  const prefix = scope.storefront;
   theme.apply(null);
+  // Before the network, not after it. The URL already names the storefront, and
+  // adopting it now means a read that fails or times out still leaves every
+  // link on the page pointing somewhere real — see `assumeUrlPrefix`.
+  context.assumeUrlPrefix(prefix);
 
   return Promise.all([api.current(prefix), api.sites()]).then(([resolved, sites]) => {
     if (resolved) {
@@ -53,6 +63,21 @@ function storeInitializer(): Promise<void> {
       theme.apply(resolved.themeCode);
     }
     context.adoptSites(sites);
+    // Second, not in parallel: the commerce read carries `X-Store`, which the
+    // interceptor can only attach once the store above has been adopted. Run
+    // together, it would resolve against the default store and the shopper would
+    // see one site's markets on another site's pages.
+    return commerce.load(scope.country ? { country: scope.country } : null).then(() => {
+      // Old bookmarks such as /apparel remain valid, but the address bar and all
+      // generated links become canonical once the server supplies the scope.
+      const canonical = context.path(...scope.tail);
+      const window = isPlatformBrowser(platformId) ? document.defaultView : null;
+      if (window && typeof window.history?.replaceState === 'function'
+          && canonical !== window.location.pathname) {
+        window.history.replaceState(window.history.state, '',
+          canonical + window.location.search + window.location.hash);
+      }
+    });
   });
 }
 

@@ -90,6 +90,7 @@ Every path mirrors what the platform's adapter already calls.
 | | `POST /mock/logistics/v1/shipments/prepare` | stages only: deliberately **no** carrier/AWB |
 | Vendor | `POST /mock/vendor/v1/orders` | acknowledges; tracking normally follows by callback |
 | Notification | `POST /mock/notification/v1/messages` | contract is **proposed**, not transcribed — see below |
+| Content (CMS) | `GET /mock/content/v1/pages/{slug}` | contract is **proposed**; answers 404 for any slug but `home`, and varies the page by `market` |
 
 ## Scenarios
 

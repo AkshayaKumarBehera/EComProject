@@ -4,6 +4,9 @@ dist/
 .angular/
 *.log
 npm-debug.log*
+# TypeScript output must never be emitted beside Angular sources.
+commerce-platform/backoffice/src/**/*.js
+commerce-platform/storefront/src/**/*.js
 
 # Gradle / Java
 .gradle/
@@ -23,3 +26,32 @@ Thumbs.db
 # Env
 .env
 .env.local
+
+# Scratch output. Empty and untracked; named here so it stays that way rather
+# than being committed the first time a tool writes into it.
+outputs/
+
+# Database dumps. Taken during migrations and restores, and large enough that
+# one committed by accident is hard to remove afterwards.
+*.dump
+*.sql.gz
+
+# Repository layout, so the exclusions above are read against the right tree:
+#   docs/                 project-level design and migration documents
+#   sql/                  hand-run SQL, per store then by subject; sql/README.md
+#                         and sql/run-seed.sh hold the layout and the load order
+#   commerce-platform/docs platform reference docs (pricing, content, storefront)
+#   Technical-Design/ERD  source ERD diagrams; tracked deliberately, not generated
+#
+# Flyway migrations are NOT in sql/. They live in
+# commerce-platform/backend/app/src/main/resources/db/migration and are resolved
+# from the classpath, so moving them would break every environment's schema
+# history.
+
+# Raw photography and vendor archives. 321 .CR2 files and a Spartacus zip were
+# committed once and deleted again, which left 8.2 GB in history that no
+# checkout ever used and every clone would have paid for. Deleting a large file
+# does not remove it from history; keeping it out is the only cheap moment.
+dam/
+*.CR2
+*.zip

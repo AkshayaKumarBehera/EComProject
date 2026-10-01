@@ -1,0 +1,104 @@
+@use '../backoffice-ui' as ui;
+
+.head { @include ui.page-head; display: block; }
+.head p { margin-top: var(--s-2); max-width: 70ch; }
+
+.card { @include ui.card; }
+
+.error { color: var(--c-danger); font-size: var(--t-sm); margin: 0 0 var(--s-4); }
+.hint { color: var(--c-ink-muted); font-size: var(--t-xs); margin: 0 0 var(--s-4); }
+.empty { color: var(--c-ink-muted); font-size: var(--t-sm); margin: 0; }
+
+.pill {
+  @include ui.pill;
+  &.inactive { background: color-mix(in srgb, var(--c-urgent) 18%, transparent);
+               color: var(--c-urgent); }
+}
+
+/* A catalog no store carries is a real problem, not a blank cell: nothing in it
+   can be sold anywhere. Marked, not alarmed — it is legitimate while a new
+   storefront is being set up. */
+.warn-text { color: var(--c-urgent); font-size: var(--t-xs); }
+
+.grid {
+  width: 100%; border-collapse: collapse; font-size: var(--t-sm);
+
+  th, td { text-align: left; padding: var(--s-3) var(--s-3);
+           border-bottom: 1px solid var(--c-border); vertical-align: baseline; }
+  th { color: var(--c-ink-muted); font-weight: var(--w-semibold);
+       text-transform: uppercase; font-size: var(--t-xs); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+}
+
+.code { display: block; font-size: var(--t-xs); color: var(--c-ink-muted); }
+
+.link {
+  background: none; border: 0; padding: 0; font: inherit; cursor: pointer;
+  color: var(--c-accent);
+  &.name { font-weight: var(--w-medium); font-size: var(--t-sm); }
+}
+
+.drill-trail {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2);
+  margin-bottom: var(--s-4); font-size: var(--t-sm);
+
+  .crumb { font: inherit; background: none; border: 0; padding: 0; cursor: pointer;
+           color: var(--c-accent); text-decoration: underline; }
+  /* Where you are is not also a way to get there. */
+  .crumb.here { color: var(--c-ink); text-decoration: none; cursor: default;
+                font-weight: var(--w-semibold); }
+  .sep { color: var(--c-ink-muted); }
+}
+
+.drill-list {
+  list-style: none; margin: 0; padding: 0;
+  display: flex; flex-direction: column; gap: var(--s-1);
+}
+
+.drill-row {
+  width: 100%; display: flex; align-items: center; gap: var(--s-3);
+  padding: var(--s-3) var(--s-4); text-align: left; font: inherit; color: var(--c-ink);
+  background: var(--c-surface-sunk);
+  border: 1px solid var(--c-border); border-radius: var(--radius); cursor: pointer;
+
+  &:hover { border-color: var(--c-accent); }
+}
+
+.drill-name {
+  flex: 1 1 auto; font-size: var(--t-sm); font-weight: var(--w-medium);
+  display: flex; flex-direction: column; gap: 2px;
+}
+
+.drill-meta {
+  flex: 0 0 auto; font-size: var(--t-xs); color: var(--c-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.chev { flex: 0 0 auto; color: var(--c-ink-muted); }
+
+/* ------------------------------------------------------------------ writes */
+.row-actions { white-space: nowrap; text-align: right; }
+
+.inline-form {
+  display: flex; align-items: flex-end; gap: var(--s-3); flex-wrap: wrap;
+  padding: var(--s-3) 0;
+
+  label { display: flex; flex-direction: column; gap: var(--s-1);
+          font-size: var(--t-xs); color: var(--c-ink-muted); }
+  .btn { @include ui.btn(primary); }
+  .btn.ghost { @include ui.btn(ghost); }
+  /* A hint under a form wraps rather than stretching the row. */
+  .hint { flex-basis: 100%; margin: 0; }
+}
+
+.new-catalog { border-top: 1px solid var(--c-border); margin-top: var(--s-4); }
+
+.edit-row > td { background: var(--c-surface-sunk); }
+
+.danger-link { color: var(--c-danger); }
+
+/* Sits beside the drill row rather than inside it — the row itself navigates,
+   and a button within a button is not valid markup. */
+.drill-list li { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+.drill-list .drill-row { flex: 1 1 auto; }
+.link.move { flex: 0 0 auto; }

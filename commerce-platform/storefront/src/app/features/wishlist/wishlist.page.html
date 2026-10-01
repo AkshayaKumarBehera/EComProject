@@ -18,7 +18,7 @@
   @if (!auth.isSignedIn()) {
     <div class="prompt">
       <p>Sign in to see the pieces you have saved.</p>
-      <a class="btn" [href]="'/' + context.market().urlPrefix + '/sign-in'">Sign in</a>
+      <a class="btn" [href]="context.path('sign-in')">Sign in</a>
     </div>
   } @else if (store.openId()) {
 
@@ -38,7 +38,7 @@
       @if (list.items.length === 0) {
         <div class="prompt">
           <p>Nothing saved here yet. Tap the heart on anything you like the look of.</p>
-          <a class="btn" [href]="'/' + context.market().urlPrefix + '/c/women'">Start browsing</a>
+          <a class="btn" [href]="context.path('c', 'women')">Start browsing</a>
         </div>
       } @else {
       <ul class="grid">

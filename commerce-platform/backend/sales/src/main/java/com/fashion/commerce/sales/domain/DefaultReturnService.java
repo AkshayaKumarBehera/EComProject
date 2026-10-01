@@ -425,7 +425,7 @@ class DefaultReturnService implements ReturnService {
 
         return new ReturnView(request.getId(), request.getCode(), order.getOrderNumber(),
             request.getStatus(), request.getReason(), request.getRefundDestination(),
-            request.getRefundTotal(),
+            request.getRefundTotal(), order.getCurrency(),
             creditNotes.forReturn(request.getId()).map(CreditNoteView::noteNumber).orElse(null),
             request.getRefundedAt(), lines);
     }

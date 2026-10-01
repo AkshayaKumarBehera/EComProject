@@ -91,7 +91,7 @@ label { @include ui.field; }
   }
 }
 
-.empty { color: var(--c-ink-muted); font-size: var(--t-sm); }
+.empty { color: var(--c-ink-muted); font-size: var(--t-sm); margin: 0 0 var(--s-5); }
 
 .gallery {
   list-style: none;
@@ -152,3 +152,74 @@ label { @include ui.field; }
     opacity: 0;
   }
 }
+
+/* ------------------------------------------------------- composition tabs
+   Attributes, categories and cross-references. A definition list rather than a
+   data grid: each is a short list of name/value facts, and a grid's sorting and
+   selection would promise operations these do not have. */
+.fact-list {
+  list-style: none; margin: 0 0 var(--s-5); padding: 0;
+  display: flex; flex-direction: column; gap: var(--s-1);
+
+  li {
+    display: flex; align-items: center; gap: var(--s-3);
+    padding: var(--s-3) var(--s-4);
+    background: var(--c-surface-sunk);
+    border: 1px solid var(--c-border); border-radius: var(--radius);
+  }
+}
+
+.fact-name {
+  flex: 1 1 auto; font-size: var(--t-sm); font-weight: var(--w-medium);
+  display: flex; flex-direction: column; gap: 2px;
+}
+
+.fact-code { font-size: var(--t-xs); color: var(--c-ink-muted); font-weight: normal; }
+
+.fact-value {
+  flex: 0 1 auto; font-size: var(--t-sm); color: var(--c-ink-muted); text-align: right;
+}
+
+.inline-form {
+  display: flex; align-items: flex-end; gap: var(--s-3); flex-wrap: wrap;
+
+  label { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--t-xs);
+          color: var(--c-ink-muted); }
+}
+
+.hint { margin: calc(-1 * var(--s-2)) 0 var(--s-4); color: var(--c-ink-muted); font-size: var(--t-xs); }
+
+/* ---------------------------------------------------------------- stock
+   A real table, unlike the fact lists above: these are columns of figures that
+   have to line up to be compared across warehouses. */
+.mini-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-sm);
+
+  th, td { text-align: left; padding: var(--s-2) var(--s-3);
+           border-bottom: 1px solid var(--c-border); }
+  th { color: var(--c-ink-muted); font-weight: var(--w-semibold);
+       text-transform: uppercase; font-size: var(--t-xs); }
+
+  /* Tabular figures so the digits align down the column. */
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* Nothing sellable here. Not an error — a warehouse can legitimately be at
+     zero — so it is marked rather than alarmed. */
+  .short { color: var(--c-urgent); font-weight: var(--w-semibold); }
+}
+
+/* The inline price editor opens as a row under the SKU it belongs to, so the
+   number being changed stays next to the SKU it applies to. */
+.mini-table .edit-row > td { background: var(--c-surface-sunk); }
+
+.row-actions { white-space: nowrap; text-align: right; }
+
+.link {
+  background: none; border: none; color: var(--c-accent);
+  font: inherit; font-size: var(--t-sm); cursor: pointer; padding: 0 var(--s-2);
+
+  &:disabled { opacity: 0.4; cursor: default; }
+}
+.danger-link { color: var(--c-danger); }

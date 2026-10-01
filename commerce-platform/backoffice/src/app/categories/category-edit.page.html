@@ -23,6 +23,21 @@
         <label>Parent code (optional)
           <input type="text" name="parentCode" [(ngModel)]="parentCode" placeholder="WOMEN">
         </label>
+        @if (catalogs().length) {
+          <label>Catalog
+            <select name="catalogCode" [(ngModel)]="catalogCode">
+              @for (catalog of catalogs(); track catalog.code) {
+                <option [value]="catalog.code">
+                  {{ catalog.name }}@if (catalog.defaultCatalog) { (default) }
+                </option>
+              }
+            </select>
+            <small>
+              A category belongs to exactly one catalog. Only storefronts carrying that
+              catalog can sell what is under it.
+            </small>
+          </label>
+        }
       }
 
       <label>Name

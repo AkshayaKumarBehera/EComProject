@@ -56,6 +56,7 @@ class DefaultMarketAdminService implements MarketAdminService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public MarketView create(String code, MarketCommand command) {
         requireText(code, "Market code");
         requireText(command.name(), "Market name");
@@ -72,6 +73,7 @@ class DefaultMarketAdminService implements MarketAdminService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public MarketView update(UUID marketId, MarketCommand command) {
         Market market = require(marketId);
         checkVersion(market, command.expectedVersion());
@@ -85,6 +87,7 @@ class DefaultMarketAdminService implements MarketAdminService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public MarketView changeStatus(UUID marketId, MarketStatus status) {
         Market market = require(marketId);
         if (status == MarketStatus.ACTIVE) validateActivation(market);
@@ -99,18 +102,26 @@ class DefaultMarketAdminService implements MarketAdminService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public MarketView addCountry(UUID marketId, String countryCode, boolean isDefault) {
         Market market = require(marketId);
         String country = validCountry(countryCode);
         MarketCountryId id = new MarketCountryId(marketId, country);
-        MarketCountry link = countries.findById(id).orElseGet(() -> new MarketCountry(id));
-        countries.save(link);
+        // The saved instance, not the one passed in. MarketCountry's id is an
+        // assigned @EmbeddedId, so Spring Data sees a non-null id, treats the
+        // entity as existing and calls merge — which returns a managed copy and
+        // leaves the argument detached. Mutating the argument after that writes
+        // to an object nothing will flush, which is exactly how a brand new
+        // country silently failed to become the market's default.
+        MarketCountry link = countries.save(
+            countries.findById(id).orElseGet(() -> new MarketCountry(id)));
         if (isDefault || countries.countByIdMarketId(marketId) == 1) setDefault(market, link);
         return view(market);
     }
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public MarketView setDefaultCountry(UUID marketId, String countryCode) {
         Market market = require(marketId);
         MarketCountry country = countries.findById(new MarketCountryId(marketId, validCountry(countryCode)))
@@ -121,6 +132,7 @@ class DefaultMarketAdminService implements MarketAdminService {
 
     @Override
     @Transactional
+    @EvictsCommerceConfiguration
     public MarketView removeCountry(UUID marketId, String countryCode) {
         Market market = require(marketId);
         MarketCountry country = countries.findById(new MarketCountryId(marketId, validCountry(countryCode)))

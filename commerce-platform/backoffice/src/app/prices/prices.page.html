@@ -3,6 +3,224 @@
   <p>Look up a product, choose a variant or the product itself, and see every price row written for it.</p>
 </div>
 
+<div class="section-head">
+  <div>
+    <h2>Contextual price lists</h2>
+    <p class="hint">Scope shared prices by WebsiteMarket, market or store. Who is buying is a pricing rule or a negotiated price, not a list. New lists remain drafts until activated.</p>
+  </div>
+  <button type="button" class="btn ghost" [disabled]="busy()" (click)="loadPricingConfiguration()">Refresh</button>
+</div>
+
+<div class="card rows">
+  @if (priceLists().length === 0) {
+    <p class="hint">No contextual price lists yet.</p>
+  } @else {
+    <table>
+      <thead><tr><th>Code</th><th>Scope</th><th>Currency</th><th>Customer</th><th>Priority</th><th>Promotion</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+        @for (list of priceLists(); track list.id) {
+          <tr>
+            <td><strong>{{ list.code }}</strong><br><span class="hint">{{ list.name }}</span></td>
+            <td>{{ list.websiteMarketId ? 'WebsiteMarket ' + list.websiteMarketId : list.marketId ? 'Market ' + list.marketId : list.storeId ? 'Store ' + list.storeId : 'Global' }}</td>
+            <td>{{ list.currency }}</td>
+            <td>{{ list.priceType }}</td>
+            <td>{{ list.priority }}</td>
+            <td>{{ list.promotionPolicy }}</td>
+            <td><span class="pill" [class.danger]="list.status !== 'ACTIVE'">{{ list.status }}</span></td>
+            <td class="actions">
+              <button type="button" class="btn ghost sm" (click)="usePriceList(list)">Entries</button>
+              @if (list.status !== 'ACTIVE') { <button type="button" class="btn ghost sm" (click)="setPriceListStatus(list, 'ACTIVE')">Activate</button> }
+              @if (list.status === 'ACTIVE') { <button type="button" class="btn ghost sm" (click)="setPriceListStatus(list, 'INACTIVE')">Deactivate</button> }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  }
+</div>
+
+<div class="grid configuration-grid">
+  <div class="card">
+    <h2>Price entries</h2>
+    <div class="row">
+      <label>Price list id <input type="text" [(ngModel)]="entryPriceListId"></label>
+      <button type="button" class="btn ghost" (click)="loadContextualEntries()">Load entries</button>
+    </div>
+    @if (contextualEntries().length === 0) { <p class="hint">Select a price list to view its entries.</p> }
+    @for (entry of contextualEntries(); track entry.id) {
+      <div class="config-row">
+        <span><strong>{{ entry.sellingPrice }} {{ entry.currency }}</strong><br><span class="hint">{{ entry.variantId ? 'SKU ' + entry.variantId : 'Product ' + entry.productId }} · qty {{ entry.minQuantity }}–{{ entry.maxQuantity ?? '∞' }}</span></span>
+        <span class="pill" [class.danger]="!entry.active">{{ entry.active ? entry.source : 'EXPIRED' }}</span>
+        <button type="button" class="btn ghost sm" (click)="fxSourcePriceEntryId = entry.id">Use as FX source</button>
+      </div>
+    }
+  </div>
+  <div class="card">
+    <h2>Create price entry</h2>
+    <p class="hint">Currency and commercial scope come from the selected Price List.</p>
+    <div class="row">
+      <label class="kind"><input type="radio" name="entryKind" [checked]="entryTargetKind === 'variant'" (change)="entryTargetKind = 'variant'"> Variant</label>
+      <label class="kind"><input type="radio" name="entryKind" [checked]="entryTargetKind === 'product'" (change)="entryTargetKind = 'product'"> Product fallback</label>
+    </div>
+    <label>Target id <input type="text" [(ngModel)]="entryTargetId"></label>
+    <div class="row two">
+      <label>List price <input type="number" [(ngModel)]="entryListPrice"></label>
+      <label>Selling price <input type="number" [(ngModel)]="entrySellingPrice"></label>
+    </div>
+    <div class="row two">
+      <label>Minimum quantity <input type="number" min="1" [(ngModel)]="entryMinQuantity"></label>
+      <label>Maximum quantity <input type="number" min="1" [(ngModel)]="entryMaxQuantity"></label>
+    </div>
+    <label>Source
+      <select [(ngModel)]="entrySource"><option value="MANUAL">Manual</option><option value="IMPORT">Import</option><option value="CONTRACT">Contract</option><option value="ERP">ERP</option><option value="EXTERNAL">External</option></select>
+    </label>
+    <div class="row two">
+      <label>Valid from <input type="datetime-local" [(ngModel)]="entryValidFrom"></label>
+      <label>Valid to <input type="datetime-local" [(ngModel)]="entryValidTo"></label>
+    </div>
+    <button type="button" class="btn" [disabled]="busy()" (click)="createContextualEntry()">Create entry</button>
+  </div>
+</div>
+
+<div class="grid configuration-grid">
+  <div class="card">
+    <h2>Create price list</h2>
+    <div class="row two">
+      <label>Code <input type="text" [(ngModel)]="listCode" placeholder="USA-RETAIL"></label>
+      <label>Name <input type="text" [(ngModel)]="listName" placeholder="USA retail prices"></label>
+    </div>
+    <div class="row two">
+      <label>Currency <input type="text" [(ngModel)]="listCurrency"></label>
+      <label>Price type
+        <select [(ngModel)]="listPriceType">
+          <option value="MARKET">Market</option>
+          <option value="STANDARD">Standard</option>
+          <option value="FX_FALLBACK">FX fallback</option>
+        </select>
+      </label>
+    </div>
+    <div class="row two">
+      <label>WebsiteMarket id <input type="text" [(ngModel)]="listWebsiteMarketId"></label>
+      <label>Market id <input type="text" [(ngModel)]="listMarketId"></label>
+    </div>
+    <label>Store id <input type="text" [(ngModel)]="listStoreId"></label>
+    <!-- Customer, organization, contract and group left this form in V60. A price
+         list is a shared price; who is buying is a pricing rule or a negotiated
+         override, where one row covers a catalogue instead of one row per SKU. -->
+    <div class="row two">
+      <label>Priority <input type="number" [(ngModel)]="listPriority"></label>
+      <label>Promotion policy
+        <select [(ngModel)]="listPromotionPolicy">
+          <option value="ALLOW_PROMOTIONS">Allow promotions</option>
+          <option value="NO_PROMOTIONS">No promotions</option>
+          <option value="SELECTED_PROMOTIONS_ONLY">Selected only</option>
+        </select>
+      </label>
+    </div>
+    <label class="kind"><input type="checkbox" [(ngModel)]="listFxFallback"> Permit explicit FX fallback</label>
+    <div class="row two">
+      <label>Valid from <input type="datetime-local" [(ngModel)]="listValidFrom"></label>
+      <label>Valid to <input type="datetime-local" [(ngModel)]="listValidTo"></label>
+    </div>
+    <button type="button" class="btn" [disabled]="busy()" (click)="createPriceList()">Create draft list</button>
+  </div>
+
+  <div class="card">
+    <h2>Generate market price</h2>
+    <p class="hint">Preview uses the configured FX rate and rounding rule. Manual target prices are protected unless explicitly handled outside this flow.</p>
+    <label>Source price entry id <input type="text" [(ngModel)]="fxSourcePriceEntryId"></label>
+    <label>Target price list id <input type="text" [(ngModel)]="fxTargetPriceListId"></label>
+    <label class="kind"><input type="checkbox" [(ngModel)]="fxReplaceExisting"> Replace existing FX-derived entry</label>
+    <button type="button" class="btn ghost" [disabled]="busy()" (click)="previewGeneratedPrice()">Preview</button>
+    @if (fxPreview(); as preview) {
+      <div class="preview-panel">
+        <dl>
+          <dt>Conversion</dt><dd>{{ preview.sourcePrice }} {{ preview.baseCurrency }} × {{ preview.fxRate }}</dd>
+          <dt>Raw</dt><dd>{{ preview.rawConvertedPrice }} {{ preview.targetCurrency }}</dd>
+          <dt>Currency rounded</dt><dd>{{ preview.currencyRoundedPrice }}</dd>
+          <dt>Suggested</dt><dd><strong>{{ preview.suggestedPrice }} {{ preview.targetCurrency }}</strong></dd>
+          <dt>Rule</dt><dd>{{ preview.roundingRule }}</dd>
+          <dt>Existing</dt><dd>{{ preview.existingPrice ?? 'none' }} {{ preview.existingSource ?? '' }}</dd>
+        </dl>
+        @if (preview.protectedManualPrice) {
+          <p class="warning">The existing price is manual and protected. Generate will not overwrite it.</p>
+        }
+        <button type="button" class="btn" [disabled]="busy() || preview.protectedManualPrice" (click)="generatePrice()">Generate FX-derived price</button>
+      </div>
+    }
+  </div>
+</div>
+
+<div class="section-head"><div><h2>FX rates</h2><p class="hint">Rates are effective-dated. Newly created rates are active.</p></div></div>
+<div class="grid configuration-grid">
+  <div class="card compact-table">
+    @if (fxRates().length === 0) { <p class="hint">No FX rates configured.</p> }
+    @for (rate of fxRates(); track rate.id) {
+      <div class="config-row">
+        <span><strong>{{ rate.baseCurrency }} → {{ rate.targetCurrency }}</strong><br><span class="hint">{{ rate.provider || 'unspecified' }} · {{ rate.rate }}</span></span>
+        <span class="pill" [class.danger]="rate.status !== 'ACTIVE'">{{ rate.status }}</span>
+        @if (rate.status !== 'ACTIVE') { <button type="button" class="btn ghost sm" (click)="setFxRateStatus(rate, 'ACTIVE')">Activate</button> }
+        @if (rate.status === 'ACTIVE') { <button type="button" class="btn ghost sm" (click)="setFxRateStatus(rate, 'INACTIVE')">Deactivate</button> }
+      </div>
+    }
+  </div>
+  <div class="card">
+    <h2>Create FX rate</h2>
+    <div class="row two">
+      <label>Base currency <input type="text" [(ngModel)]="fxBaseCurrency"></label>
+      <label>Target currency <input type="text" [(ngModel)]="fxTargetCurrency"></label>
+    </div>
+    <div class="row two">
+      <label>Rate <input type="number" step="0.000001" [(ngModel)]="fxRate"></label>
+      <label>Provider <input type="text" [(ngModel)]="fxProvider"></label>
+    </div>
+    <label>Rate timestamp <input type="datetime-local" [(ngModel)]="fxRateTimestamp"></label>
+    <div class="row two">
+      <label>Valid from <input type="datetime-local" [(ngModel)]="fxValidFrom"></label>
+      <label>Valid to <input type="datetime-local" [(ngModel)]="fxValidTo"></label>
+    </div>
+    <button type="button" class="btn" [disabled]="busy()" (click)="createFxRate()">Create active rate</button>
+  </div>
+</div>
+
+<div class="section-head"><div><h2>Price rounding rules</h2><p class="hint">One centralized rule determines currency precision and commercial endings.</p></div></div>
+<div class="grid configuration-grid">
+  <div class="card compact-table">
+    @if (roundingRules().length === 0) { <p class="hint">No rounding rules configured.</p> }
+    @for (rule of roundingRules(); track rule.id) {
+      <div class="config-row">
+        <span><strong>{{ rule.code }}</strong><br><span class="hint">{{ rule.currency || 'all currencies' }} · {{ rule.strategy }} · priority {{ rule.priority }}</span></span>
+        <span class="pill" [class.danger]="rule.status !== 'ACTIVE'">{{ rule.status }}</span>
+        @if (rule.status !== 'ACTIVE') { <button type="button" class="btn ghost sm" (click)="setRoundingRuleStatus(rule, 'ACTIVE')">Activate</button> }
+        @if (rule.status === 'ACTIVE') { <button type="button" class="btn ghost sm" (click)="setRoundingRuleStatus(rule, 'INACTIVE')">Deactivate</button> }
+      </div>
+    }
+  </div>
+  <div class="card">
+    <h2>Create rounding rule</h2>
+    <div class="row two">
+      <label>Code <input type="text" [(ngModel)]="ruleCode" placeholder="USD-END-99"></label>
+      <label>Currency <input type="text" [(ngModel)]="ruleCurrency"></label>
+    </div>
+    <label>Market id (optional) <input type="text" [(ngModel)]="ruleMarketId"></label>
+    <div class="row two">
+      <label>Strategy
+        <select [(ngModel)]="ruleStrategy">
+          <option value="NORMAL_DECIMAL">Normal decimal</option><option value="WHOLE_NUMBER">Whole number</option>
+          <option value="END_99">End .99</option><option value="END_95">End .95</option><option value="CUSTOM">Custom ending</option>
+        </select>
+      </label>
+      <label>Rounding mode <input type="text" [(ngModel)]="ruleRoundingMode"></label>
+    </div>
+    <div class="row two">
+      <label>Decimal places <input type="number" min="0" max="6" [(ngModel)]="ruleDecimalPlaces"></label>
+      <label>Ending value <input type="number" step="0.01" [(ngModel)]="ruleEndingValue"></label>
+    </div>
+    <label>Priority <input type="number" [(ngModel)]="rulePriority"></label>
+    <button type="button" class="btn" [disabled]="busy()" (click)="createRoundingRule()">Create active rule</button>
+  </div>
+</div>
+
 <div class="card lookup">
   <label>Product code
     <input type="text" [(ngModel)]="productCode" placeholder="e.g. SAREE-ZARI-063">
@@ -38,17 +256,18 @@
         <thead>
           <tr>
             <th>Amount</th><th>MRP</th><th>Currency</th><th>Min qty</th>
-            <th>Store</th><th>Segment</th><th>Valid from</th><th>Valid to</th><th>Status</th><th></th>
+            <th>Store</th><th>Market</th><th>Segment</th><th>Valid from</th><th>Valid to</th><th>Status</th><th></th>
           </tr>
         </thead>
         <tbody>
           @for (row of list; track row.id) {
             <tr>
-              <td>{{ row.amount }}</td>
-              <td>{{ row.mrp ?? '—' }}</td>
+              <td>{{ money(row.amount, row.currency) }}</td>
+              <td>{{ row.mrp === null ? '—' : money(row.mrp, row.currency) }}</td>
               <td>{{ row.currency }}</td>
               <td>{{ row.minQty }}</td>
               <td>{{ row.storeId ?? 'all' }}</td>
+              <td>{{ row.marketId ?? 'all' }}</td>
               <td>{{ row.segmentId ?? 'all' }}</td>
               <td>{{ row.validFrom ?? '—' }}</td>
               <td>{{ row.validTo ?? '—' }}</td>
@@ -83,8 +302,9 @@
     <label>Currency <input type="text" [(ngModel)]="currency"></label>
     <div class="row two">
       <label>Store id (optional) <input type="text" [(ngModel)]="storeId"></label>
-      <label>Segment id (optional) <input type="text" [(ngModel)]="segmentId"></label>
+      <label>Market id (optional) <input type="text" [(ngModel)]="marketId"></label>
     </div>
+    <label>Segment id (optional) <input type="text" [(ngModel)]="segmentId"></label>
     <label>Minimum quantity <input type="number" [(ngModel)]="minQty"></label>
     <div class="row two">
       <label>Valid from (optional) <input type="date" [(ngModel)]="validFrom"></label>
@@ -114,6 +334,8 @@
       Each row is applied on its own — one bad SKU will not stop the rest of the file.
     </p>
     <label>Currency <input type="text" [(ngModel)]="bulkCurrency" placeholder="INR"></label>
+    <label>Market id <input type="text" [(ngModel)]="bulkMarketId"
+                            placeholder="Required for a market-specific price book"></label>
     <div class="row">
       <button type="button" class="btn ghost" (click)="exportCsv()">Export CSV</button>
       <label class="btn ghost file">
