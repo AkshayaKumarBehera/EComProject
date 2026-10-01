@@ -45,13 +45,21 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          # Angular 22 declares engines ">=22.22.3 || ^24.15.0 || >=26.0.0".
+          # This pinned 20, which is outside that range — an unsupported Node is
+          # the likeliest explanation for an esbuild exit that reproduces nowhere
+          # else. Read from .nvmrc so local and CI cannot drift apart again.
+          node-version-file: commerce-platform/storefront/.nvmrc
           cache: npm
           cache-dependency-path: commerce-platform/storefront/package-lock.json
 
       - run: npm ci
-      - run: npm run build
       - run: npx ng test --watch=false
+      # The production build, not just the development one. A budget violation
+      # or a bundler failure that only appears under production optimisation is
+      # otherwise discovered at release time, and reads as an environment fault
+      # rather than the deterministic build error it is.
+      - run: npx ng build --configuration production
 
   backoffice:
     runs-on: ubuntu-latest
@@ -63,12 +71,10 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version-file: commerce-platform/backoffice/.nvmrc
           cache: npm
           cache-dependency-path: commerce-platform/backoffice/package-lock.json
 
       - run: npm ci
-      - run: npm run build
-      # No unit-test step: this app has no spec files yet, and its test
-      # runner exits non-zero on an empty suite rather than passing
-      # trivially — added the day the first one lands, not before.
+      - run: npx ng build --configuration production
+      - run: npm test -- --watch=false

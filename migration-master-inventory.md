@@ -2,9 +2,9 @@
 ## Complete backend + frontend inventory · classification · SAP → Angular chain
 
 No source code was modified. Machine-readable companions:
-[`inventory/backend-extension-inventory.csv`](inventory/backend-extension-inventory.csv) (407 rows × 28 columns) ·
-[`inventory/frontend-library-inventory.csv`](inventory/frontend-library-inventory.csv) (40 rows) ·
-[`occ-endpoints.json`](occ-endpoints.json) (246 endpoints)
+[`inventory/backend-extension-inventory.csv`](../inventory/backend-extension-inventory.csv) (407 rows × 28 columns) ·
+[`inventory/frontend-library-inventory.csv`](../inventory/frontend-library-inventory.csv) (40 rows) ·
+[`occ-endpoints.json`](../occ-endpoints.json) (246 endpoints)
 
 ---
 

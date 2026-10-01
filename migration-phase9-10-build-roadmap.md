@@ -4,7 +4,7 @@
 Final document in the series. Companions:
 [Phase 1+2 discovery](migration-phase1-2-discovery.md) ·
 [Phase 4 ERD](migration-phase4-erd.md) ·
-[Target schema DDL](migration-phase4-target-schema.sql) ·
+[Target schema DDL](../sql/migration-phase4-target-schema.sql) ·
 [Coverage audit](migration-phase4-coverage-audit.md)
 
 ---

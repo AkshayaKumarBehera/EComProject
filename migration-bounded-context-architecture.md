@@ -7,13 +7,13 @@ Machine-readable output (7 files, ~5.9 MB):
 
 | File | Rows | Deliverable |
 |---|---:|---|
-| [`inventory/itemtype-inventory.csv`](inventory/itemtype-inventory.csv) | 1,197 | 3 |
-| [`inventory/relation-inventory.csv`](inventory/relation-inventory.csv) | 445 | 3 |
-| [`inventory/enum-inventory.csv`](inventory/enum-inventory.csv) | 300 | 3 |
-| [`inventory/spring-bean-inventory.csv`](inventory/spring-bean-inventory.csv) | 12,938 | 4 |
-| [`inventory/spring-alias-inventory.csv`](inventory/spring-alias-inventory.csv) | 6,311 | 4 |
-| [`inventory/java-component-inventory.csv`](inventory/java-component-inventory.csv) | 4,381 | 5 |
-| [`inventory/backend-extension-inventory.csv`](inventory/backend-extension-inventory.csv) | 407 | 1 |
+| [`inventory/itemtype-inventory.csv`](../inventory/itemtype-inventory.csv) | 1,197 | 3 |
+| [`inventory/relation-inventory.csv`](../inventory/relation-inventory.csv) | 445 | 3 |
+| [`inventory/enum-inventory.csv`](../inventory/enum-inventory.csv) | 300 | 3 |
+| [`inventory/spring-bean-inventory.csv`](../inventory/spring-bean-inventory.csv) | 12,938 | 4 |
+| [`inventory/spring-alias-inventory.csv`](../inventory/spring-alias-inventory.csv) | 6,311 | 4 |
+| [`inventory/java-component-inventory.csv`](../inventory/java-component-inventory.csv) | 4,381 | 5 |
+| [`inventory/backend-extension-inventory.csv`](../inventory/backend-extension-inventory.csv) | 407 | 1 |
 
 ---
 

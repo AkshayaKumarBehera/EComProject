@@ -1,7 +1,7 @@
 # Deliverable 19 — Angular Architecture
 ## Storefront & Admin · Angular 21 standalone + signals
 
-Companions: [OpenAPI spec](api/storefront-api.yaml) (deliverable 18) · [frontend inventory](migration-frontend-occ-inventory.md) (6, 11, 21).
+Companions: [OpenAPI spec](../api/storefront-api.yaml) (deliverable 18) · [frontend inventory](migration-frontend-occ-inventory.md) (6, 11, 21).
 
 ---
 

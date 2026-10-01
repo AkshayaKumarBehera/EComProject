@@ -1,7 +1,7 @@
 # Phase 4 — Source-to-Target Coverage Audit
 ## Every deployment table in the provided items.xml files, traced to the target schema
 
-Companion to [migration-phase4-erd.md](migration-phase4-erd.md) and [migration-phase4-target-schema.sql](migration-phase4-target-schema.sql) (now **107 tables** after this audit's additions).
+Companion to [migration-phase4-erd.md](migration-phase4-erd.md) and [migration-phase4-target-schema.sql](../sql/migration-phase4-target-schema.sql) (now **107 tables** after this audit's additions).
 
 **The bar this audit applies:** your master prompt's Phase 4 explicitly forbids a mechanical `ItemType → SQL table` conversion. So "migrated" here means **every source table is accounted for with a stated disposition** — not that every source table gets a target twin. Many SAP tables exist only to serve infrastructure being replaced (Drools, the Jalo type system, catalog-version sync, the Backoffice) and *should not* exist in the target; carrying them forward would be re-importing hybris.
 
@@ -166,7 +166,7 @@ Companion to [migration-phase4-erd.md](migration-phase4-erd.md) and [migration-p
 
 ## 9. Gaps found and fixed by this audit
 
-Added to [migration-phase4-target-schema.sql](migration-phase4-target-schema.sql) §15 (total now **107 tables**):
+Added to [migration-phase4-target-schema.sql](../sql/migration-phase4-target-schema.sql) §15 (total now **107 tables**):
 
 | New table | Source it covers | Why it's a real gap, not scope creep |
 |---|---|---|

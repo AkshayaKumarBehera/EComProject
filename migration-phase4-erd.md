@@ -1,7 +1,7 @@
 # Phase 4 — Target Database Design (ERD)
 ## Multi-Store Fashion-Commerce Platform · PostgreSQL
 
-Companion to [migration-phase1-2-discovery.md](migration-phase1-2-discovery.md) (the Phase 1+2 analysis this design is derived from) and [migration-phase4-target-schema.sql](migration-phase4-target-schema.sql) (the complete runnable DDL — **102 tables**, Flyway-V1 style). This document explains the design; the SQL file is the authoritative definition.
+Companion to [migration-phase1-2-discovery.md](migration-phase1-2-discovery.md) (the Phase 1+2 analysis this design is derived from) and [migration-phase4-target-schema.sql](../sql/migration-phase4-target-schema.sql) (the complete runnable DDL — **102 tables**, Flyway-V1 style). This document explains the design; the SQL file is the authoritative definition.
 
 This is a **capability-driven design, not a mechanical ItemType→table conversion**. Every schema decision below names the SAP Commerce mechanism it preserves, transforms, or deliberately abandons.
 
