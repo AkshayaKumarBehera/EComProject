@@ -1,0 +1,112 @@
+@use '../backoffice-ui' as ui;
+
+.head {
+  @include ui.page-head;
+  align-items: center;
+  flex-wrap: wrap;
+
+  h1 { font-family: var(--f-display); font-size: var(--t-2xl); margin: 0; }
+  p { color: var(--c-ink-soft); }
+}
+
+.card { @include ui.card; max-width: 640px; }
+.card.wide { max-width: 1040px; }
+
+.field { @include ui.field; }
+
+.row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--s-4);
+  align-items: end;
+}
+
+.inline-form {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-4);
+  margin: var(--s-4) 0;
+  background: var(--c-surface-sunk);
+  border-radius: var(--radius);
+}
+
+.actions { display: flex; gap: var(--s-3); }
+.actions.align-end { justify-content: flex-start; }
+
+.btn { @include ui.btn(primary); }
+.ghost { @include ui.btn(ghost); }
+
+.pill {
+  @include ui.pill;
+  &.inactive {
+    background: color-mix(in srgb, var(--c-urgent) 18%, transparent);
+    color: var(--c-urgent);
+  }
+}
+
+.empty { color: var(--c-ink-muted); font-size: var(--t-sm); }
+
+.slot-note { color: var(--c-ink-muted); font-size: var(--t-xs); margin: 0 0 var(--s-3); }
+
+/* Says what the storefront will actually do with the item, where the person who
+   configured it can act on it. */
+.warn {
+  font-size: var(--t-xs);
+  color: var(--c-ink);
+  background: var(--c-surface-warm);
+  border: 1px solid var(--c-gold);
+  border-radius: var(--radius);
+  padding: var(--s-2) var(--s-3);
+  margin: 0 0 var(--s-3);
+}
+
+.mini-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-sm);
+
+  th, td { text-align: left; padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--c-border, #eee); }
+  th { color: var(--c-ink-muted); font-weight: var(--w-semibold);
+       text-transform: uppercase; font-size: var(--t-xs); }
+  td.row-actions { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; }
+}
+
+.link {
+  background: none; border: none; color: var(--c-accent); font: inherit;
+  font-size: var(--t-sm); cursor: pointer; text-decoration: underline; padding: 0;
+
+  &:disabled { opacity: 0.5; cursor: default; }
+  &.danger-link { color: var(--c-urgent); }
+}
+
+select, input[type="text"] {
+  font: inherit;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius);
+  background: var(--c-surface);
+  color: var(--c-ink);
+}
+
+.detail-row > td { background: var(--c-surface-sunk); padding: var(--s-4); }
+
+h3 { margin: 0 0 var(--s-2); font-size: var(--t-sm); text-transform: uppercase;
+     letter-spacing: var(--track-wide); color: var(--c-ink-muted); }
+
+/* A switched-off item is still in the tree and still editable — muted rather
+   than hidden, because hiding it leaves no way back except re-creating it. */
+.switched-off td { opacity: 0.55; font-style: italic; }
+
+.type {
+  display: inline-block;
+  min-width: 4.5rem;
+  font-size: var(--t-xs);
+  text-transform: uppercase;
+  letter-spacing: var(--track-wide);
+  color: var(--c-ink-muted);
+}
+
+/* A slot that constrains what may go in it says so, rather than leaving an
+   author to discover it when the save is refused. */
+.allowed { color: var(--c-ink-soft); }
+.allowed.any { color: var(--c-ink-muted); font-style: italic; }

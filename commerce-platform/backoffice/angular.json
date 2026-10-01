@@ -31,14 +31,15 @@
             ],
             "styles": [
               "src/theme/theme.scss"
-            ]
+            ],
+            "baseHref": "/backoffice/"
           },
           "configurations": {
             "production": {
               "budgets": [
                 {
                   "type": "initial",
-                  "maximumWarning": "650kB",
+                  "maximumWarning": "850kB",
                   "maximumError": "1MB"
                 },
                 {
@@ -70,7 +71,8 @@
           "defaultConfiguration": "development",
           "options": {
             "proxyConfig": "proxy.conf.json",
-            "port": 4300
+            "port": 4300,
+            "servePath": "/backoffice"
           }
         },
         "test": {

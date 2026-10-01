@@ -159,3 +159,78 @@ select {
   .row, .row.checkboxes { grid-template-columns: 1fr; }
   .card.wide { max-width: 100%; }
 }
+
+// --------------------------------------------------------------- markets tab
+
+.detail-row > td {
+  background: var(--c-surface-sunk);
+  padding: var(--s-4);
+}
+
+.readiness {
+  border-left: 3px solid var(--c-danger);
+  padding-left: var(--s-3);
+  margin-bottom: var(--s-4);
+
+  // Ready is the quiet state: an operator scans for what is wrong, not for
+  // confirmation that things are fine.
+  &.ready { border-left-color: var(--c-success); }
+
+  ul { margin: var(--s-2) 0 0; padding-left: var(--s-4); }
+  li { font-size: var(--t-sm); color: var(--c-ink-soft); }
+  li.blocker { color: var(--c-ink); }
+
+  .severity {
+    display: inline-block;
+    min-width: 5rem;
+    font-size: var(--t-xs);
+    font-weight: var(--w-semibold);
+    text-transform: uppercase;
+    letter-spacing: var(--track-wide);
+    color: var(--c-ink-muted);
+  }
+}
+
+h3 { margin: 0 0 var(--s-2); font-size: var(--t-sm); text-transform: uppercase;
+     letter-spacing: var(--track-wide); color: var(--c-ink-muted); }
+
+.effective td.inherited {
+  // Inherited values are the ones nobody decided here. Muting them makes the
+  // overridden rows the ones that stand out, which is what an operator is
+  // looking for.
+  color: var(--c-ink-muted);
+  font-style: italic;
+}
+
+// ------------------------------------------------- market configuration
+
+/* Tabs rather than a dropdown: there are four, an operator moves between them
+   while comparing, and a dropdown hides three of the four behind a click. */
+.kinds {
+  display: flex;
+  gap: var(--s-1);
+  margin-bottom: var(--s-3);
+  border-bottom: 1px solid var(--c-border, #eee);
+}
+
+.kind-tab {
+  font: inherit;
+  font-size: var(--t-sm);
+  cursor: pointer;
+  padding: var(--s-2) var(--s-3);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--c-ink-soft);
+
+  &:hover { color: var(--c-accent); }
+
+  // The selected tab carries the accent on its underline, not its background —
+  // this sits inside an already-tinted detail row, and a filled tab there reads
+  // as a second, competing surface.
+  &.selected {
+    color: var(--c-ink);
+    border-bottom-color: var(--c-accent);
+    font-weight: var(--w-semibold);
+  }
+}

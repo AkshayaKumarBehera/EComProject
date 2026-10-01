@@ -1,0 +1,36 @@
+<div class="head">
+  <h1>Page templates</h1>
+  <p>The layouts a page can be built on, and the slots each offers.</p>
+</div>
+
+<div class="card wide">
+  @if (loading()) {
+    <app-loading-indicator />
+  } @else {
+    <table class="mini-table">
+      <thead><tr><th>Template</th><th>Slot</th><th>Accepts</th></tr></thead>
+      <tbody>
+        @for (template of templates(); track template.id) {
+          @for (slot of template.slots; track slot.slotCode; let first = $first) {
+            <tr>
+              <td>{{ first ? template.name : '' }}</td>
+              <td>{{ slot.slotCode }}</td>
+              <td>
+                @if (slot.allowedComponentTypes) {
+                  <span class="allowed">{{ slot.allowedComponentTypes.join(', ') }}</span>
+                } @else {
+                  <span class="allowed any">any component</span>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td>{{ template.name }}</td>
+              <td colspan="2" class="empty">No slots — nothing can be placed on this template.</td>
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+  }
+</div>

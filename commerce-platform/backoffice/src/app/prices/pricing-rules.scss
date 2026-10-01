@@ -1,0 +1,56 @@
+@use '../backoffice-ui' as ui;
+
+// Shared by the pricing-rules and negotiated-prices pages.
+//
+// Deliberately not a styleUrl onto prices.page.scss: Angular emits a
+// component's styles once per component, so pointing three pages at that
+// 6 kB sheet would ship it three times for the sake of the handful of rules
+// these two actually use.
+
+.head { @include ui.page-head; }
+
+.card { @include ui.card; display: grid; gap: var(--s-3); align-content: start; }
+.card label { @include ui.field; }
+
+.section-head {
+  display: flex; justify-content: space-between; align-items: end;
+  gap: var(--s-3); margin: var(--s-6) 0 var(--s-3);
+}
+
+h2 { font-size: var(--t-base); margin: 0; }
+h3 { font-size: var(--t-sm); margin: var(--s-2) 0 0; color: var(--c-ink-soft); }
+
+.rows { margin-bottom: var(--s-4); overflow-x: auto; }
+.rows table { @include ui.table; }
+
+// Nested band table, inside a rule row or the create form. Indented and quieter
+// than the table around it so a band never reads as a rule in its own right.
+.tiers {
+  @include ui.table;
+  margin: var(--s-2) 0 var(--s-2) var(--s-4);
+  font-size: var(--t-sm);
+}
+
+.row { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: end; }
+.row.two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
+.kind { display: flex; flex-direction: row; align-items: center; gap: var(--s-2); }
+
+.pill { @include ui.pill(success); }
+.pill.danger { @include ui.pill; }
+.actions { white-space: nowrap; }
+
+.btn { @include ui.btn; justify-self: start; }
+.btn.ghost { @include ui.btn(ghost); }
+.btn.ghost.sm { padding: var(--s-1) var(--s-3); font-size: var(--t-xs); }
+
+.hint { color: var(--c-ink-muted); font-size: var(--t-xs); margin: 0; }
+.ok { color: var(--c-success); font-size: var(--t-sm); }
+.error { color: var(--c-danger); font-size: var(--t-sm); }
+.warning { color: var(--c-warning, #8a5a00); font-size: var(--t-sm); margin: 0 0 var(--s-3); }
+
+// Restates what is about to be saved. Quieter than an alert, louder than a
+// hint: it is not a warning, but it is the last thing worth reading.
+.preview-panel {
+  border: 1px solid var(--c-border); border-radius: var(--r-md);
+  padding: var(--s-3); display: grid; gap: var(--s-2);
+}

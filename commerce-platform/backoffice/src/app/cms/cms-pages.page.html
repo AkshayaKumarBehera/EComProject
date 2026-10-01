@@ -1,0 +1,2 @@
+<div class="head"><h1>Content pages</h1><p>Compose storefront pages from ordered slots and components.</p><a class="btn" routerLink="new">New page</a></div>
+<div class="card">@if(loading()){<app-loading-indicator/>}@else{<app-data-grid [columns]="columns" [rows]="pages()" [rowKey]="rowKey" [totalCount]="pages().length" [page]="0" [size]="pages().length||1" [clickableRows]="true" emptyMessage="No content pages yet." (rowClick)="open($event)"/>}</div>

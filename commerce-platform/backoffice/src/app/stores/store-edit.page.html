@@ -383,6 +383,185 @@
         </form>
       </div>
     }
+    @case ('catalog') {
+      <div class="card wide">
+        <div class="section-head"><h2>Catalog</h2></div>
+
+        <!-- The trail is the model: a store carries catalogs, a catalog holds
+             categories, a category holds products, a product has variants.
+             Each crumb goes back up a level. -->
+        <nav class="drill-trail" aria-label="Catalog hierarchy">
+          <button type="button" class="crumb" [class.here]="!openCatalog()"
+                  (click)="openCatalogLevel(null)">{{ code }}</button>
+          @if (openCatalog(); as cat) {
+            <span class="sep" aria-hidden="true">›</span>
+            <button type="button" class="crumb" [class.here]="!openCategory()"
+                    (click)="openCategoryLevel(null)">{{ cat.name }}</button>
+          }
+          @if (openCategory(); as category) {
+            <span class="sep" aria-hidden="true">›</span>
+            <button type="button" class="crumb" [class.here]="!openProduct()"
+                    (click)="openProductLevel(null)">{{ category.name }}</button>
+          }
+          @if (openProduct(); as product) {
+            <span class="sep" aria-hidden="true">›</span>
+            <span class="crumb here">{{ product.name }}</span>
+          }
+        </nav>
+
+        @if (catalogError(); as message) { <p class="error" role="alert">{{ message }}</p> }
+
+        @if (catalogLoading()) {
+          <app-loading-indicator />
+        } @else if (!openCatalog()) {
+          <!-- Level 1: the catalogs this store carries. -->
+          <p class="hint">
+            The catalogs this store carries. A catalog holds the categories, and the
+            categories hold the products — what is <em>live</em> in the store is a separate
+            question, answered on the products below.
+          </p>
+          @if (!catalogs().length) {
+            <p class="empty">This store carries no catalog yet.</p>
+          } @else {
+            <ul class="drill-list">
+              @for (cat of catalogs(); track cat.code) {
+                <li>
+                  <button type="button" class="drill-row" (click)="openCatalogLevel(cat)">
+                    <span class="drill-name">
+                      {{ cat.name }}
+                      <span class="drill-code">{{ cat.code }}</span>
+                    </span>
+                    @if (cat.defaultCatalog) { <span class="pill">DEFAULT</span> }
+                    <span class="drill-meta">
+                      {{ cat.categoryCount }} categories · {{ cat.productCount }} products
+                    </span>
+                    <span class="chev" aria-hidden="true">›</span>
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+        } @else if (!openCategory()) {
+          <!-- Level 2: that catalog's categories, as a tree. -->
+          <p class="hint">Categories in {{ openCatalog()!.name }}. Open one to see its products.</p>
+          @if (!categoryTree().length) {
+            <p class="empty">This catalog holds no categories.</p>
+          } @else {
+            <ul class="drill-list tree">
+              @for (node of flattenedTree(); track node.code) {
+                <li>
+                  <button type="button" class="drill-row" [style.padding-left.px]="12 + node.depth * 22"
+                          (click)="openCategoryLevel(node)">
+                    <span class="drill-name">
+                      {{ node.name }}
+                      <span class="drill-code">{{ node.code }}</span>
+                    </span>
+                    @if (node.status !== 'ACTIVE') { <span class="pill">{{ node.status }}</span> }
+                    <span class="drill-meta">
+                      {{ node.productCount }} {{ node.productCount === 1 ? 'product' : 'products' }}
+                    </span>
+                    <span class="chev" aria-hidden="true">›</span>
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+        } @else if (!openProduct()) {
+          <!-- Level 3: products in that category. -->
+          <p class="hint">
+            Products in {{ openCategory()!.name }}. "Live in store" is this store's own
+            publication — a product can be in the catalog and not yet live.
+          </p>
+          @if (!categoryProducts().length) {
+            <p class="empty">No products in this category.</p>
+          } @else {
+            <ul class="drill-list">
+              @for (row of categoryProducts(); track row.code) {
+                <li>
+                  <span class="drill-row static">
+                    <button type="button" class="drill-name as-link" (click)="openProductLevel(row)">
+                      {{ row.name }}
+                      <span class="drill-code">{{ row.code }}@if (row.brandCode) { · {{ row.brandCode }} }</span>
+                    </button>
+                    <span class="pill" [class.on]="row.liveInStore">
+                      {{ row.liveInStore ? 'LIVE' : 'NOT LIVE' }}
+                    </span>
+                    <span class="drill-meta">
+                      {{ row.variantCount }} {{ row.variantCount === 1 ? 'variant' : 'variants' }}
+                    </span>
+                    <button type="button" class="ghost" [disabled]="busy()"
+                            (click)="setProductLive(row, !row.liveInStore)">
+                      {{ row.liveInStore ? 'Unpublish' : 'Publish' }}
+                    </button>
+                  </span>
+                </li>
+              }
+            </ul>
+          }
+        } @else {
+          <!-- Level 4: that product's variants. -->
+          <p class="hint">Variants of {{ openProduct()!.name }}.</p>
+          @if (!productVariants().length) {
+            <p class="empty">This product has no variants.</p>
+          } @else {
+            <ul class="drill-list">
+              @for (variant of productVariants(); track variant.id) {
+                <li>
+                  <span class="drill-row static">
+                    <span class="drill-name">
+                      {{ variant.sku }}
+                      <span class="drill-code">{{ axisSummary(variant) }}</span>
+                    </span>
+                    <span class="pill">{{ variant.status }}</span>
+                  </span>
+                </li>
+              }
+            </ul>
+          }
+        }
+      </div>
+    }
+    @case ('navigation') {
+      <div class="card wide">
+        <div class="section-head"><h2>Navigation</h2></div>
+        <p class="hint">
+          Which departments this storefront's header carries. Most of it decides itself —
+          a department is in the menu when this store sells something in it, and out when it
+          sells only in another store. Empty departments look alike to that rule, so decide
+          those here; everything else keeps following the catalogue.
+        </p>
+
+        @if (navigationLoading()) {
+          <app-loading-indicator />
+        } @else if (navigation(); as rows) {
+          <table class="grid">
+            <thead>
+              <tr><th>Department</th><th>In this menu</th><th>Why</th><th></th></tr>
+            </thead>
+            <tbody>
+              @for (row of rows; track row.categoryCode) {
+                <tr>
+                  <td><strong>{{ row.name }}</strong><br><span class="hint">{{ row.categoryCode }}</span></td>
+                  <td><span class="pill" [class.danger]="!row.visible">{{ row.visible ? 'YES' : 'NO' }}</span></td>
+                  <td><span class="hint">{{ navigationReason(row) }}</span></td>
+                  <td class="actions">
+                    @if (row.decided !== true) {
+                      <button type="button" class="ghost" (click)="setNavigation(row, 'show')">Always show</button>
+                    }
+                    @if (row.decided !== false) {
+                      <button type="button" class="ghost" (click)="setNavigation(row, 'hide')">Always hide</button>
+                    }
+                    @if (row.decided !== null) {
+                      <button type="button" class="ghost" (click)="setNavigation(row, 'derive')">Follow catalogue</button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      </div>
+    }
     @case ('audit') {
       <div class="card wide">
         <div class="section-head"><h2>Audit</h2></div>

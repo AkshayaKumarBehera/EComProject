@@ -137,3 +137,64 @@ select {
   .row { grid-template-columns: 1fr; }
   .card.wide { max-width: 100%; }
 }
+
+/* ------------------------------------------------------------- catalog drill
+   Store > catalog > category > product > variant. A list of rows per level
+   rather than a data grid: each level is short, the row is the control, and a
+   grid's columns would imply sorting and selection that do not apply here. */
+.drill-trail {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2);
+  margin-bottom: var(--s-4); font-size: var(--t-sm);
+
+  .crumb {
+    font: inherit; background: none; border: 0; padding: 0; cursor: pointer;
+    color: var(--c-accent); text-decoration: underline;
+  }
+  /* The level being shown is where you are, so it is not also a way to get there. */
+  .crumb.here { color: var(--c-ink); text-decoration: none; cursor: default; font-weight: var(--w-semibold); }
+  .sep { color: var(--c-ink-muted); }
+}
+
+.drill-list {
+  list-style: none; margin: 0; padding: 0;
+  display: flex; flex-direction: column; gap: var(--s-1);
+}
+
+.drill-row {
+  width: 100%; display: flex; align-items: center; gap: var(--s-3);
+  padding: var(--s-3) var(--s-4); text-align: left;
+  font: inherit; color: var(--c-ink);
+  background: var(--c-surface-sunk);
+  border: 1px solid var(--c-border); border-radius: var(--radius);
+  cursor: pointer;
+
+  &:hover:not(.static) { border-color: var(--c-accent); }
+  /* A leaf row carries its own controls, so the row itself is not clickable. */
+  &.static { cursor: default; }
+}
+
+.drill-name {
+  flex: 1 1 auto; font-size: var(--t-sm); font-weight: var(--w-medium);
+  display: flex; flex-direction: column; gap: 2px;
+
+  &.as-link {
+    font: inherit; font-weight: var(--w-medium); background: none; border: 0;
+    padding: 0; text-align: left; color: var(--c-accent); cursor: pointer;
+  }
+}
+
+.drill-code { font-size: var(--t-xs); color: var(--c-ink-muted); font-weight: normal; }
+
+.drill-meta {
+  flex: 0 0 auto; font-size: var(--t-xs); color: var(--c-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.chev { flex: 0 0 auto; color: var(--c-ink-muted); }
+
+/* Live in this store reads green; the default pill already reads neutral for
+   everything that is merely in the catalog. */
+.pill.on {
+  background: color-mix(in srgb, var(--c-success) 18%, transparent);
+  color: var(--c-success);
+}

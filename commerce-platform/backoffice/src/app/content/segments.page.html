@@ -1,0 +1,74 @@
+<div class="head">
+  <h1>Segments</h1>
+  <p>Audiences a page version can be targeted at.</p>
+</div>
+
+<div class="card wide">
+  <label class="field">
+    <span>Store</span>
+    <select name="storeId" [(ngModel)]="storeId" (ngModelChange)="load()">
+      @for (store of stores(); track store.id) {
+        <option [value]="store.id">{{ store.code }} — {{ store.name }}</option>
+      }
+    </select>
+  </label>
+
+  <form class="inline-form" (ngSubmit)="create()">
+    <div class="row">
+      <label class="field"><span>Code</span>
+        <input type="text" name="code" [(ngModel)]="code" required placeholder="gulf">
+      </label>
+      <label class="field"><span>Name</span>
+        <input type="text" name="name" [(ngModel)]="name" required placeholder="Gulf shoppers">
+      </label>
+      <label class="field"><span>Type</span>
+        <select name="type" [(ngModel)]="type">
+          <option value="LOCATION">Location</option>
+          <option value="CUSTOMER">Customer</option>
+          <option value="DEVICE">Device</option>
+        </select>
+      </label>
+      @if (type === 'LOCATION') {
+        <label class="field"><span>Countries</span>
+          <input type="text" name="countries" [(ngModel)]="countries" placeholder="AE, SA">
+        </label>
+      }
+      <div class="actions align-end">
+        <button type="submit" class="btn"
+                [disabled]="busy() || !code.trim() || !name.trim()">Add segment</button>
+      </div>
+    </div>
+    @if (type !== 'LOCATION') {
+      <p class="empty">
+        {{ type | lowercase }} segments are not evaluated when a page is served yet — a version
+        targeted at one is withheld rather than shown to everyone.
+      </p>
+    }
+  </form>
+
+  @if (loading()) {
+    <app-loading-indicator />
+  } @else if (segments().length === 0) {
+    <p class="empty">No segments for this store yet.</p>
+  } @else {
+    <table class="mini-table">
+      <thead><tr><th>Code</th><th>Name</th><th>Type</th><th>Rule</th><th>Status</th></tr></thead>
+      <tbody>
+        @for (segment of segments(); track segment.id) {
+          <tr>
+            <td>{{ segment.code }}</td>
+            <td>{{ segment.name }}</td>
+            <td>
+              {{ segment.type }}
+              @if (notEvaluated(segment)) {
+                <span class="pill inactive">not evaluated</span>
+              }
+            </td>
+            <td>{{ describe(segment) }}</td>
+            <td><span class="pill" [class.inactive]="segment.status !== 'ACTIVE'">{{ segment.status }}</span></td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  }
+</div>

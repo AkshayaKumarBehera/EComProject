@@ -1,0 +1,159 @@
+<div class="head">
+  <h1>Menus</h1>
+  <p>Header, footer and mega-menu trees. A menu is served only once published.</p>
+</div>
+
+<div class="card wide">
+  <label class="field">
+    <span>Store</span>
+    <select name="storeId" [(ngModel)]="storeId" (ngModelChange)="loadMenus()">
+      @for (store of stores(); track store.id) {
+        <option [value]="store.id">{{ store.code }} — {{ store.name }}</option>
+      }
+    </select>
+  </label>
+
+  <form class="inline-form" (ngSubmit)="createMenu()">
+    <div class="row">
+      <label class="field"><span>Code</span>
+        <input type="text" name="newCode" [(ngModel)]="newCode" required placeholder="main">
+      </label>
+      <label class="field"><span>Name</span>
+        <input type="text" name="newName" [(ngModel)]="newName" required placeholder="Main menu">
+      </label>
+      <label class="field"><span>Location</span>
+        <select name="newLocation" [(ngModel)]="newLocation">
+          @for (location of locations; track location) {
+            <option [value]="location">{{ location }}</option>
+          }
+        </select>
+      </label>
+      <div class="actions align-end">
+        <button type="submit" class="btn"
+                [disabled]="busy() || !newCode.trim() || !newName.trim()">Add menu</button>
+      </div>
+    </div>
+  </form>
+
+  @if (loading()) {
+    <app-loading-indicator />
+  } @else if (menus().length === 0) {
+    <p class="empty">No menus for this store yet.</p>
+  } @else {
+    <table class="mini-table">
+      <thead><tr><th>Code</th><th>Name</th><th>Where</th><th>Status</th><th>Items</th><th></th></tr></thead>
+      <tbody>
+        @for (menu of menus(); track menu.id) {
+          <tr>
+            <td>
+              <button type="button" class="link" (click)="open(menu)">{{ menu.code }}</button>
+            </td>
+            <td>{{ menu.name }}</td>
+            <td>{{ menu.location }}</td>
+            <td><span class="pill" [class.inactive]="menu.status !== 'PUBLISHED'">{{ menu.status }}</span></td>
+            <td>{{ menu.items.length }}</td>
+            <td class="row-actions">
+              @if (menu.status !== 'PUBLISHED') {
+                <button type="button" class="link" [disabled]="busy()"
+                        (click)="setStatus(menu, 'PUBLISHED')">Publish</button>
+              } @else {
+                <button type="button" class="link" [disabled]="busy()"
+                        (click)="setStatus(menu, 'DRAFT')">Unpublish</button>
+              }
+            </td>
+          </tr>
+
+          @if (selected()?.id === menu.id) {
+            <tr class="detail-row">
+              <td colspan="6">
+                <h3>Items</h3>
+                @if (menu.location === 'HEADER') {
+                  <p class="slot-note">
+                    Published into the header, this replaces the navigation the
+                    storefront derives from its catalogue.
+                  </p>
+                }
+                @if (unrenderable(menu); as unlinked) {
+                  @if (unlinked.length) {
+                    <p class="warn" role="status">
+                      The storefront has no page route yet, so
+                      {{ unlinked.join(', ') }}
+                      {{ unlinked.length === 1 ? 'shows' : 'show' }} as plain text
+                      rather than a link. Point {{ unlinked.length === 1 ? 'it' : 'them' }}
+                      at a category or a URL to make {{ unlinked.length === 1 ? 'it' : 'them' }}
+                      clickable.
+                    </p>
+                  }
+                }
+                @if (menu.items.length === 0) {
+                  <p class="empty">Nothing in this menu yet.</p>
+                } @else {
+                  <table class="mini-table">
+                    <thead><tr><th>Label</th><th>Links to</th><th></th><th></th></tr></thead>
+                    <tbody>
+                      @for (item of flatten(menu); track item.id) {
+                        <tr [class.switched-off]="!item.active">
+                          <td [style.padding-left.px]="12 + item.depth * 20">
+                            {{ item.title || '(untitled)' }}
+                          </td>
+                          <td>
+                            <span class="type">{{ item.linkType }}</span>
+                            {{ item.target || '—' }}
+                          </td>
+                          <td class="row-actions">
+                            <button type="button" class="link" [disabled]="busy()"
+                                    (click)="toggleActive(menu, item)">
+                              {{ item.active ? 'Switch off' : 'Switch on' }}
+                            </button>
+                          </td>
+                          <td>
+                            <button type="button" class="link danger-link" [disabled]="busy()"
+                                    (click)="removeItem(menu, item.id)">Remove</button>
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                }
+
+                <form class="inline-form" (ngSubmit)="addItem(menu)">
+                  <div class="row">
+                    <label class="field"><span>Links to</span>
+                      <select name="itemType" [(ngModel)]="itemType">
+                        <option value="CATEGORY">Category</option>
+                        <option value="PAGE">CMS page</option>
+                        <option value="URL">URL</option>
+                        <option value="NONE">Heading only</option>
+                      </select>
+                    </label>
+                    @if (itemType !== 'NONE') {
+                      <label class="field">
+                        <span>{{ itemType === 'URL' ? 'URL' : 'Code' }}</span>
+                        <input type="text" name="itemTarget" [(ngModel)]="itemTarget"
+                               [placeholder]="itemType === 'URL' ? 'https://… or /in/c/sale' : 'women'">
+                      </label>
+                    }
+                    <label class="field"><span>Label</span>
+                      <input type="text" name="itemTitle" [(ngModel)]="itemTitle" placeholder="Women">
+                    </label>
+                    <label class="field"><span>Under</span>
+                      <select name="itemParentId" [(ngModel)]="itemParentId">
+                        <option value="">Top level</option>
+                        @for (item of flatten(menu); track item.id) {
+                          <option [value]="item.id">{{ item.title || item.target }}</option>
+                        }
+                      </select>
+                    </label>
+                    <div class="actions align-end">
+                      <button type="submit" class="btn" [disabled]="busy()">Add item</button>
+                    </div>
+                  </div>
+                </form>
+              </td>
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+  }
+</div>
