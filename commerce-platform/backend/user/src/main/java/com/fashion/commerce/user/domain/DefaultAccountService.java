@@ -1,5 +1,7 @@
 package com.fashion.commerce.user.domain;
 
+import com.fashion.commerce.shared.geo.AddressRules;
+import com.fashion.commerce.shared.geo.RegionDirectory;
 import com.fashion.commerce.user.api.*;
 import com.fashion.commerce.user.persistence.AddressRepository;
 import com.fashion.commerce.user.persistence.CustomerRepository;
@@ -17,10 +19,13 @@ class DefaultAccountService implements AccountService {
     private final AddressRepository addresses;
     private final org.springframework.security.crypto.password.PasswordEncoder passwords;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private final RegionDirectory regions;
 
     DefaultAccountService(CustomerRepository customers, AddressRepository addresses,
                           org.springframework.security.crypto.password.PasswordEncoder passwords,
-                          org.springframework.jdbc.core.JdbcTemplate jdbc) {
+                          org.springframework.jdbc.core.JdbcTemplate jdbc,
+                          RegionDirectory regions) {
+        this.regions = regions;
         this.customers = customers;
         this.addresses = addresses;
         this.passwords = passwords;
@@ -121,8 +126,9 @@ class DefaultAccountService implements AccountService {
         Customer customer = require(customerId);
 
         Address address = new Address(customerId, command.recipientName(), command.phone(),
-            command.line1(), command.city(), command.state(), command.postalCode())
-            .label(command.label()).line2(command.line2()).landmark(command.landmark());
+            command.line1(), command.city(), stateOf(command), command.postalCode())
+            .label(command.label()).line2(command.line2()).landmark(command.landmark())
+            .country(command.country());
         Address saved = addresses.save(address);
 
         // The first address becomes the default for both: a customer with exactly
@@ -141,8 +147,8 @@ class DefaultAccountService implements AccountService {
     public AddressView updateAddress(UUID customerId, UUID addressId, AddressCommand command) {
         Address address = requireOwned(customerId, addressId);
         address.update(command.recipientName(), command.phone(), command.line1(),
-            command.line2(), command.landmark(), command.city(), command.state(),
-            command.postalCode());
+            command.line2(), command.landmark(), command.city(), stateOf(command),
+            command.postalCode(), command.country());
         return toView(address, require(customerId));
     }
 
@@ -206,5 +212,20 @@ class DefaultAccountService implements AccountService {
             a.getPostalCode(), a.getCountry(),
             a.getId().equals(c.getDefaultShippingAddressId()),
             a.getId().equals(c.getDefaultBillingAddressId()));
+    }
+
+    /**
+     * The state as stored: outside India, a region from the country's list is
+     * stored by its name ("New York" for "NY"), so the book reads the same
+     * whichever the form sent, and checkout resolves it back to the code tax
+     * rates use. A country with no list keeps what was typed.
+     */
+    private String stateOf(AddressCommand command) {
+        if (AddressRules.INDIA.equals(command.country())
+                || !regions.hasRegions(command.country())) {
+            return command.state();
+        }
+        return regions.require(command.country(), command.state(), "address.region")
+            .map(RegionDirectory.Region::name).orElse("");
     }
 }

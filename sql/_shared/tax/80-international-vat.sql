@@ -20,8 +20,11 @@
 --        national number would be wrong almost everywhere.
 --   CA — GST 5% plus a provincial tax that takes the total to 5–15%. Same
 --        problem.
--- Both need a rate per region, entered once tax advice says which states and
--- provinces the business is registered in.
+-- Both take a rate per state or province instead: Backoffice → Base Store →
+-- Tax, choose the country, then the state in "Applies in" (the list is
+-- country_region, V67). Enter them once tax advice says which states and
+-- provinces the business is registered in; until then those orders are
+-- taxed at 0%, and the Tax tab says so.
 -- gst-exempt stays exempt everywhere.
 
 BEGIN;

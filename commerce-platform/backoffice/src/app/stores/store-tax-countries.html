@@ -28,6 +28,13 @@
           {{ selected() }}, so {{ untaxed() === 1 ? 'it is' : 'they are' }} taxed at 0% here.
         </p>
       }
+      @if (regionalOnly()) {
+        <p class="hint" role="status">
+          {{ regionalOnly() }} tax class{{ regionalOnly() === 1 ? ' is' : 'es are' }} taxed only in
+          the {{ regionalOnly() === 1 ? 'region' : 'regions' }} listed; deliveries to any other
+          region of {{ selected() }} are taxed at 0%.
+        </p>
+      }
       <table class="grid">
         <thead>
           <tr><th>Tax class</th><th>Applies in {{ selected() }}</th><th>Platform rate</th></tr>
@@ -76,13 +83,22 @@
           <input type="number" name="newRate" min="0" max="99.999999" step="0.001"
                  [(ngModel)]="newRate" placeholder="18">
         </label>
-        <label>Region (optional)
-          <input name="newRegion" [(ngModel)]="newRegion" placeholder="state code">
-        </label>
+        @if (regions().length) {
+          <label>Applies in
+            <select name="newRegion" [(ngModel)]="newRegion">
+              <option value="">All of {{ selected() }}</option>
+              @for (r of regions(); track r.code) {
+                <option [value]="r.code">{{ r.name }}</option>
+              }
+            </select>
+          </label>
+        }
         <label>Above item value (optional)
           <input type="number" name="newFrom" min="0" step="0.01" [(ngModel)]="newFrom" placeholder="1000">
         </label>
-        <button type="submit" class="btn" [disabled]="busy()">Add store rate for {{ selected() }}</button>
+        <button type="submit" class="btn" [disabled]="busy()">
+          Add store rate for {{ newRegion ? regionName(newRegion) : selected() }}
+        </button>
       </form>
     }
   }

@@ -45,6 +45,9 @@ export interface AddressInput {
   readonly line2: string | null;
   readonly landmark: string | null;
   readonly city: string;
+  /** Outside India: the state, province or emirate — a code from the country's list. */
   readonly state: string;
   readonly postalCode: string;
+  /** ISO country code; India when absent, as every client sent before it existed. */
+  readonly country?: string;
 }

@@ -213,7 +213,17 @@ public class DeliveryDirectory {
      * @param reason why COD is off for this cart, or null when it is on.
      */
     public record CodPolicy(boolean enabled, BigDecimal surcharge, BigDecimal maxOrderValue,
-                            String currency, String reason) {}
+                            String currency, String reason) {
+
+        /** The cap as a customer reads it: "10,000 INR", not "10000.0000". */
+        public String maxOrderValueLabel() {
+            if (maxOrderValue == null) return null;
+            String amount = new java.text.DecimalFormat("#,##0.##",
+                java.text.DecimalFormatSymbols.getInstance(java.util.Locale.ENGLISH))
+                .format(maxOrderValue);
+            return currency == null ? amount : amount + " " + currency;
+        }
+    }
 
     /** The store's own policy, before any cart has a currency or country. */
     public CodPolicy codPolicy(UUID storeId) {

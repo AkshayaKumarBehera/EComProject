@@ -5,6 +5,7 @@ import com.fashion.commerce.delivery.api.StoreDeliveryAdminService;
 import com.fashion.commerce.delivery.api.StoreDeliveryAdminService.CountryMethod;
 import com.fashion.commerce.delivery.api.StoreDeliveryAdminService.Rung;
 import com.fashion.commerce.delivery.api.StoreDeliveryAdminService.StoreCountry;
+import com.fashion.commerce.shared.geo.RegionDirectory;
 import com.fashion.commerce.tax.api.StoreTaxAdminService;
 import com.fashion.commerce.tax.api.StoreTaxAdminService.ClassRates;
 import jakarta.validation.Valid;
@@ -31,18 +32,27 @@ class StoreCountryConfigurationController {
     private final StoreDeliveryAdminService delivery;
     private final StoreTaxAdminService tax;
     private final StoreCountryConfigurationService operations;
+    private final RegionDirectory regions;
 
     StoreCountryConfigurationController(StoreDeliveryAdminService delivery,
                                         StoreTaxAdminService tax,
-                                        StoreCountryConfigurationService operations) {
+                                        StoreCountryConfigurationService operations,
+                                        RegionDirectory regions) {
         this.delivery = delivery;
         this.tax = tax;
         this.operations = operations;
+        this.regions = regions;
     }
 
     @GetMapping
     List<StoreCountry> countries(@PathVariable UUID storeId) {
         return delivery.countriesFor(storeId);
+    }
+
+    /** The states or provinces a regional tax rate can be set for; empty when none. */
+    @GetMapping("/{country}/regions")
+    List<RegionDirectory.Region> regions(@PathVariable UUID storeId, @PathVariable String country) {
+        return regions.regionsOf(country);
     }
 
     // ---------------------------------------------------------------- shipping

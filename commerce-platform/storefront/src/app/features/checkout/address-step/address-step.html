@@ -157,12 +157,24 @@
             {{ format().regionLabel }}
             @if (!format().regionRequired) { <span class="opt">(optional)</span> }
           </label>
-          <input id="shipRegion" name="shipRegion" maxlength="80"
-                 autocomplete="address-level1" [required]="format().regionRequired">
+          @if (regions().length) {
+            <!-- From the country's list: a regional tax rate applies only to
+                 the region it names, so this is a choice, not typed text. -->
+            <select id="shipRegion" name="shipRegion" autocomplete="address-level1"
+                    [required]="format().regionRequired">
+              <option value="">Choose…</option>
+              @for (region of regions(); track region.code) {
+                <option [value]="region.code">{{ region.name }}</option>
+              }
+            </select>
+          } @else {
+            <input id="shipRegion" name="shipRegion" maxlength="80"
+                   autocomplete="address-level1" [required]="format().regionRequired">
+          }
         </p>
       }
 
-      @if (auth.isSignedIn() && domestic()) {
+      @if (auth.isSignedIn()) {
         <p class="field">
           <label for="label">Address nickname <span class="opt">(optional)</span></label>
           <input id="label" name="label" placeholder="Home, Office">

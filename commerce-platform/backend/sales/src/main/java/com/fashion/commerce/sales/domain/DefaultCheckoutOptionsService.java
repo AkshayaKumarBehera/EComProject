@@ -93,7 +93,7 @@ class DefaultCheckoutOptionsService implements CheckoutOptionsService {
             if (policy.maxOrderValue() != null
                     && cart.getSubtotal().compareTo(policy.maxOrderValue()) > 0) {
                 unavailable = "Cash on delivery is not available above %s"
-                    .formatted(policy.maxOrderValue());
+                    .formatted(policy.maxOrderValueLabel());
             }
             // Returned even when unavailable, with the reason: a silently missing
             // COD option is the single most common support question in Indian

@@ -91,6 +91,7 @@ FILES=(
   electronics/store/14-delivery.sql
   electronics/tax/15-tax-class.sql
   electronics/store/16-gst-and-merchant.sql
+  electronics/store/17-cod.sql
   electronics/catalog/20-brand-and-categories.sql
   electronics/catalog/21-products.sql
   electronics/catalog/22-publishing.sql

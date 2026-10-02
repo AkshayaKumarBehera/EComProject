@@ -30,7 +30,7 @@ class OrderController {
         @NotNull UUID cartId,
         @NotBlank String recipientName,
         // Phone, PIN and state formats depend on the country, so they are checked
-        // by ShippingAddressRules at placement rather than by fixed patterns here.
+        // by AddressRules at placement rather than by fixed patterns here.
         @NotBlank @Size(max = 20) String phone,
         @NotBlank @Size(max = 200) String line1,
         @Size(max = 200) String line2,

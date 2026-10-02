@@ -29,6 +29,7 @@ const makeApi = () => ({
   setAvailability: vi.fn().mockResolvedValue(undefined),
   replaceRates: vi.fn().mockResolvedValue(undefined),
   tax: vi.fn().mockResolvedValue([] as ClassRates[]),
+  regions: vi.fn().mockResolvedValue([]),
   addTaxRate: vi.fn().mockResolvedValue(undefined),
   removeTaxRate: vi.fn().mockResolvedValue(undefined),
 });
@@ -199,5 +200,54 @@ describe('tax rates per country', () => {
     await c['addRate']();
 
     expect(api.addTaxRate).not.toHaveBeenCalled();
+  });
+
+  describe('by state or province', () => {
+    const US = [{ country: 'US', currency: 'USD', marketCode: 'US' }];
+    const STATES = [{ code: 'NY', name: 'New York' }, { code: 'OR', name: 'Oregon' }];
+
+    it('offers the country\'s states as a list, not free text', async () => {
+      api.countries.mockResolvedValue(US);
+      api.regions.mockResolvedValue(STATES);
+      api.tax.mockResolvedValue([klass({ source: 'NONE', effective: [], platformRates: [] })]);
+      const f = await render(StoreTaxCountriesComponent);
+
+      const select = f.nativeElement.querySelector('select[name="newRegion"]') as HTMLSelectElement;
+      expect(select).not.toBeNull();
+      expect([...select.options].map(o => o.value)).toEqual(['', 'NY', 'OR']);
+      expect(api.regions).toHaveBeenCalledWith('store-1', 'US');
+    });
+
+    it('sends the chosen state\'s code', async () => {
+      api.countries.mockResolvedValue(US);
+      api.regions.mockResolvedValue(STATES);
+      api.tax.mockResolvedValue([klass()]);
+      const f = await render(StoreTaxCountriesComponent);
+      const c = instance(f);
+      c['newClass'] = 'goods';
+      c['newRate'] = '8.875';
+      c['newRegion'] = 'NY';
+      await c['addRate']();
+
+      expect(api.addTaxRate).toHaveBeenCalledWith('store-1', 'US', 'goods', 8.875, 'NY', null);
+    });
+
+    it('names the state a rate applies in, and says other states are untaxed', async () => {
+      api.countries.mockResolvedValue(US);
+      api.regions.mockResolvedValue(STATES);
+      const ny = { id: 's1', region: 'NY', ratePercent: 8.875, minItemValue: null, storeOwned: true };
+      api.tax.mockResolvedValue([klass({ source: 'STORE', effective: [ny], platformRates: [] })]);
+      const f = await render(StoreTaxCountriesComponent);
+
+      expect(text(f)).toContain('New York (NY) only');
+      expect(text(f)).toContain('any other region of US are taxed at 0%');
+    });
+
+    it('offers no region for a country without them', async () => {
+      api.tax.mockResolvedValue([klass()]);
+      const f = await render(StoreTaxCountriesComponent);
+
+      expect(f.nativeElement.querySelector('[name="newRegion"]')).toBeNull();
+    });
   });
 });

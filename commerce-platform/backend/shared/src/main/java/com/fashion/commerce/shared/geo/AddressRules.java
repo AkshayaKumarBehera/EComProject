@@ -1,4 +1,4 @@
-package com.fashion.commerce.sales.domain;
+package com.fashion.commerce.shared.geo;
 
 import com.fashion.commerce.shared.error.BusinessException;
 
@@ -17,13 +17,16 @@ import java.util.regex.Pattern;
  * Kolkata address.
  *
  * <p>Countries this platform does not sell to yet fall back to a loose shape
- * rather than being refused: the cart-country check already stops an address
- * from a country the cart was not priced for, so the fallback only ever applies
- * to a market someone deliberately opened.
+ * rather than being refused: the cart-country check already stops an order to a
+ * country the cart was not priced for, so the fallback only ever applies to a
+ * market someone deliberately opened.
+ *
+ * <p>Format only. Whether a region is one this country actually has is
+ * {@link RegionDirectory}'s question, because it needs the database.
  */
-final class ShippingAddressRules {
+public final class AddressRules {
 
-    static final String INDIA = "IN";
+    public static final String INDIA = "IN";
 
     private static final Pattern IN_PHONE = Pattern.compile("^[6-9][0-9]{9}$");
     private static final Pattern IN_PIN = Pattern.compile("^[1-9][0-9]{5}$");
@@ -45,13 +48,13 @@ final class ShippingAddressRules {
     /** The UAE has no postcodes; asking for one makes customers invent "00000". */
     private static final Set<String> NO_POSTCODE = Set.of("AE");
 
-    /** Carriers cannot route a parcel in these without the state or province. */
-    private static final Set<String> REGION_REQUIRED = Set.of("US", "CA", "AU");
+    /** Carriers cannot route a parcel in these without the state, province or emirate. */
+    private static final Set<String> REGION_REQUIRED = Set.of("US", "CA", "AU", "AE");
 
-    private ShippingAddressRules() {}
+    private AddressRules() {}
 
     /** Normalises an ISO country code, defaulting to India for clients that predate it. */
-    static String countryOf(String shipCountry) {
+    public static String countryOf(String shipCountry) {
         return shipCountry == null || shipCountry.isBlank()
             ? INDIA : shipCountry.trim().toUpperCase(Locale.ROOT);
     }
@@ -62,7 +65,7 @@ final class ShippingAddressRules {
      * <p>400 rather than 422: these are malformed input, the same class of error
      * the request's own bean validation reports.
      */
-    static void validate(String country, String phone, String postalCode,
+    public static void validate(String country, String phone, String postalCode,
                          String shipStateCode, String region) {
         if (INDIA.equals(country)) {
             require(phone != null && IN_PHONE.matcher(phone).matches(), "order.address.phone",

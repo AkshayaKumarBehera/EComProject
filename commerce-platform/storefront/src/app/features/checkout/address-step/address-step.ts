@@ -1,10 +1,11 @@
-import { Component, ChangeDetectionStrategy, inject, signal, output, afterNextRender, computed } from '@angular/core';
+import { Component, ChangeDetectionStrategy, inject, signal, output, afterNextRender, computed, effect } from '@angular/core';
 import { CommerceContextService } from '../../../core/commerce-context';
+import { Region, RegionsService } from '../../../core/regions';
 import { AuthStore } from '../../user/auth.store';
 import { UserApi } from '../../user/user.api';
 import { Address } from '../../user/user.models';
 import { INDIAN_STATES, ShippingAddress } from '../checkout.models';
-import { addressFormatFor, countryName } from '../address-formats';
+import { addressFormatFor, countryName } from '../../../core/address-formats';
 
 /**
  * Step one: where the parcel goes.
@@ -39,6 +40,15 @@ export class AddressStepComponent {
   protected readonly countryName = computed(() => countryName(this.country()));
   protected readonly format = computed(() => addressFormatFor(this.country()));
 
+  private readonly regionLists = inject(RegionsService);
+  /**
+   * The country's states or provinces. A list rather than free text, because
+   * a regional tax rate applies only to the region it names, and "N.Y." names
+   * nothing. Empty for a country without regions, where the field is optional
+   * text (a UK county, say).
+   */
+  protected readonly regions = signal<readonly Region[]>([]);
+
   protected readonly states = INDIAN_STATES;
   private readonly book = signal<readonly Address[]>([]);
   /** Only addresses in this cart's country: any other would be refused at placement. */
@@ -51,6 +61,13 @@ export class AddressStepComponent {
 
   constructor() {
     afterNextRender(() => { if (this.auth.isSignedIn()) void this.load(); });
+    effect(() => {
+      const country = this.country();
+      if (country === 'IN') { this.regions.set([]); return; }
+      void this.regionLists.regionsOf(country).then(list => {
+        if (this.country() === country) this.regions.set(list);
+      });
+    });
   }
 
   private async load(): Promise<void> {
@@ -124,18 +141,20 @@ export class AddressStepComponent {
     };
 
     // Saving to the address book is a convenience, not a precondition. If it
-    // fails, the order still goes to the address they just typed. The address
-    // book holds Indian addresses only (PIN and GST state), so an address
-    // abroad is used for this order without being saved.
-    if (this.auth.isSignedIn() && this.domestic()) {
+    // fails, the order still goes to the address they just typed.
+    if (this.auth.isSignedIn()) {
       this.saving.set(true);
       try {
         const stored = await this.users.addAddress({
           label: field('label') || null,
           recipientName: address.recipientName, phone: address.phone,
           line1: address.line1, line2: address.line2, landmark: null,
-          city: address.city, state: this.stateNameFor(address.shipStateCode ?? ''),
-          postalCode: address.postalCode,
+          city: address.city,
+          // India stores the state's name; elsewhere the region code, which
+          // the server stores by name too.
+          state: this.domestic() ? this.stateNameFor(address.shipStateCode ?? '')
+                                 : address.shipRegion ?? '',
+          postalCode: address.postalCode, country: this.country(),
         });
         // A separate call, so failing it does not lose the address itself.
         if (checked('makeDefault')) {

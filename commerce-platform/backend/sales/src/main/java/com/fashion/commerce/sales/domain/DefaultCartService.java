@@ -285,7 +285,7 @@ class DefaultCartService implements CartService {
             if (policy.maxOrderValue() != null
                     && cart.getSubtotal().compareTo(policy.maxOrderValue()) > 0) {
                 throw BusinessException.unprocessable("cart.cod_over_limit",
-                    "Cash on delivery is not available above %s".formatted(policy.maxOrderValue()));
+                    "Cash on delivery is not available above %s".formatted(policy.maxOrderValueLabel()));
             }
         }
 

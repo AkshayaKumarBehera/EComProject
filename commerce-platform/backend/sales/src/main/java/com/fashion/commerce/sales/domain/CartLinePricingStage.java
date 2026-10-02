@@ -4,6 +4,7 @@ import com.fashion.commerce.catalog.api.ProductQueryService;
 import com.fashion.commerce.catalog.api.VariantSummary;
 import com.fashion.commerce.pricing.api.*;
 import com.fashion.commerce.shared.error.BusinessException;
+import com.fashion.commerce.shared.geo.RegionDirectory;
 import com.fashion.commerce.shared.money.Money;
 import com.fashion.commerce.tax.api.TaxBreakdown;
 import com.fashion.commerce.tax.api.TaxCalculator;
@@ -31,15 +32,17 @@ class CartLinePricingStage {
     private final PricingContextFactory pricingContexts;
     private final TaxCalculator tax;
     private final JdbcTemplate jdbc;
+    private final RegionDirectory regions;
 
     CartLinePricingStage(ProductQueryService products, PricingService prices,
                          PricingContextFactory pricingContexts, TaxCalculator tax,
-                         JdbcTemplate jdbc) {
+                         JdbcTemplate jdbc, RegionDirectory regions) {
         this.products = products;
         this.prices = prices;
         this.pricingContexts = pricingContexts;
         this.tax = tax;
         this.jdbc = jdbc;
+        this.regions = regions;
     }
 
     /** Subtotal and tax for the whole cart, with each line's figures written onto it. */
@@ -115,7 +118,7 @@ class CartLinePricingStage {
         if (cart.getDeliveryAddressId() != null) {
             List<TaxCalculator.Destination> found = jdbc.query(
                 "SELECT country, state FROM address WHERE id = ?",
-                (rs, n) -> new TaxCalculator.Destination(rs.getString("country"), rs.getString("state")),
+                (rs, n) -> destination(rs.getString("country"), rs.getString("state")),
                 cart.getDeliveryAddressId());
             if (!found.isEmpty()) return found.get(0);
         }
@@ -128,7 +131,19 @@ class CartLinePricingStage {
         String country = cart.getCountry() != null ? cart.getCountry() : storeCountry(cart);
         return country == null
             ? TaxCalculator.Destination.UNKNOWN
-            : new TaxCalculator.Destination(country, null);
+            // The region of an inline address, once placement has recorded it.
+            : new TaxCalculator.Destination(country, cart.getShipRegion());
+    }
+
+    /**
+     * An address's destination, its state resolved to the region code tax rates
+     * are keyed on. A saved address holds the state's name ("New York"); a rate
+     * holds its code ("NY"). An unrecognised state is no region at all, so only
+     * country-wide rates apply — never a guess.
+     */
+    private TaxCalculator.Destination destination(String country, String state) {
+        return new TaxCalculator.Destination(country,
+            regions.resolve(country, state).map(RegionDirectory.Region::code).orElse(null));
     }
 
     private String storeCountry(Cart cart) {

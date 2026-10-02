@@ -1,6 +1,8 @@
 package com.fashion.commerce.sales.domain;
 
 import com.fashion.commerce.delivery.api.DeliveryDirectory;
+import com.fashion.commerce.shared.geo.AddressRules;
+import com.fashion.commerce.shared.geo.RegionDirectory;
 import com.fashion.commerce.billing.api.InvoiceNumberService;
 import com.fashion.commerce.catalog.api.ProductQueryService;
 import com.fashion.commerce.catalog.api.VariantSummary;
@@ -48,13 +50,15 @@ class DefaultOrderPlacementService implements OrderPlacementService {
     private final CartCalculationService calculation;
     private final JdbcTemplate jdbc;
     private final DeliveryDirectory delivery;
+    private final RegionDirectory regions;
 
     DefaultOrderPlacementService(CartRepository carts, CustomerOrderRepository orders,
                                  ProductQueryService products, InventoryService inventory,
                                  WarehouseDirectory warehouses, InvoiceNumberService invoiceNumbers,
                                  OutboxWriter outbox, JdbcTemplate jdbc,
                                  PaymentEligibilityService paymentEligibility,
-                                 CartCalculationService calculation, DeliveryDirectory delivery) {
+                                 CartCalculationService calculation, DeliveryDirectory delivery,
+                                 RegionDirectory regions) {
         this.carts = carts;
         this.orders = orders;
         this.products = products;
@@ -66,6 +70,7 @@ class DefaultOrderPlacementService implements OrderPlacementService {
         this.calculation = calculation;
         this.jdbc = jdbc;
         this.delivery = delivery;
+        this.regions = regions;
     }
 
     @Override
@@ -91,7 +96,7 @@ class DefaultOrderPlacementService implements OrderPlacementService {
         // The cart was priced, taxed and quoted delivery for one country. An
         // address anywhere else would ship at the wrong price under the wrong
         // tax, so it is refused before anything is calculated or reserved.
-        String shipCountry = ShippingAddressRules.countryOf(command.shipCountry());
+        String shipCountry = AddressRules.countryOf(command.shipCountry());
         String cartCountry = cart.getCountry() != null ? cart.getCountry() : storeCountry(cart);
         if (!shipCountry.equalsIgnoreCase(cartCountry)) {
             throw BusinessException.unprocessable("order.address_country_mismatch",
@@ -99,8 +104,17 @@ class DefaultOrderPlacementService implements OrderPlacementService {
                     .formatted(cartCountry, shipCountry)
                 + "shop to deliver there, so prices, tax and delivery are quoted for it.");
         }
-        ShippingAddressRules.validate(shipCountry, command.phone(), command.postalCode(),
+        AddressRules.validate(shipCountry, command.phone(), command.postalCode(),
             command.shipStateCode(), command.shipRegion());
+        boolean domestic = AddressRules.INDIA.equals(shipCountry);
+        // Outside India a country with a region list must be given one of its
+        // regions; one without keeps whatever the customer typed, for the label.
+        Optional<RegionDirectory.Region> region = !domestic && regions.hasRegions(shipCountry)
+            ? regions.require(shipCountry, command.shipRegion(), "order.address.region")
+            : Optional.empty();
+        // Taxed where the parcel lands. India's regions are its GST state codes.
+        cart.deliverToRegion(domestic ? command.shipStateCode()
+            : region.map(RegionDirectory.Region::code).orElse(null));
         requireCodAllowed(cart, cartCountry);
 
         // A calculated flag proves that no cart mutation followed the previous
@@ -144,10 +158,10 @@ class DefaultOrderPlacementService implements OrderPlacementService {
         WarehouseRef origin = "PICKUP".equals(command.fulfilmentType())
             ? choosePickupOrigin(cart, command.pickupWarehouseId())
             : chooseOrigin(cart);
-        boolean domestic = ShippingAddressRules.INDIA.equals(shipCountry);
         String stateName = domestic
             ? stateNameFor(command.shipStateCode())
-            : command.shipRegion() == null ? "" : command.shipRegion().trim();
+            : region.map(RegionDirectory.Region::name)
+                .orElse(command.shipRegion() == null ? "" : command.shipRegion().trim());
 
         CustomerOrder order = new CustomerOrder(nextOrderNumber(), cart.getStoreId(),
             cart.getCurrency(), "en-IN");

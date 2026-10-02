@@ -40,6 +40,12 @@ export interface TaxRateView {
   readonly storeOwned: boolean;
 }
 
+/** A state, province or emirate from the platform's region list. */
+export interface CountryRegion {
+  readonly code: string;
+  readonly name: string;
+}
+
 /** Mirrors `StoreTaxAdminService.ClassRates`. */
 export interface ClassRates {
   readonly taxClassCode: string;
@@ -78,6 +84,12 @@ export class StoreCountryApi {
                rungs: readonly Rung[]): Promise<void> {
     return firstValueFrom(this.http.put<void>(
       `${this.base(storeId)}/${country}/delivery/${modeCode}/rates`, { currency, rungs }));
+  }
+
+  /** The regions a regional rate can name in this country; empty when it has none. */
+  regions(storeId: string, country: string): Promise<readonly CountryRegion[]> {
+    return firstValueFrom(
+      this.http.get<readonly CountryRegion[]>(`${this.base(storeId)}/${country}/regions`));
   }
 
   tax(storeId: string, country: string): Promise<readonly ClassRates[]> {
