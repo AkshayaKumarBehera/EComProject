@@ -3,7 +3,7 @@ import { provideZonelessChangeDetection, Component } from '@angular/core';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideLocationMocks } from '@angular/common/testing';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { SearchBoxComponent } from './search-box';
 import { SearchApi, Suggestion } from '../../features/search/search.api';
 import { adoptTestStore } from '../../core/store-context.fixture';
@@ -76,6 +76,11 @@ describe('search box', () => {
     vi.useFakeTimers();
     api = { suggest: vi.fn(async () => suggestions()) };
   });
+
+  // Spec files share one environment per worker (isolate is false), so fake
+  // timers left on here hang every later spec that awaits a real timer — on
+  // CI's two cores, that was most of the suite.
+  afterEach(() => { vi.useRealTimers(); });
 
   it('says nothing until there is enough to match on', async () => {
     const harness = await open();
