@@ -72,6 +72,8 @@ public class Cart extends BaseEntity {
     @Column(name = "grand_total",    nullable = false) private BigDecimal grandTotal    = BigDecimal.ZERO;
 
     @Column(name = "delivery_address_id")                    private UUID deliveryAddressId;
+    /** Region code (country_region) of an inline delivery address, for tax. */
+    @Column(name = "ship_region", length = 10)                private String shipRegion;
     @Column(name = "delivery_mode_id")                       private UUID deliveryModeId;
     @Column(name = "payment_method", length = 20)            private String paymentMethod;
     @Column(name = "cod_surcharge", nullable = false)        private BigDecimal codSurcharge = BigDecimal.ZERO;
@@ -146,6 +148,13 @@ public class Cart extends BaseEntity {
     public UUID getCustomerId() { return customerId; }
     public String getGuestToken() { return guestToken; }
     public UUID getDeliveryAddressId() { return deliveryAddressId; }
+    public String getShipRegion() { return shipRegion; }
+
+    /**
+     * Records the state or province an inline address delivers to, so the
+     * final calculation taxes it there. Saved addresses carry their own.
+     */
+    void deliverToRegion(String regionCode) { this.shipRegion = regionCode; }
     public String getGuestEmail() { return guestEmail; }
     public void setGuestEmail(String guestEmail) { this.guestEmail = guestEmail; }
     public void setStatus(String status) { this.status = status; }

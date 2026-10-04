@@ -11,6 +11,7 @@ sql/
     promotion/         promotion rule definitions
     customer/          development customer accounts
     price/             FX rates and the market price lists derived from them
+    tax/               VAT/GST rates for the countries outside India
   apparel/             Kalā Apparel  (store IN-WEB)
     store/  catalog/  price/  stock/  tax/  media/
   electronics/         Kalā Electronics  (store IN-ELEC)
@@ -50,6 +51,9 @@ respect subject boundaries:
   tried the other way round.
 - `apparel/catalog/65-sizes.sql` is catalog work that has to wait for the
   photographs it copies.
+- `_shared/tax/80-international-vat.sql` runs last. It gives a rate to every
+  tax class that exists, and `electronics/tax/15-tax-class.sql` creates one of
+  them.
 
 `run-seed.sh` is the authoritative order. Read it before adding a file.
 

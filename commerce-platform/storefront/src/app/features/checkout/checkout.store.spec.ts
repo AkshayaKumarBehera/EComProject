@@ -20,6 +20,7 @@ describe('checkout store', () => {
     recipientName: 'Ananya Sen', phone: '9800000001',
     line1: '12 Park Street', line2: null, city: 'Kolkata',
     shipStateCode: '19', postalCode: '700016', guestEmail: 'guest@example.com',
+    shipCountry: 'IN', shipRegion: null,
   };
 
   const cart = (overrides: Partial<Cart> = {}): Cart => ({

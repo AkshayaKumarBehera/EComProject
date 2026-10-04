@@ -1,6 +1,6 @@
 import { Component, ChangeDetectionStrategy, inject, input, signal, computed, effect } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { StoreCountryApi, StoreCountry, ClassRates, TaxRateView } from './store-country.api';
+import { StoreCountryApi, StoreCountry, ClassRates, TaxRateView, CountryRegion } from './store-country.api';
 import { NotificationService } from '../core/notification.service';
 import { ConfirmationService } from '../core/confirmation.service';
 import { LoadingIndicatorComponent } from '../shared/loading-indicator/loading-indicator';
@@ -15,6 +15,13 @@ import { LoadingIndicatorComponent } from '../shared/loading-indicator/loading-i
  *
  * <p>Rates are entered as percentages. A class with no rate anywhere is taxed
  * at 0 in that country, and the screen says so rather than leaving a blank.
+ *
+ * <p>Countries with states or provinces (US, Canada, Australia, UAE, Germany,
+ * India) take a rate per region, picked from the platform's list — the same
+ * list the storefront's address form offers — so a rate for "NY" applies to
+ * exactly the orders delivered to New York. US and Canadian sales tax is
+ * entered this way: one rate per state or province, combined where federal
+ * and provincial taxes stack.
  */
 @Component({
   selector: 'app-store-tax-countries',
@@ -36,6 +43,11 @@ export class StoreTaxCountriesComponent {
   protected readonly loading = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
+  /** The selected country's states or provinces; empty when it has none. */
+  protected readonly regions = signal<readonly CountryRegion[]>([]);
+  /** Which classes have no country-wide rate but some regional ones. */
+  protected readonly regionalOnly = computed(() => this.classes().filter(c =>
+    c.effective.length > 0 && c.effective.every(r => r.region)).length);
 
   protected newClass = '';
   protected newRate = '';
@@ -53,13 +65,31 @@ export class StoreTaxCountriesComponent {
   protected describe(r: TaxRateView): string {
     const parts = [`${r.ratePercent}%`];
     if (r.minItemValue) parts.push(`above ${r.minItemValue} per item`);
-    if (r.region) parts.push(`${r.region} only`);
+    if (r.region) parts.push(`${this.regionName(r.region)} only`);
     return parts.join(', ');
+  }
+
+  protected regionName(code: string): string {
+    const region = this.regions().find(r => r.code === code);
+    return region ? `${region.name} (${code})` : code;
   }
 
   protected async choose(country: string): Promise<void> {
     this.selected.set(country);
-    await this.loadRates();
+    this.newRegion = '';
+    this.regions.set([]);
+    await Promise.all([this.loadRates(), this.loadRegions(country)]);
+  }
+
+  private async loadRegions(country: string): Promise<void> {
+    try {
+      const list = await this.api.regions(this.storeId(), country);
+      if (this.selected() === country) this.regions.set(list);
+    } catch {
+      // Without the list the form offers country-wide rates only, which is
+      // still correct — just not regional.
+      this.regions.set([]);
+    }
   }
 
   protected async addRate(): Promise<void> {
@@ -71,7 +101,8 @@ export class StoreTaxCountriesComponent {
     const from = this.newFrom.trim() === '' ? null : Number(this.newFrom);
     await this.run(() => this.api.addTaxRate(this.storeId(), this.selected(), this.newClass, rate,
         this.newRegion.trim() || null, from),
-      `${rate}% added for ${this.newClass} in ${this.selected()}.`);
+      `${rate}% added for ${this.newClass} in `
+        + (this.newRegion ? this.regionName(this.newRegion) : this.selected()) + '.');
     if (!this.error()) { this.newRate = ''; this.newRegion = ''; this.newFrom = ''; }
   }
 

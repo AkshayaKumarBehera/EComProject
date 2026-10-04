@@ -51,6 +51,7 @@ public class Address extends BaseEntity {
     public Address label(String label)       { this.label = label; return this; }
     public Address line2(String line2)       { this.line2 = line2; return this; }
     public Address landmark(String landmark) { this.landmark = landmark; return this; }
+    public Address country(String country)   { this.country = country; return this; }
 
     public void update(String recipientName, String phone, String line1, String line2,
                        String landmark, String city, String state, String postalCode) {
@@ -62,5 +63,12 @@ public class Address extends BaseEntity {
         this.city = city;
         this.state = state;
         this.postalCode = postalCode;
+    }
+
+    public void update(String recipientName, String phone, String line1, String line2,
+                       String landmark, String city, String state, String postalCode,
+                       String country) {
+        update(recipientName, phone, line1, line2, landmark, city, state, postalCode);
+        this.country = country;
     }
 }

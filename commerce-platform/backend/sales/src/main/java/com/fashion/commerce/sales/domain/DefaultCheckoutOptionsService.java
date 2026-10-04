@@ -68,7 +68,7 @@ class DefaultCheckoutOptionsService implements CheckoutOptionsService {
     @Transactional(readOnly = true)
     public List<PaymentMethodOption> paymentOptions(UUID cartId) {
         Cart cart = require(cartId);
-        var policy = delivery.codPolicy(cart.getStoreId());
+        var policy = delivery.codPolicy(cart.getStoreId(), cart.getCurrency(), cart.getCountry());
 
         // The same source the write path enforces against. Rendering one list
         // and validating against another is how a checkout offers a method that
@@ -83,11 +83,17 @@ class DefaultCheckoutOptionsService implements CheckoutOptionsService {
             // COD's cap depends on this basket, which is why it is applied here
             // rather than in the market's own eligibility: the market offers COD,
             // this particular cart is simply too expensive for it.
-            String unavailable = null;
+            String unavailable = policy.reason();
+            if (!policy.enabled()) {
+                // Abroad or in another currency: listed with the reason, with no
+                // surcharge — the home-currency figure would be shown as if it
+                // were in this cart's currency.
+                return new PaymentMethodOption("COD", BigDecimal.ZERO, false, unavailable);
+            }
             if (policy.maxOrderValue() != null
                     && cart.getSubtotal().compareTo(policy.maxOrderValue()) > 0) {
                 unavailable = "Cash on delivery is not available above %s"
-                    .formatted(policy.maxOrderValue());
+                    .formatted(policy.maxOrderValueLabel());
             }
             // Returned even when unavailable, with the reason: a silently missing
             // COD option is the single most common support question in Indian

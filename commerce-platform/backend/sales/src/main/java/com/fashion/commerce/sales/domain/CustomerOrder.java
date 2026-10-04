@@ -173,6 +173,14 @@ public class CustomerOrder extends BaseEntity {
         this.shipPostalCode = postalCode;
     }
 
+    void setShippingAddress(String recipientName, String phone, String line1, String line2,
+                            String city, String stateName, String stateCode, String postalCode,
+                            String country) {
+        setShippingAddress(recipientName, phone, line1, line2, city, stateName, stateCode,
+            postalCode);
+        this.shipCountry = country;
+    }
+
     void setTotals(BigDecimal subtotal, BigDecimal discountTotal,
                    BigDecimal taxTotal, BigDecimal deliveryCost, BigDecimal grandTotal) {
         this.subtotal = subtotal;

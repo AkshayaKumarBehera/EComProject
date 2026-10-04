@@ -204,14 +204,63 @@ public class DeliveryDirectory {
         return n != null && n > 0;
     }
 
-    public record CodPolicy(boolean enabled, BigDecimal surcharge, BigDecimal maxOrderValue) {}
+    /**
+     * Cash on delivery as it applies to one cart.
+     *
+     * @param currency the currency {@code surcharge} and {@code maxOrderValue} are in —
+     *        always the store's home currency, because that is the only one they
+     *        were entered in.
+     * @param reason why COD is off for this cart, or null when it is on.
+     */
+    public record CodPolicy(boolean enabled, BigDecimal surcharge, BigDecimal maxOrderValue,
+                            String currency, String reason) {
 
+        /** The cap as a customer reads it: "10,000 INR", not "10000.0000". */
+        public String maxOrderValueLabel() {
+            if (maxOrderValue == null) return null;
+            String amount = new java.text.DecimalFormat("#,##0.##",
+                java.text.DecimalFormatSymbols.getInstance(java.util.Locale.ENGLISH))
+                .format(maxOrderValue);
+            return currency == null ? amount : amount + " " + currency;
+        }
+    }
+
+    /** The store's own policy, before any cart has a currency or country. */
     public CodPolicy codPolicy(UUID storeId) {
+        return codPolicy(storeId, null, null);
+    }
+
+    /**
+     * Whether a cart in this currency, delivering to this country, may pay cash.
+     *
+     * <p>The surcharge and cap are single numbers with no currency of their own,
+     * entered in the store's home currency. Applied to a euro cart, ₹49 became
+     * €49. And cash is collected by a domestic courier, so a parcel abroad cannot
+     * be paid for on the doorstep at all. COD is therefore only on when the cart
+     * is in the store's currency <em>and</em> its home country; a null currency
+     * or country (a caller with no cart) is not restricted.
+     */
+    public CodPolicy codPolicy(UUID storeId, String currency, String country) {
         return jdbc.queryForObject("""
-            SELECT cod_enabled, cod_surcharge, cod_max_order_value FROM store WHERE id = ?
-            """, (rs, n) -> new CodPolicy(rs.getBoolean("cod_enabled"),
-                rs.getBigDecimal("cod_surcharge"), rs.getBigDecimal("cod_max_order_value")),
-            storeId);
+            SELECT cod_enabled, cod_surcharge, cod_max_order_value, default_currency, country
+              FROM store WHERE id = ?
+            """, (rs, n) -> {
+                String homeCurrency = rs.getString("default_currency");
+                String homeCountry = rs.getString("country");
+                String reason = null;
+                if (!rs.getBoolean("cod_enabled")) {
+                    reason = "Cash on delivery is not offered by this store";
+                } else if (country != null && !country.equalsIgnoreCase(homeCountry)) {
+                    reason = "Cash on delivery is only available for delivery within %s"
+                        .formatted(java.util.Locale.of("", homeCountry)
+                            .getDisplayCountry(java.util.Locale.ENGLISH));
+                } else if (currency != null && !currency.equalsIgnoreCase(homeCurrency)) {
+                    reason = "Cash on delivery is only available when paying in %s"
+                        .formatted(homeCurrency);
+                }
+                return new CodPolicy(reason == null, rs.getBigDecimal("cod_surcharge"),
+                    rs.getBigDecimal("cod_max_order_value"), homeCurrency, reason);
+            }, storeId);
     }
 
     /**

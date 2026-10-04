@@ -180,6 +180,17 @@ public class Consignment extends BaseEntity {
             ? "INTRA_STATE" : "INTER_STATE";
     }
 
+    /**
+     * Goods leaving India: zero-rated exports, so neither CGST+SGST nor IGST
+     * applies and there is no Indian place of supply to record. The invoice is
+     * still issued against the origin's registration.
+     */
+    void assignExport(UUID gstRegistrationId) {
+        this.gstRegistrationId = gstRegistrationId;
+        this.placeOfSupplyState = null;
+        this.taxTreatment = "EXPORT";
+    }
+
     void assignInvoice(String invoiceNumber) {
         this.invoiceNumber = invoiceNumber;
         this.invoiceIssuedAt = Instant.now();

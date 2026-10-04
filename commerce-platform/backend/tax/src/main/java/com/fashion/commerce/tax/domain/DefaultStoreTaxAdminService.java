@@ -1,6 +1,7 @@
 package com.fashion.commerce.tax.domain;
 
 import com.fashion.commerce.shared.error.BusinessException;
+import com.fashion.commerce.shared.geo.RegionDirectory;
 import com.fashion.commerce.tax.api.StoreTaxAdminService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -20,8 +21,12 @@ class DefaultStoreTaxAdminService implements StoreTaxAdminService {
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
     private final JdbcTemplate jdbc;
+    private final RegionDirectory regions;
 
-    DefaultStoreTaxAdminService(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    DefaultStoreTaxAdminService(JdbcTemplate jdbc, RegionDirectory regions) {
+        this.jdbc = jdbc;
+        this.regions = regions;
+    }
 
     private record Row(UUID id, UUID classId, String region, BigDecimal rate,
                        BigDecimal minItemValue, UUID storeId) {}
@@ -83,7 +88,11 @@ class DefaultStoreTaxAdminService implements StoreTaxAdminService {
         if (classIds.isEmpty()) {
             throw BusinessException.notFound("tax.class_not_found", "No tax class " + taxClassCode);
         }
-        String r = region == null || region.isBlank() ? null : region.trim().toUpperCase();
+        // A code from the country's own list, never free text: checkout resolves
+        // the delivery address to the same code, so a rate typed as "N.Y." or
+        // "New York " would be stored and simply never apply.
+        String r = regions.require(c, region, "tax.unknown_region")
+            .map(RegionDirectory.Region::code).orElse(null);
 
         Integer clash = jdbc.queryForObject("""
             SELECT count(*) FROM tax_rate
