@@ -1,3 +1,5 @@
+import { afterEach, vi } from 'vitest';
+
 /**
  * Test environment setup.
  *
@@ -25,3 +27,14 @@ class InMemoryStorage implements Storage {
 Object.defineProperty(globalThis, 'localStorage', {
   value: new InMemoryStorage(), writable: true, configurable: true,
 });
+
+/**
+ * Real timers after every test, whatever the test did.
+ *
+ * <p>Spec files share one environment per worker (the builder's `isolate`
+ * defaults to false), so one spec that turns on fake timers and never turns
+ * them off makes every later spec on that worker that awaits a real timer
+ * time out. Which specs those are depends on how many cores the machine has,
+ * which is why it failed only on CI.
+ */
+afterEach(() => { vi.useRealTimers(); });
