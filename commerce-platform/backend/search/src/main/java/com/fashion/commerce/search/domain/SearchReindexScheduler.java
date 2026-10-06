@@ -24,6 +24,21 @@ class SearchReindexScheduler {
 
     SearchReindexScheduler(SearchIndexService index) { this.index = index; }
 
+    /**
+     * Rebuilds a store when its markets change. Less often than the drain: the
+     * check reads every store's configuration, and a market is activated far
+     * less often than a product changes.
+     */
+    @Scheduled(fixedDelayString = "${commerce.search.context-check-interval:30000}",
+               initialDelayString = "${commerce.search.context-check-initial-delay:15000}")
+    public void checkStoreContexts() {
+        try {
+            index.requeueStoresWithChangedContext();
+        } catch (RuntimeException e) {
+            log.error("Search store-context check failed", e);
+        }
+    }
+
     // initialDelay as well as fixedDelay: without it the first pass runs the
     // instant the context is ready, before the application is warm — and in
     // tests, before the class that owns the data has finished with it.

@@ -1,0 +1,93 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 1,
+    "analysis": {
+      "filter": {
+        "english_stop": { "type": "stop", "stopwords": "_english_" },
+        "english_stemmer": { "type": "stemmer", "language": "english" },
+        "prefix_grams": { "type": "edge_ngram", "min_gram": 1, "max_gram": 20 }
+      },
+      "normalizer": {
+        "folded_keyword": { "type": "custom", "filter": ["lowercase", "asciifolding"] }
+      },
+      "analyzer": {
+        "folded_english": {
+          "type": "custom", "tokenizer": "standard",
+          "filter": ["lowercase", "asciifolding", "english_stop", "english_stemmer"]
+        },
+        "folded": {
+          "type": "custom", "tokenizer": "standard",
+          "filter": ["lowercase", "asciifolding"]
+        },
+        "folded_prefix": {
+          "type": "custom", "tokenizer": "standard",
+          "filter": ["lowercase", "asciifolding", "prefix_grams"]
+        }
+      }
+    }
+  },
+  "mappings": {
+    "dynamic": "false",
+    "dynamic_templates": [
+      { "attribute_values": {
+          "path_match": "attributes.*",
+          "match_mapping_type": "string",
+          "mapping": { "type": "keyword" } } }
+    ],
+    "properties": {
+      "productId":        { "type": "keyword" },
+      "storeId":          { "type": "keyword" },
+      "code":             { "type": "keyword" },
+      "name": {
+        "type": "text", "analyzer": "folded",
+        "fields": { "sort": { "type": "keyword", "normalizer": "folded_keyword" } }
+      },
+      "brand":            { "type": "keyword" },
+      "imageUrl":         { "type": "keyword", "index": false },
+      "searchText":       { "type": "text", "analyzer": "folded_english" },
+      "fuzzyText":        { "type": "text", "analyzer": "folded" },
+      "swatches":         { "type": "keyword" },
+      "sizes":            { "type": "keyword" },
+      "categories":       { "type": "keyword" },
+      "collections":      { "type": "keyword" },
+      "categoryLabels":   { "type": "keyword" },
+      "collectionLabels": { "type": "keyword" },
+      "attributeKeys":    { "type": "keyword" },
+      "attributes":       { "type": "object", "dynamic": "true" },
+      "priceFrom":        { "type": "double" },
+      "priceTo":          { "type": "double" },
+      "highestMrp":       { "type": "double" },
+      "discountPercent":  { "type": "double" },
+      "rating":           { "type": "float" },
+      "reviewCount":      { "type": "integer" },
+      "inStock":          { "type": "boolean" },
+      "productCreatedAt": { "type": "date" },
+      "marketPrices": {
+        "type": "nested",
+        "properties": {
+          "websiteMarketId": { "type": "keyword" },
+          "marketId":        { "type": "keyword" },
+          "currency":        { "type": "keyword" },
+          "priceFrom":       { "type": "double" },
+          "priceTo":         { "type": "double" },
+          "highestMrp":      { "type": "double" },
+          "discountPercent": { "type": "double" }
+        }
+      },
+      "phrases": {
+        "type": "nested",
+        "properties": {
+          "value": {
+            "type": "keyword",
+            "fields": {
+              "lower":  { "type": "keyword", "normalizer": "folded_keyword" },
+              "text":   { "type": "text", "analyzer": "folded" },
+              "prefix": { "type": "text", "analyzer": "folded_prefix", "search_analyzer": "folded" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

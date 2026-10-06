@@ -35,6 +35,33 @@ jobs:
           path: commerce-platform/backend/app/build/reports/tests/test
           retention-days: 7
 
+  # The search suites again, against real OpenSearch and Elasticsearch nodes
+  # (commerce.search.engine). Separate from `backend` because each image is over
+  # a gigabyte and the default build should not pay for them on every run.
+  search-engines:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Test against OpenSearch and Elasticsearch
+        working-directory: commerce-platform/backend
+        run: ./gradlew :app:test -PsearchEngines
+
+      - name: Publish test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: search-engine-test-results
+          path: commerce-platform/backend/app/build/reports/tests/test
+          retention-days: 7
+
   storefront:
     runs-on: ubuntu-latest
     defaults:

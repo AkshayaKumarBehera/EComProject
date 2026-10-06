@@ -54,7 +54,9 @@ cd commerce-platform/backoffice && npx ng test --watch=false
 ```
 
 Backend integration tests run against a real PostgreSQL, not H2 or mocked
-repositories. Module boundaries are enforced by ArchUnit (`ModuleBoundaryTest`):
+repositories. The search suites also run against real OpenSearch and
+Elasticsearch nodes with `./gradlew :app:test -PsearchEngines`; these are left
+out of the default build because each image is over a gigabyte. Module boundaries are enforced by ArchUnit (`ModuleBoundaryTest`):
 a module may use only another module's `api` package.
 
 ## How the backend is organised
@@ -66,6 +68,15 @@ module needs (money, errors, security, request context, address and region
 rules). `app` is the composition root: controllers, the Backoffice
 (`/admin/v1/**`) façades, which audit every change, and the Flyway migrations
 under `app/src/main/resources/db/migration`.
+
+## Search
+
+Product search runs on PostgreSQL by default. Set
+`COMMERCE_SEARCH_ENGINE=opensearch` or `elasticsearch` to serve it from a
+cluster instead. The index is created and filled automatically, and the same
+tests run against all three engines. A store's products are re-indexed
+automatically when its websites, markets or currencies change. See
+[`commerce-platform/docs/SEARCH_ENGINES.md`](commerce-platform/docs/SEARCH_ENGINES.md).
 
 ## Selling in several countries
 

@@ -52,5 +52,39 @@ services:
       timeout: 3s
       retries: 10
 
+  # Optional search clusters, for commerce.search.engine=opensearch or
+  # elasticsearch. Off unless asked for:
+  #   docker compose --profile opensearch up -d opensearch
+  #   docker compose --profile elasticsearch up -d elasticsearch
+  # Both listen on 9200 — run one at a time. Security is disabled because this
+  # is a laptop; a real cluster sets COMMERCE_SEARCH_USERNAME/PASSWORD or
+  # COMMERCE_SEARCH_API_KEY and an https EXTERNAL_APIS_SEARCH_REAL_BASE_URL.
+  opensearch:
+    image: opensearchproject/opensearch:2.18.0
+    profiles: ["opensearch"]
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    ports:
+      - "9200:9200"
+    volumes:
+      - opensearch-data:/usr/share/opensearch/data
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.17.0
+    profiles: ["elasticsearch"]
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    ports:
+      - "9200:9200"
+    volumes:
+      - elasticsearch-data:/usr/share/elasticsearch/data
+
 volumes:
   postgres-data:
+  opensearch-data:
+  elasticsearch-data:

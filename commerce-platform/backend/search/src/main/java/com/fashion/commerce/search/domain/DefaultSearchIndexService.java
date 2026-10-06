@@ -28,11 +28,14 @@ class DefaultSearchIndexService implements SearchIndexService {
     private final SearchPriceProjectionRepository priceProjections;
     private final BulkPricingService pricing;
     private final JdbcTemplate jdbc;
+    private final SearchIndexMirror mirror;
 
     DefaultSearchIndexService(ProductIndexService catalogue, InventoryService inventory,
                               MediaUrls mediaUrls, SearchDocumentRepository documents,
                               SearchPriceProjectionRepository priceProjections,
-                              BulkPricingService pricing, JdbcTemplate jdbc) {
+                              BulkPricingService pricing, JdbcTemplate jdbc,
+                              SearchIndexMirror mirror) {
+        this.mirror = mirror;
         this.catalogue = catalogue;
         this.inventory = inventory;
         this.mediaUrls = mediaUrls;
@@ -52,6 +55,7 @@ class DefaultSearchIndexService implements SearchIndexService {
             // product keeps turning up in results.
             documents.deleteAllFor(productId);
             priceProjections.deleteAllFor(productId);
+            mirror.deleteAll(productId);
             return;
         }
         for (UUID storeId : stores) indexBatch(List.of(productId), storeId);
@@ -62,6 +66,7 @@ class DefaultSearchIndexService implements SearchIndexService {
     public void remove(UUID productId, UUID storeId) {
         documents.delete(productId, storeId);
         priceProjections.delete(productId, storeId);
+        mirror.delete(productId, storeId);
     }
 
     @Override
@@ -85,7 +90,12 @@ class DefaultSearchIndexService implements SearchIndexService {
         Map<UUID, List<UUID>> byStore = new LinkedHashMap<>();
         for (UUID productId : claimed) {
             List<UUID> stores = catalogue.storesPublishing(productId);
-            if (stores.isEmpty()) { documents.deleteAllFor(productId); continue; }
+            if (stores.isEmpty()) {
+                documents.deleteAllFor(productId);
+                priceProjections.deleteAllFor(productId);
+                mirror.deleteAll(productId);
+                continue;
+            }
             for (UUID storeId : stores) {
                 byStore.computeIfAbsent(storeId, k -> new ArrayList<>()).add(productId);
             }
@@ -95,6 +105,48 @@ class DefaultSearchIndexService implements SearchIndexService {
             written += indexBatch(entry.getValue(), entry.getKey());
         }
         return written;
+    }
+
+    @Override
+    @Transactional
+    public int requeueStoresWithChangedContext() {
+        // Everything the per-market price projection below is computed from,
+        // in a stable order, so an unchanged configuration hashes identically.
+        Map<UUID, String> current = new LinkedHashMap<>();
+        jdbc.query("""
+            SELECT s.id,
+                   md5(COALESCE(string_agg(concat_ws('|', w.id, w.status, w.channel_id,
+                                                     wm.id, wm.status, wm.market_id, m.country,
+                                                     mc.country_code, wmc.currency, wmc.enabled),
+                                           ',' ORDER BY w.id, wm.id, wmc.currency), '')) AS fp
+              FROM store s
+              LEFT JOIN website w ON w.store_id = s.id
+              LEFT JOIN website_market wm ON wm.website_id = w.id
+              LEFT JOIN market m ON m.id = wm.market_id
+              LEFT JOIN market_country mc ON mc.market_id = m.id AND mc.is_default
+              LEFT JOIN website_market_currency wmc ON wmc.website_market_id = wm.id
+             GROUP BY s.id
+            """, rs -> { current.put(rs.getObject(1, UUID.class), rs.getString(2)); });
+
+        Map<UUID, String> recorded = new java.util.HashMap<>();
+        jdbc.query("SELECT store_id, fingerprint FROM search_store_context",
+            rs -> { recorded.put(rs.getObject(1, UUID.class), rs.getString(2)); });
+
+        int stores = 0;
+        for (var entry : current.entrySet()) {
+            if (entry.getValue().equals(recorded.get(entry.getKey()))) continue;
+            List<UUID> products = catalogue.publishedIn(entry.getKey());
+            documents.queueAll(products);
+            jdbc.update("""
+                INSERT INTO search_store_context (store_id, fingerprint) VALUES (?, ?)
+                ON CONFLICT (store_id) DO UPDATE
+                   SET fingerprint = EXCLUDED.fingerprint, checked_at = now()
+                """, entry.getKey(), entry.getValue());
+            log.info("Store {} market configuration changed; queued {} products for reindexing",
+                entry.getKey(), products.size());
+            stores++;
+        }
+        return stores;
     }
 
     // ----------------------------------------------------------------- detail
@@ -111,6 +163,7 @@ class DefaultSearchIndexService implements SearchIndexService {
             .forEach(id -> {
                 documents.delete(id, storeId);
                 priceProjections.delete(id, storeId);
+                mirror.delete(id, storeId);
             });
 
         if (projections.isEmpty()) return 0;
@@ -119,16 +172,22 @@ class DefaultSearchIndexService implements SearchIndexService {
             .flatMap(p -> p.variantIds().stream()).toList();
         Map<UUID, Integer> available = inventory.availableInStore(variantIds, storeId);
 
+        List<SearchIndexMirror.MirroredDocument> mirrored = new ArrayList<>(projections.size());
         for (ProductIndexProjection projection : projections) {
             // In stock means any SKU of the style can be bought — which is what
             // "in stock" means on a listing tile, where no size has been chosen.
             boolean inStock = projection.variantIds().stream()
                 .anyMatch(v -> available.getOrDefault(v, 0) > 0);
 
-            documents.upsert(SearchDocument.from(projection, storeId,
-                mediaUrls.urlFor(projection.imageKey()), inStock));
-            projectContextualPrices(projection, storeId);
+            SearchDocument document = SearchDocument.from(projection, storeId,
+                mediaUrls.urlFor(projection.imageKey()), inStock);
+            documents.upsert(document);
+            mirrored.add(new SearchIndexMirror.MirroredDocument(document,
+                projectContextualPrices(projection, storeId)));
         }
+        // One bulk write for the batch, after the PostgreSQL rows: if the
+        // cluster refuses it, the whole pass rolls back and stays queued.
+        mirror.write(mirrored);
         return projections.size();
     }
 
@@ -140,7 +199,7 @@ class DefaultSearchIndexService implements SearchIndexService {
      * dimensions are deliberately absent and are overlaid with BulkPricing
      * after candidate discovery.
      */
-    private void projectContextualPrices(ProductIndexProjection product, UUID storeId) {
+    private List<MarketPrice> projectContextualPrices(ProductIndexProjection product, UUID storeId) {
         List<PriceContext> contexts = jdbc.query("""
             SELECT wm.website_id, wm.id, wm.market_id, w.channel_id,
                    COALESCE(mc.country_code, m.country), wmc.currency
@@ -155,6 +214,7 @@ class DefaultSearchIndexService implements SearchIndexService {
                 rs.getObject(3, UUID.class), rs.getObject(4, UUID.class),
                 rs.getString(5), rs.getString(6)), storeId);
 
+        List<MarketPrice> marketPrices = new ArrayList<>();
         for (PriceContext context : contexts) {
             // Anonymous by construction. A shared projection that carried an
             // organization's rules would serve one customer's negotiated prices
@@ -170,6 +230,9 @@ class DefaultSearchIndexService implements SearchIndexService {
             Map<UUID, ContextualPrice> resolved = pricing.resolvePrices(pricingContext, requests);
             priceProjections.replace(product.productId(), storeId, context.websiteMarketId(),
                 context.marketId(), context.currency(), resolved.values());
+            MarketPrice.of(context.websiteMarketId(), context.marketId(), context.currency(),
+                resolved.values()).ifPresent(marketPrices::add);
         }
+        return marketPrices;
     }
 }
