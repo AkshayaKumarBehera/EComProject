@@ -69,6 +69,12 @@ rules). `app` is the composition root: controllers, the Backoffice
 (`/admin/v1/**`) façades, which audit every change, and the Flyway migrations
 under `app/src/main/resources/db/migration`.
 
+Every third-party integration lives in its own module, `3PIntegration`:
+payment gateways, couriers and vendors, the headless CMS, S3, AWS events and
+the search cluster. It implements ports that the business modules declare, and
+nothing depends on it. See
+[`commerce-platform/docs/THIRD_PARTY_INTEGRATIONS.md`](commerce-platform/docs/THIRD_PARTY_INTEGRATIONS.md).
+
 ## Search
 
 Product search runs on PostgreSQL by default. Set

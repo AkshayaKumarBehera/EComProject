@@ -18,12 +18,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public class EngineIndexMirror implements SearchIndexMirror {
 
-    private final SearchEngineClient client;
+    private final EngineCluster client;
     private final ObjectMapper json;
     private final AtomicBoolean indexReady = new AtomicBoolean();
     private final AtomicBoolean rebuildNeeded = new AtomicBoolean();
 
-    public EngineIndexMirror(SearchEngineClient client, ObjectMapper json) {
+    public EngineIndexMirror(EngineCluster client, ObjectMapper json) {
         this.client = client;
         this.json = json;
     }

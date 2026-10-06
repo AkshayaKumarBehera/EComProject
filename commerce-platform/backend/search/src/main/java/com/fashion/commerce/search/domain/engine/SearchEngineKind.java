@@ -21,7 +21,4 @@ public enum SearchEngineKind {
     }
 
     public boolean isCluster() { return this != POSTGRES; }
-
-    /** The breaker instance key: one per engine kind, so the two never share a breaker. */
-    public String instanceKey() { return name().toLowerCase(Locale.ROOT); }
 }

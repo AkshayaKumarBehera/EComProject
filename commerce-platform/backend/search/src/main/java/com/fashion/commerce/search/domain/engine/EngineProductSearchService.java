@@ -26,13 +26,13 @@ import java.util.*;
  */
 public class EngineProductSearchService implements ProductSearchService {
 
-    private final SearchEngineClient client;
+    private final EngineCluster client;
     private final EngineQueries queries;
     private final HitPricing pricing;
     private final FacetLabels facetLabels;
     private final JdbcTemplate jdbc;
 
-    public EngineProductSearchService(SearchEngineClient client, EngineQueries queries,
+    public EngineProductSearchService(EngineCluster client, EngineQueries queries,
                                       HitPricing pricing, FacetLabels facetLabels, JdbcTemplate jdbc) {
         this.client = client;
         this.queries = queries;
@@ -64,7 +64,7 @@ public class EngineProductSearchService implements ProductSearchService {
                 facetLabels.assemble(codes, code -> counts.getOrDefault(code, List.of()),
                     query::selected),
                 total, query.page(), query.size(), query.sort(), didYouMean);
-        } catch (SearchEngineUnavailableException e) {
+        } catch (SearchClusterUnavailableException e) {
             throw unavailable(e);
         }
     }
@@ -103,7 +103,7 @@ public class EngineProductSearchService implements ProductSearchService {
                 .limit(limit)
                 .map(c -> new Suggestion(c.value(), c.hits(), c.imageUrl()))
                 .toList();
-        } catch (SearchEngineUnavailableException e) {
+        } catch (SearchClusterUnavailableException e) {
             throw unavailable(e);
         }
     }
@@ -191,7 +191,7 @@ public class EngineProductSearchService implements ProductSearchService {
         return value.isNumber() ? value.decimalValue() : null;
     }
 
-    private static BusinessException unavailable(SearchEngineUnavailableException e) {
+    private static BusinessException unavailable(SearchClusterUnavailableException e) {
         return new BusinessException("search.unavailable", HttpStatus.SERVICE_UNAVAILABLE,
             "Search is temporarily unavailable. Please try again shortly.");
     }

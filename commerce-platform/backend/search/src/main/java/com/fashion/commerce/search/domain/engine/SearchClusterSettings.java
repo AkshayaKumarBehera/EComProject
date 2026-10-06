@@ -1,30 +1,20 @@
 package com.fashion.commerce.search.domain.engine;
 
-import java.time.Duration;
-
 /**
- * How to reach and shape the cluster index ({@code commerce.search.cluster}).
+ * The index this deployment keeps on the cluster ({@code commerce.search.cluster}).
  *
- * <p>The cluster's URL is not here: like every outbound endpoint it comes from
- * {@code external-apis.integrations.search}, through the endpoint resolver.
+ * <p>How the cluster is reached — URL, credentials, timeouts — is not here:
+ * that is the 3PIntegration module's, under
+ * {@code external-apis.integrations.search} and the same
+ * {@code commerce.search.cluster} credentials.
  */
-public record SearchClusterSettings(SearchEngineKind kind, String indexName, String username,
-                                    String password, String apiKey, int shards, int replicas,
-                                    boolean refreshOnWrite, Duration connectTimeout,
-                                    Duration readTimeout) {
+public record SearchClusterSettings(SearchEngineKind kind, String indexName, int shards,
+                                    int replicas, boolean refreshOnWrite) {
 
     public SearchClusterSettings {
         if (indexName == null || !indexName.matches("^[a-z0-9][a-z0-9._-]{0,200}$")) {
             throw new IllegalStateException("commerce.search.cluster.index-name must be a lower-case "
                 + "index name, not '" + indexName + "'");
         }
-    }
-
-    /** Never prints the password or key: records print every component by default. */
-    @Override
-    public String toString() {
-        return "SearchClusterSettings[kind=" + kind + ", indexName=" + indexName
-            + ", auth=" + (apiKey != null && !apiKey.isBlank() ? "api-key"
-                : username != null && !username.isBlank() ? "basic" : "none") + "]";
     }
 }

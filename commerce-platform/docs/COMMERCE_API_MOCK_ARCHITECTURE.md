@@ -112,11 +112,11 @@ emulate a provider quirk, split it out then.
 ### Changes inside the platform
 
 ```
-backend/shared/src/main/java/com/fashion/commerce/shared/integration/
+backend/3PIntegration/src/main/java/com/fashion/commerce/integration/endpoint/
 ├── ExternalEndpointResolver.java     ← resolves logical name → base URL
 └── ExternalApiProperties.java        ← commerce.external-api.* binding
 
-backend/shared/src/main/java/com/fashion/commerce/shared/resilience/
+backend/3PIntegration/src/main/java/com/fashion/commerce/integration/resilience/
 ├── ResilienceConfiguration.java      ← breaker/retry/timelimiter registries
 └── ResilientHttpExecutor.java        ← one place calls are wrapped
 ```

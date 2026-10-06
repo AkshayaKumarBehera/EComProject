@@ -19,6 +19,8 @@ dependencies {
     implementation(project(":wishlist"))
     implementation(project(":review"))
     implementation(project(":search"))
+    // On the classpath so its adapters are found; nothing in app names it.
+    implementation(project(":3PIntegration"))
     implementation(project(":crmloyalty"))
     implementation(project(":analytics"))
     implementation(project(":recommendation"))

@@ -4,7 +4,7 @@ How the platform decides, per provider, whether to call the real API or
 `commerceapimocks` — without any branch in business code.
 
 **Status: implemented.** `ExternalApiProperties` + `ExternalApiEndpointResolver`
-live in `shared/integration`, and the Razorpay, Stripe, 3PL and vendor adapters
+live in the `3PIntegration` module (`integration/endpoint`), and the Razorpay, Stripe, 3PL and vendor adapters
 all resolve their base URL through them. Switching is configuration only, proven
 by `ExternalApiEndpointResolverTest`.
 

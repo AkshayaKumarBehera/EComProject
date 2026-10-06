@@ -21,6 +21,10 @@ include(
     "wishlist",
     "review",
     "search",
+    // Every third-party integration — payment gateways, couriers and vendors,
+    // the headless CMS, object storage, cloud events, the search cluster —
+    // behind ports the business modules own. See 3PIntegration/build.gradle.kts.
+    "3PIntegration",
     // Future-facing bounded contexts. They currently expose contracts only;
     // keeping them separate prevents channel or reporting concerns leaking
     // into catalog, sales, or user as they are implemented.

@@ -6,7 +6,7 @@ necessary but not sufficient for it.
 ## 1. Status
 
 **Phase 1 is implemented.** All five outbound integrations now run through
-`ResilientHttpExecutor` (`shared/resilience`), with circuit breaker, retry and
+`ResilientHttpExecutor` (`3PIntegration`, `integration/resilience`), with circuit breaker, retry and
 bulkhead policy in `application.yml` and nothing hardcoded in Java.
 
 | | Status |
