@@ -24,9 +24,16 @@ import java.nio.file.Path;
 @Testcontainers
 public abstract class AbstractIntegrationTest {
 
+    // max_connections raised from PostgreSQL's default of 100. Spring's context
+    // cache keeps one application context per distinct property set, and each
+    // holds its own Hikari pool (10 connections, all kept open). With around
+    // ten contexts alive the suite sat a few connections under the limit, so
+    // adding one more test context made unrelated tests fail with "too many
+    // clients already" while loading — nothing to do with what they test.
     static final PostgreSQLContainer<?> POSTGRES =
         new PostgreSQLContainer<>("postgres:16")
-            .withDatabaseName("commerce").withUsername("commerce").withPassword("commerce");
+            .withDatabaseName("commerce").withUsername("commerce").withPassword("commerce")
+            .withCommand("postgres", "-c", "max_connections=400");
 
     static { POSTGRES.start(); }   // shared across all ITs; ryuk reaps it
 

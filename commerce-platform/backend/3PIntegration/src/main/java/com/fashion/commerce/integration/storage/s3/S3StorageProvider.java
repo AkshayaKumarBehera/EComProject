@@ -1,5 +1,7 @@
 package com.fashion.commerce.integration.storage.s3;
 
+import com.fashion.commerce.integration.switches.ConditionalOnIntegration;
+import com.fashion.commerce.integration.switches.Integration;
 import com.fashion.commerce.media.api.ObjectStorageSettings;
 import com.fashion.commerce.media.api.StorageProvider;
 import org.slf4j.Logger;
@@ -31,6 +33,7 @@ import java.util.Objects;
  * {@code StorageProvider}s by {@link #providerName()}.
  */
 @Component
+@ConditionalOnIntegration(Integration.S3_STORAGE)
 class S3StorageProvider implements StorageProvider {
 
     private static final Logger log = LoggerFactory.getLogger(S3StorageProvider.class);

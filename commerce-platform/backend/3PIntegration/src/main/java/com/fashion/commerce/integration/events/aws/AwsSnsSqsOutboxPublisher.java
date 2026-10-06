@@ -1,10 +1,11 @@
 package com.fashion.commerce.integration.events.aws;
 
+import com.fashion.commerce.integration.switches.ConditionalOnIntegration;
+import com.fashion.commerce.integration.switches.Integration;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fashion.commerce.shared.outbox.OutboxEventPublisher;
 import com.fashion.commerce.shared.outbox.domain.OutboxEvent;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.services.sns.SnsClient;
 import software.amazon.awssdk.services.sns.model.MessageAttributeValue;
@@ -17,7 +18,7 @@ import java.util.Map;
 
 /** Publishes one versioned envelope to SNS, SQS, or both when configured. */
 @Component
-@ConditionalOnProperty(prefix = "commerce.events.aws", name = "enabled", havingValue = "true")
+@ConditionalOnIntegration(Integration.AWS_EVENTS)
 class AwsSnsSqsOutboxPublisher implements OutboxEventPublisher {
 
     private final SnsClient sns;

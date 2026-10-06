@@ -26,6 +26,13 @@ which mode produced it. Nothing else in the platform reads these properties.
 
 ## 2. Properties
 
+> **Where the keys live now.** `default-mode` and each integration's `mode` are
+> in `3p-integration.yml` (module `3PIntegration`), together with every
+> integration's on/off switch; the `base-url`s stay in `application.yml`. The
+> keys and environment variables are unchanged, so the snippet below still
+> describes the effective configuration. See
+> [THIRD_PARTY_INTEGRATIONS.md](THIRD_PARTY_INTEGRATIONS.md#switching-integrations-on-and-off).
+
 ```yaml
 external-apis:
   # REAL by default, so a deployment that configures nothing talks to providers

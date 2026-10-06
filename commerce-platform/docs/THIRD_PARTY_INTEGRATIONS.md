@@ -30,6 +30,77 @@ The outbound-call framework every adapter uses lives here as well:
 - **`integration.http.BoundedRestTemplates`:** every client has explicit
   connect and read timeouts.
 
+## Switching integrations on and off
+
+One file holds every switch:
+[`3PIntegration/src/main/resources/3p-integration.yml`](../backend/3PIntegration/src/main/resources/3p-integration.yml).
+`application.yml` imports it, so it applies in every environment. Edit it to
+change the default, or override a single value per environment with the
+environment variable beside it, or on the command line:
+
+```bash
+COMMERCE_STRIPE_ENABLED=true ./gradlew :app:bootRun
+java -jar app.jar --commerce.fulfilment.drop-ship-vendor.enabled=off
+```
+
+Booleans accept `true/false`, `on/off` and `yes/no`; anything else stops
+startup.
+
+| Integration | Property | Environment variable | Default |
+|---|---|---|---|
+| Razorpay | `commerce.payment.razorpay.enabled` | `COMMERCE_RAZORPAY_ENABLED` | off |
+| Stripe | `commerce.payment.stripe.enabled` | `COMMERCE_STRIPE_ENABLED` | off |
+| 3PL courier | `commerce.fulfilment.third-party-logistics.enabled` | `COMMERCE_FULFILMENT_3PL_ENABLED` | **on** |
+| Drop-ship vendor | `commerce.fulfilment.drop-ship-vendor.enabled` | `COMMERCE_FULFILMENT_DROP_SHIP_ENABLED` | **on** |
+| Headless CMS | `commerce.content.external-pull-enabled` | `COMMERCE_CONTENT_EXTERNAL_PULL_ENABLED` | on |
+| Amazon S3 media storage | `media.storage.s3.enabled` | `MEDIA_S3_ENABLED` | **on** |
+| AWS SNS/SQS events | `commerce.events.aws.enabled` | `AWS_EVENTS_ENABLED` | off |
+| OpenSearch / Elasticsearch | `commerce.search.engine` = `opensearch` \| `elasticsearch` (on) \| `postgres` (off) | `COMMERCE_SEARCH_ENGINE` | postgres (off) |
+
+The same file also holds the other "which one" switches: media storage
+(`media.storage.provider`: `local` or `s3`) and, per integration, whether it
+talks to the real provider or `commerceapimocks`
+(`external-apis.default-mode` and `external-apis.integrations.<name>.mode`).
+A production profile still refuses to start with anything in MOCK mode.
+
+The three marked **on** in bold had no switch before (the courier, the vendor
+and S3); they default to on, which is what they did. Every other key kept its
+name and environment variable, so existing deployments are unaffected.
+
+**What "off" does.** The adapter is not created, and what it served keeps
+working through the platform's own implementation:
+
+| Off | Still available |
+|---|---|
+| Razorpay / Stripe | the stub gateway; a callback from the provider is refused with 503 (no secret), not lost to a missing verifier |
+| 3PL courier / drop-ship vendor | the platform's own warehouses; a partner of the switched-off mode is refused at dispatch (422) |
+| Headless CMS | locally authored content (needs `commerce.content.local-delivery-enabled` on) |
+| S3 | local media storage |
+| AWS events | the local outbox dispatcher |
+| OpenSearch / Elasticsearch | PostgreSQL search |
+
+Asking for something that is off fails loudly with a message naming it. It
+never falls back quietly to another route, which would pretend the third party
+answered. A contradiction stops startup, for example `media.storage.provider=s3`
+while `media.storage.s3.enabled=false`.
+
+**See what is running.** Startup logs every integration as ON or OFF:
+
+```
+Third-party integrations:
+  razorpay                     OFF  commerce.payment.razorpay.enabled
+  3PL courier                  ON   commerce.fulfilment.third-party-logistics.enabled
+  ...
+```
+
+The report prints states only, never addresses or credentials.
+
+**Keeping it honest.** `Integration.java` defines each switch once (its
+property, default and rule). The adapters use it through
+`@ConditionalOnIntegration`, the startup report prints from it, and a test
+fails if `3p-integration.yml` is missing a switch or documents a different
+default than the code assumes.
+
 ## What stayed in the business modules
 
 Business decisions stay with the module that owns them. Only the provider
@@ -67,8 +138,10 @@ side moved.
 2. Implement it here, under `integration.<area>.<provider>`. Make HTTP calls
    through `ResilientHttpExecutor`, with the base URL from
    `ExternalApiEndpointResolver`.
-3. Register it as a bean behind its own switch. Configuration keys stay in
-   the owning area's namespace (`commerce.payment.<provider>.*`,
+3. Add it to the `Integration` enum, register it behind
+   `@ConditionalOnIntegration`, and add its switch to `3p-integration.yml`
+   (a test fails until the file and the enum agree). Other configuration keys
+   stay in the owning area's namespace (`commerce.payment.<provider>.*`,
    `external-apis.integrations.<name>`).
 4. Add its circuit breaker, retry and bulkhead to `resilience4j.*.configs`,
    and a mock to `commerceapimocks` if lower environments need one.

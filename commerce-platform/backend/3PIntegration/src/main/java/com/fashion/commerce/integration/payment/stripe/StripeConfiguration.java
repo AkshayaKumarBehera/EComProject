@@ -1,11 +1,12 @@
 package com.fashion.commerce.integration.payment.stripe;
 
+import com.fashion.commerce.integration.switches.ConditionalOnIntegration;
+import com.fashion.commerce.integration.switches.Integration;
 import com.fashion.commerce.integration.endpoint.ExternalApiEndpointResolver;
 import com.fashion.commerce.integration.http.BoundedRestTemplates;
 import com.fashion.commerce.integration.resilience.ResilientHttpExecutor;
 import com.fashion.commerce.payment.api.PaymentGateway;
 import com.fashion.commerce.payment.api.WebhookSignatureVerifier;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.context.annotation.Bean;
@@ -25,7 +26,7 @@ import org.springframework.context.annotation.Configuration;
 class StripeConfiguration {
 
     @Bean
-    @ConditionalOnProperty(prefix = "commerce.payment.stripe", name = "enabled", havingValue = "true")
+    @ConditionalOnIntegration(Integration.STRIPE)
     PaymentGateway stripeGateway(StripeProperties properties, RestTemplateBuilder builder,
                                    ResilientHttpExecutor resilience,
                                    ExternalApiEndpointResolver endpoints) {

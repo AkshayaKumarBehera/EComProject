@@ -1,6 +1,7 @@
 package com.fashion.commerce.integration.events.aws;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import com.fashion.commerce.integration.switches.ConditionalOnIntegration;
+import com.fashion.commerce.integration.switches.Integration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -12,7 +13,7 @@ import java.net.URI;
 
 @Configuration
 @EnableConfigurationProperties(AwsEventBridgeProperties.class)
-@ConditionalOnProperty(prefix = "commerce.events.aws", name = "enabled", havingValue = "true")
+@ConditionalOnIntegration(Integration.AWS_EVENTS)
 class AwsEventBridgeConfiguration {
 
     @Bean

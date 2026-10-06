@@ -1,12 +1,13 @@
 package com.fashion.commerce.integration.search;
 
+import com.fashion.commerce.integration.switches.ConditionalOnIntegration;
+import com.fashion.commerce.integration.switches.Integration;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fashion.commerce.integration.endpoint.ExternalApiEndpointResolver;
 import com.fashion.commerce.integration.http.BoundedRestTemplates;
 import com.fashion.commerce.integration.resilience.ResilientHttpExecutor;
 import com.fashion.commerce.search.api.SearchClusterClient;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -22,7 +23,7 @@ import java.util.Locale;
 class SearchClusterConfiguration {
 
     @Bean
-    @ConditionalOnExpression("'${commerce.search.engine:postgres}'.toLowerCase() != 'postgres'")
+    @ConditionalOnIntegration(Integration.SEARCH_CLUSTER)
     SearchClusterClient searchClusterClient(
             RestTemplateBuilder builder, ResilientHttpExecutor resilience,
             ExternalApiEndpointResolver endpoints, ObjectMapper json,

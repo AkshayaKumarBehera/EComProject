@@ -37,7 +37,8 @@ class StorageProviderRegistry {
         StorageProvider provider = byName.get(providerName);
         if (provider == null) {
             throw BusinessException.unavailable("media.storage_provider_unknown",
-                "No storage provider named '" + providerName + "' is registered");
+                "No storage provider named '" + providerName + "' is registered. If it is "
+                + "an external store such as s3, check its integration is switched on.");
         }
         return provider;
     }

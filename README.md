@@ -72,7 +72,10 @@ under `app/src/main/resources/db/migration`.
 Every third-party integration lives in its own module, `3PIntegration`:
 payment gateways, couriers and vendors, the headless CMS, S3, AWS events and
 the search cluster. It implements ports that the business modules declare, and
-nothing depends on it. See
+nothing depends on it. Each can be switched on or off, and
+pointed at the real provider or a mock, in one file,
+[`3p-integration.yml`](commerce-platform/backend/3PIntegration/src/main/resources/3p-integration.yml).
+See
 [`commerce-platform/docs/THIRD_PARTY_INTEGRATIONS.md`](commerce-platform/docs/THIRD_PARTY_INTEGRATIONS.md).
 
 ## Search
