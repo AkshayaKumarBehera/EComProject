@@ -140,6 +140,24 @@ resilience4j:
         register-health-indicator: true
         ignore-exceptions:
           - org.springframework.web.client.HttpClientErrorException
+      search:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        # The OpenSearch/Elasticsearch cluster, when one is selected
+        # (commerce.search.engine). A search sits on the page-render path like a
+        # CMS read, so it fails fast; unlike a CMS read there is no acceptable
+        # page without it, so the storefront says search is unavailable.
+        failure-rate-threshold: 50
+        slow-call-duration-threshold: 2s
+        slow-call-rate-threshold: 60
+        wait-duration-in-open-state: 15s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+        register-health-indicator: true
+        ignore-exceptions:
+          # A 4xx is a malformed request, not a sick cluster.
+          - org.springframework.web.client.HttpClientErrorException
     instances:
       # Named instances are created on demand by ResilientHttpExecutor using the
       # config name above, so a new 3PL partner needs no configuration here.
@@ -192,6 +210,16 @@ resilience4j:
           - java.util.concurrent.TimeoutException
       notification:
         base-config: logistics
+      search:
+        # Every search-cluster call is idempotent: reads, and writes keyed by
+        # document id. One retry absorbs a dropped connection without making a
+        # shopper wait through three.
+        max-attempts: 2
+        wait-duration: 200ms
+        retry-exceptions:
+          - org.springframework.web.client.ResourceAccessException
+          - org.springframework.web.client.HttpServerErrorException
+          - java.util.concurrent.TimeoutException
 
   bulkhead:
     configs:
@@ -214,6 +242,11 @@ resilience4j:
         max-wait-duration: 0
       notification:
         max-concurrent-calls: 8
+        max-wait-duration: 0
+      search:
+        # A search request makes two or three cluster calls; the cap stops a
+        # slow cluster holding the worker threads catalogue and cart need.
+        max-concurrent-calls: 32
         max-wait-duration: 0
 
   timelimiter:
@@ -288,6 +321,16 @@ external-apis:
         base-url: ${EXTERNAL_APIS_CONTENT_REAL_BASE_URL:}
       mock:
         base-url: ${EXTERNAL_APIS_CONTENT_MOCK_BASE_URL:http://localhost:9090/mock/content/v1}
+    # The OpenSearch or Elasticsearch cluster, used only when
+    # commerce.search.engine selects one. Infrastructure rather than a provider:
+    # there is no mock of a search engine, so this is REAL whatever default-mode
+    # says — inheriting MOCK would resolve to a blank URL and fail every search.
+    search:
+      mode: ${EXTERNAL_APIS_SEARCH_MODE:REAL}
+      real:
+        base-url: ${EXTERNAL_APIS_SEARCH_REAL_BASE_URL:http://localhost:9200}
+      mock:
+        base-url: ""
 
 # Policy Resilience4j itself cannot express: whether an operation may be
 # retried at all. That is a property of the provider's contract, not of our
@@ -317,6 +360,9 @@ external-api-resilience:
     notification:
       retry-enabled: true
       retry-idempotent-only: false
+    search:
+      retry-enabled: true
+      retry-idempotent-only: true
 
 springdoc:
   api-docs.path: /v3/api-docs
@@ -362,6 +408,27 @@ commerce:
     delivery-precedence: ${COMMERCE_CONTENT_DELIVERY_PRECEDENCE:local-first}
     connect-timeout: ${COMMERCE_CONTENT_CONNECT_TIMEOUT:2s}
     read-timeout: ${COMMERCE_CONTENT_READ_TIMEOUT:3s}
+  # Which engine serves product search. postgres (the default) needs nothing
+  # else. opensearch or elasticsearch mirror every search document into that
+  # cluster — at external-apis.integrations.search — and serve queries from
+  # it; PostgreSQL still holds the documents, so switching back is a restart.
+  # Switching to a cluster creates its index and rebuilds it from the catalogue.
+  search:
+    engine: ${COMMERCE_SEARCH_ENGINE:postgres}
+    cluster:
+      index-name: ${COMMERCE_SEARCH_INDEX:commerce-products-v1}
+      # Basic auth, or an API key (Elasticsearch / Amazon OpenSearch). Never logged.
+      username: ${COMMERCE_SEARCH_USERNAME:}
+      password: ${COMMERCE_SEARCH_PASSWORD:}
+      api-key: ${COMMERCE_SEARCH_API_KEY:}
+      shards: ${COMMERCE_SEARCH_SHARDS:1}
+      # 1 for a real cluster; a single development node can only hold 0.
+      replicas: ${COMMERCE_SEARCH_REPLICAS:1}
+      # Wait for each write to become searchable. Tests only: in production
+      # the cluster's own refresh interval is the right trade.
+      refresh-on-write: ${COMMERCE_SEARCH_REFRESH_ON_WRITE:false}
+      connect-timeout: ${COMMERCE_SEARCH_CONNECT_TIMEOUT:2s}
+      read-timeout: ${COMMERCE_SEARCH_READ_TIMEOUT:5s}
   events:
     aws:
       # Keep the local transactional outbox dispatcher as the default. Production

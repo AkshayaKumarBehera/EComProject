@@ -58,3 +58,14 @@ dependencies {
     // The E2E suite asserts on breaker state directly.
     testImplementation(rootProject.libs.resilience4j.spring.boot3)
 }
+
+tasks.test {
+    useJUnitPlatform {
+        // The search-engine suites boot real OpenSearch and Elasticsearch nodes
+        // (over a gigabyte each), so they are not part of the default build.
+        // Run them with: ./gradlew :app:test -PsearchEngines  — CI does, in its
+        // own job.
+        if (project.hasProperty("searchEngines")) includeTags("search-engine")
+        else excludeTags("search-engine")
+    }
+}

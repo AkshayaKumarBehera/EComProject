@@ -99,6 +99,14 @@ class ProductSearchIT extends AbstractIntegrationTest {
         while (tx.execute(s -> index.drainQueue(100)) > 0) { /* until empty */ }
     }
 
+    /**
+     * Loses every indexed document, as a new or wiped engine would. Engine
+     * suites also empty the cluster: PostgreSQL's rows are only half of it there.
+     */
+    protected void wipeIndex() {
+        jdbc.update("DELETE FROM search_document");
+    }
+
     private SearchResult find(String text) {
         return search.search(new SearchQuery(storeId, text, null, Map.of(),
             null, null, null, null, null, 0, 24));
@@ -436,7 +444,7 @@ class ProductSearchIT extends AbstractIntegrationTest {
         // Seed and migrated data is written by SQL that emits no events, and a
         // new engine starts empty — so outbox replay is not a backfill and this
         // path has to work.
-        jdbc.update("DELETE FROM search_document");
+        wipeIndex();
         assertThat(codes(find("chikankari"))).isEmpty();
 
         tx.executeWithoutResult(s -> index.reindexAll());

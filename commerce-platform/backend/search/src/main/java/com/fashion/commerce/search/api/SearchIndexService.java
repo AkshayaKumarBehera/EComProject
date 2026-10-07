@@ -31,4 +31,16 @@ public interface SearchIndexService {
 
     /** Drains the rebuild queue. Returns how many documents were written. */
     int drainQueue(int batchSize);
+
+    /**
+     * Queues every product of each store whose market configuration changed
+     * since its documents were last built — websites, markets, their default
+     * countries or enabled currencies, which decide the per-market prices a
+     * document carries. None of those changes is a product event, so without
+     * this a newly activated market stays unpriced in the index until somebody
+     * remembers to rebuild it.
+     *
+     * @return how many stores were queued
+     */
+    int requeueStoresWithChangedContext();
 }

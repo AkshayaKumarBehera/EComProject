@@ -6,11 +6,11 @@ import java.util.UUID;
 /**
  * The search port.
  *
- * <p>One interface, two implementations over time. The PostgreSQL one serves the
- * catalogue now; an Elasticsearch adapter replaces it when scale or semantic
- * search justifies the cluster. Callers never learn which is behind it, which is
+ * <p>One interface, three engines: PostgreSQL by default, or an OpenSearch or
+ * Elasticsearch cluster when {@code commerce.search.engine} selects one (see
+ * docs/SEARCH_ENGINES.md). Callers never learn which is behind it, which is
  * the whole point — the engine is a deployment decision, not an architectural
- * one.
+ * one — and the same integration suite runs against all three to keep it so.
  */
 public interface ProductSearchService {
 
