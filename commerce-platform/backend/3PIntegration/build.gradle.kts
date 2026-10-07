@@ -19,6 +19,10 @@ dependencies {
 
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("org.springframework.boot:spring-boot-starter-validation")
+    // ID-token verification: signature against the provider's published keys. The
+    // starter brings Nimbus at the version the rest of the platform already signs
+    // and verifies its own tokens with — user and shared take it the same way.
+    implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
     implementation(rootProject.libs.resilience4j.spring.boot3)
     implementation(rootProject.libs.resilience4j.micrometer)
     // Resilience4j publishes its metrics through Micrometer, which arrives with actuator.

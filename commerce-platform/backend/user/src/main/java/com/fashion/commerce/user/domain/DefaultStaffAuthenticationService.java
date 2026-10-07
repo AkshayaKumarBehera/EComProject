@@ -29,11 +29,13 @@ class DefaultStaffAuthenticationService implements StaffAuthenticationService {
     private final StaffAudit audit;
     private final LoginThrottle throttle;
     private final SecurityStateWriter securityState;
+    private final StaffSessionIssuer sessions;
 
     DefaultStaffAuthenticationService(StaffUserRepository staff, PasswordEncoder passwords,
                                       AccessTokenIssuer accessTokens,
                                       RefreshTokenService refreshTokens, StaffAudit audit,
-                                      LoginThrottle throttle, SecurityStateWriter securityState) {
+                                      LoginThrottle throttle, SecurityStateWriter securityState,
+                                      StaffSessionIssuer sessions) {
         this.staff = staff;
         this.passwords = passwords;
         this.accessTokens = accessTokens;
@@ -41,6 +43,7 @@ class DefaultStaffAuthenticationService implements StaffAuthenticationService {
         this.audit = audit;
         this.throttle = throttle;
         this.securityState = securityState;
+        this.sessions = sessions;
     }
 
     @Override
@@ -169,10 +172,7 @@ class DefaultStaffAuthenticationService implements StaffAuthenticationService {
     // ------------------------------------------------------------------ detail
 
     private AuthTokens issue(StaffUser user) {
-        return new AuthTokens(user.getId(),
-            accessTokens.issueForStaff(user.getId(), user.getEmail(), user.getRoles()),
-            accessTokens.validitySeconds(),
-            refreshTokens.issueNewStaffFamily(user.getId()));
+        return sessions.issue(user);
     }
 
     private void checkPassword(String password) {

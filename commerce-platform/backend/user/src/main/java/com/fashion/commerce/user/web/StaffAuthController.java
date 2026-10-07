@@ -23,8 +23,12 @@ import java.util.UUID;
 class StaffAuthController {
 
     private final StaffAuthenticationService staff;
+    private final StaffSsoService sso;
 
-    StaffAuthController(StaffAuthenticationService staff) { this.staff = staff; }
+    StaffAuthController(StaffAuthenticationService staff, StaffSsoService sso) {
+        this.staff = staff;
+        this.sso = sso;
+    }
 
     record LoginRequest(@NotBlank @Email String email, @NotBlank String password) {}
     record RefreshRequest(@NotBlank String refreshToken) {}
@@ -73,5 +77,21 @@ class StaffAuthController {
     @PostMapping("/operators/{id}/suspend")
     void suspend(@PathVariable UUID id) {
         staff.suspend(id);
+    }
+
+    /** The identity-provider accounts an operator is bound to. Under {@code /operators}, so ADMIN only. */
+    @GetMapping("/operators/{id}/sso")
+    List<StaffSsoService.Link> ssoLinks(@PathVariable UUID id) {
+        return sso.linksFor(id);
+    }
+
+    /**
+     * Unbinds an operator from a provider, so a different identity can be linked at
+     * their next sign-in — the recovery for an operator whose provider account
+     * changed. They can still sign in with their password meanwhile.
+     */
+    @DeleteMapping("/operators/{id}/sso/{provider}")
+    void unlinkSso(@PathVariable UUID id, @PathVariable String provider) {
+        sso.unlink(id, provider);
     }
 }

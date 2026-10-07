@@ -22,5 +22,17 @@
     <button type="submit" class="btn" [disabled]="busy()">
       {{ busy() ? 'Signing in…' : 'Sign in' }}
     </button>
+
+    @if (providers().length) {
+      <!-- An addition, never a replacement: the form above always works, including
+           when the provider is down. A full navigation, not a router link — the
+           server redirects the browser out to the provider. -->
+      <p class="or"><span>or</span></p>
+      @for (provider of providers(); track provider.code) {
+        <a class="btn secondary" [href]="'/staff/auth/sso/' + provider.code + '/start'">
+          Sign in with {{ provider.name }}
+        </a>
+      }
+    }
   </form>
 </main>

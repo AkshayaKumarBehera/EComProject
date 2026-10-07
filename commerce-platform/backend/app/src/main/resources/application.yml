@@ -144,6 +144,22 @@ resilience4j:
         register-health-indicator: true
         ignore-exceptions:
           - org.springframework.web.client.HttpClientErrorException
+      identity:
+        # A person waits on the redirect. The code redemption is not retried (it
+        # works once), and an Okta that is down must not slow anything but SSO.
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        slow-call-duration-threshold: 3s
+        slow-call-rate-threshold: 60
+        wait-duration-in-open-state: 15s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+        register-health-indicator: true
+        ignore-exceptions:
+          # A 400 from the token endpoint is a refused code, not a sick provider.
+          - org.springframework.web.client.HttpClientErrorException
       captcha:
         # A sign-up waits on this, and there is no acceptable page without the
         # answer, so it opens sooner than most and recovers quickly. A provider
@@ -228,6 +244,15 @@ resilience4j:
           - java.util.concurrent.TimeoutException
       notification:
         base-config: logistics
+      identity:
+        # Discovery and the key set are idempotent reads and get one retry; the code
+        # redemption is marked non-idempotent and never retried.
+        max-attempts: 2
+        wait-duration: 200ms
+        retry-exceptions:
+          - org.springframework.web.client.ResourceAccessException
+          - org.springframework.web.client.HttpServerErrorException
+          - java.util.concurrent.TimeoutException
       captcha:
         # Never actually retried: a captcha token is single-use, so the call is
         # marked non-idempotent and the policy skips it. Present so the family is
@@ -265,6 +290,9 @@ resilience4j:
         max-concurrent-calls: 24
         max-wait-duration: 0
       notification:
+        max-concurrent-calls: 8
+        max-wait-duration: 0
+      identity:
         max-concurrent-calls: 8
         max-wait-duration: 0
       captcha:
@@ -341,6 +369,12 @@ external-apis:
         base-url: ${EXTERNAL_APIS_CONTENT_REAL_BASE_URL:}
       mock:
         base-url: ${EXTERNAL_APIS_CONTENT_MOCK_BASE_URL:http://localhost:9090/mock/content/v1}
+    # Okta's discovery document is fetched from here: its own issuer URL.
+    identity-okta:
+      real:
+        base-url: ${COMMERCE_OKTA_ISSUER:}
+      mock:
+        base-url: ""
     # Captcha verification endpoints; only the provider selected by
     # commerce.captcha.provider (3p-integration.yml) is ever called.
     captcha-recaptcha:
@@ -460,6 +494,27 @@ commerce:
       refresh-on-write: ${COMMERCE_SEARCH_REFRESH_ON_WRITE:false}
       connect-timeout: ${COMMERCE_SEARCH_CONNECT_TIMEOUT:2s}
       read-timeout: ${COMMERCE_SEARCH_READ_TIMEOUT:5s}
+  identity:
+    # Where the browser reaches this API from — the address the identity provider
+    # sends people BACK to, so it must be registered there as
+    #   <public-base-url>/staff/auth/sso/okta/callback
+    # Configured, never read from the request: a Host header is the caller's to
+    # choose. Must be https, except localhost (the Backoffice dev server proxies
+    # /staff, so locally this is its own address).
+    public-base-url: ${COMMERCE_PUBLIC_BASE_URL:http://localhost:4300}
+    # Where the browser lands after sign-in. Blank = <public-base-url>/backoffice.
+    backoffice-url: ${COMMERCE_BACKOFFICE_URL:}
+    okta:
+      # `enabled` is in 3p-integration.yml. The issuer is the authorization server
+      # exactly as Okta shows it (https://<tenant>.okta.com/oauth2/default, no
+      # trailing slash) and is compared character for character with every ID token.
+      issuer: ${COMMERCE_OKTA_ISSUER:}
+      client-id: ${COMMERCE_OKTA_CLIENT_ID:}
+      # The only secret here; from the environment or a secret manager, never a file.
+      client-secret: ${COMMERCE_OKTA_CLIENT_SECRET:}
+      scopes: ${COMMERCE_OKTA_SCOPES:openid email profile}
+      # basic (Okta's default for web apps) | post
+      token-endpoint-auth: ${COMMERCE_OKTA_TOKEN_AUTH:basic}
   captcha:
     # Which provider (commerce.captcha.provider) is in 3p-integration.yml; the
     # keys are here. The site key is public — the widget is rendered with it. The

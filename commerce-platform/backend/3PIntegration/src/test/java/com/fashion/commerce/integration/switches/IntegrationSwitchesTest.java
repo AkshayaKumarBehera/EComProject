@@ -38,6 +38,7 @@ class IntegrationSwitchesTest {
         assertThat(Integration.AWS_EVENTS.isOn(none)).isFalse();
         assertThat(Integration.SEARCH_CLUSTER.isOn(none)).isFalse();
         assertThat(Integration.CAPTCHA.isOn(none)).isFalse();
+        assertThat(Integration.OKTA.isOn(none)).isFalse();
         // The three that had no switch before are on, as they always were.
         assertThat(Integration.THIRD_PARTY_LOGISTICS.isOn(none)).isTrue();
         assertThat(Integration.DROP_SHIP_VENDOR.isOn(none)).isTrue();
@@ -83,6 +84,14 @@ class IntegrationSwitchesTest {
         assertThat(Integration.CAPTCHA.isOn(env(key, "none"))).isFalse();
         assertThat(Integration.CAPTCHA.isOn(env(key, " None "))).isFalse();
         assertThat(Integration.CAPTCHA.isOn(env(key, ""))).isFalse();
+    }
+
+    @Test
+    @DisplayName("Okta single sign-on is off until switched on")
+    void okta_is_opt_in() {
+        assertThat(Integration.OKTA.isOn(env())).isFalse();
+        assertThat(Integration.OKTA.isOn(env(Integration.OKTA.key(), "true"))).isTrue();
+        assertThat(Integration.OKTA.isOn(env(Integration.OKTA.key(), "off"))).isFalse();
     }
 
     @Test
@@ -136,7 +145,8 @@ class IntegrationSwitchesTest {
             "external-apis.integrations.notification.mode", "external-apis.integrations.content.mode",
             "external-apis.integrations.search.mode", "external-apis.integrations.captcha-recaptcha.mode",
             "external-apis.integrations.captcha-hcaptcha.mode",
-            "external-apis.integrations.captcha-turnstile.mode", "media.storage.provider");
+            "external-apis.integrations.captcha-turnstile.mode",
+            "external-apis.integrations.identity-okta.mode", "media.storage.provider");
     }
 
     // ------------------------------------------------------------------ wiring

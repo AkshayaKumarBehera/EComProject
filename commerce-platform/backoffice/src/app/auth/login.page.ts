@@ -1,7 +1,9 @@
-import { Component, ChangeDetectionStrategy, inject, signal } from '@angular/core';
+import { Component, ChangeDetectionStrategy, afterNextRender, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { StaffAuthStore } from './staff-auth.store';
+import { StaffAuthApi } from './staff-auth.api';
+import { SsoProvider } from './staff.models';
 
 @Component({
   selector: 'app-staff-login-page',
@@ -13,7 +15,22 @@ import { StaffAuthStore } from './staff-auth.store';
 export class StaffLoginPageComponent {
 
   private readonly auth = inject(StaffAuthStore);
+  private readonly api = inject(StaffAuthApi);
   private readonly router = inject(Router);
+
+  /**
+   * Single-sign-on providers switched on for this deployment. Empty — and the page
+   * exactly as it always was — when there are none, or when asking fails: the email
+   * and password form is the way in that must never depend on this.
+   */
+  protected readonly providers = signal<readonly SsoProvider[]>([]);
+
+  constructor() {
+    afterNextRender(async () => {
+      try { this.providers.set(await this.api.ssoProviders()); }
+      catch { /* password sign-in is unaffected */ }
+    });
+  }
 
   protected email = '';
   protected password = '';

@@ -22,3 +22,11 @@ input:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; }
        cursor: pointer; }
 .btn:hover { background: var(--c-accent-hover); }
 .btn:disabled { opacity: 0.6; cursor: default; }
+
+// ------------------------------------------------------- single sign-on
+.btn { text-align: center; text-decoration: none; }
+.btn.secondary { background: transparent; color: var(--c-accent); border: 1px solid var(--c-accent); }
+.btn.secondary:hover { background: var(--c-surface-sunk); }
+.or { display: flex; align-items: center; gap: var(--s-3); margin: 0; color: var(--c-ink-muted);
+      font-size: var(--t-xs); text-transform: uppercase; letter-spacing: var(--track-wide); }
+.or::before, .or::after { content: ''; flex: 1; border-top: 1px solid var(--c-border); }

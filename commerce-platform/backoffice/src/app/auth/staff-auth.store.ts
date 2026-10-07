@@ -2,7 +2,7 @@ import { Injectable, signal, computed, inject, PLATFORM_ID } from '@angular/core
 import { isPlatformBrowser } from '@angular/common';
 import { safeStorage } from '../core/safe-storage';
 import { StaffAuthApi } from './staff-auth.api';
-import { StaffProfile, StaffRole } from './staff.models';
+import { StaffAuthTokens, StaffProfile, StaffRole } from './staff.models';
 
 interface Session {
   readonly accessToken: string;
@@ -47,7 +47,18 @@ export class StaffAuthStore {
   }
 
   async signIn(email: string, password: string): Promise<void> {
-    const tokens = await this.api.login(email, password);
+    await this.begin(await this.api.login(email, password));
+  }
+
+  /**
+   * Finishes a single-sign-on sign-in. The session it creates is the one a password
+   * sign-in creates: from here nothing downstream can tell the two apart.
+   */
+  async signInWithTicket(ticket: string): Promise<void> {
+    await this.begin(await this.api.ssoExchange(ticket));
+  }
+
+  private async begin(tokens: StaffAuthTokens): Promise<void> {
     const profile = await this.api.me(tokens.accessToken);
     const session: Session = {
       accessToken: tokens.accessToken,

@@ -95,6 +95,13 @@ per deployment) and **Express checkout enabled** (a signed-in customer's default
 billing addresses replace the address step). See
 [`commerce-platform/docs/CAPTCHA_AND_EXPRESS_CHECKOUT.md`](commerce-platform/docs/CAPTCHA_AND_EXPRESS_CHECKOUT.md).
 
+## Staff sign-in with Okta
+
+Backoffice staff can sign in through Okta (OpenID Connect, authorization code with PKCE) as well as
+with email and password, which always remains. Okta never creates operators: an administrator sets
+them up first. Off by default. See
+[`commerce-platform/docs/STAFF_SINGLE_SIGN_ON.md`](commerce-platform/docs/STAFF_SINGLE_SIGN_ON.md).
+
 ## Selling in several countries
 
 A **store** sells through **websites**. Each website serves **markets** (India,
