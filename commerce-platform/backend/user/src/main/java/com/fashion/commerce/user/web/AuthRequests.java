@@ -19,6 +19,16 @@ final class AuthRequests {
         @NotBlank @Pattern(regexp = PHONE, message = "must be a 10-digit Indian mobile number")
         String phone) {}
 
+    /**
+     * The captcha token is the solved challenge the browser got from the
+     * provider. Optional here because only stores that switch captcha on need it;
+     * {@code CaptchaGuard} decides, and refuses a missing one where it matters.
+     */
+    record RegistrationOtpRequest(
+        @NotBlank @Pattern(regexp = PHONE, message = "must be a 10-digit Indian mobile number")
+        String phone,
+        @Size(max = 4096) String captchaToken) {}
+
     record OtpLogin(
         @NotBlank @Pattern(regexp = PHONE, message = "must be a 10-digit Indian mobile number")
         String phone,

@@ -144,6 +144,20 @@ resilience4j:
         register-health-indicator: true
         ignore-exceptions:
           - org.springframework.web.client.HttpClientErrorException
+      captcha:
+        # A sign-up waits on this, and there is no acceptable page without the
+        # answer, so it opens sooner than most and recovers quickly. A provider
+        # rejecting our own keys is an exception, not a 4xx, so it counts.
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        slow-call-duration-threshold: 2s
+        slow-call-rate-threshold: 60
+        wait-duration-in-open-state: 15s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+        register-health-indicator: true
       search:
         sliding-window-type: COUNT_BASED
         sliding-window-size: 20
@@ -214,6 +228,12 @@ resilience4j:
           - java.util.concurrent.TimeoutException
       notification:
         base-config: logistics
+      captcha:
+        # Never actually retried: a captcha token is single-use, so the call is
+        # marked non-idempotent and the policy skips it. Present so the family is
+        # configured rather than falling back to registry defaults with a warning.
+        max-attempts: 1
+        wait-duration: 100ms
       search:
         # Every search-cluster call is idempotent: reads, and writes keyed by
         # document id. One retry absorbs a dropped connection without making a
@@ -246,6 +266,9 @@ resilience4j:
         max-wait-duration: 0
       notification:
         max-concurrent-calls: 8
+        max-wait-duration: 0
+      captcha:
+        max-concurrent-calls: 16
         max-wait-duration: 0
       search:
         # A search request makes two or three cluster calls; the cap stops a
@@ -318,6 +341,23 @@ external-apis:
         base-url: ${EXTERNAL_APIS_CONTENT_REAL_BASE_URL:}
       mock:
         base-url: ${EXTERNAL_APIS_CONTENT_MOCK_BASE_URL:http://localhost:9090/mock/content/v1}
+    # Captcha verification endpoints; only the provider selected by
+    # commerce.captcha.provider (3p-integration.yml) is ever called.
+    captcha-recaptcha:
+      real:
+        base-url: ${EXTERNAL_APIS_CAPTCHA_RECAPTCHA_URL:https://www.google.com/recaptcha/api/siteverify}
+      mock:
+        base-url: ""
+    captcha-hcaptcha:
+      real:
+        base-url: ${EXTERNAL_APIS_CAPTCHA_HCAPTCHA_URL:https://api.hcaptcha.com/siteverify}
+      mock:
+        base-url: ""
+    captcha-turnstile:
+      real:
+        base-url: ${EXTERNAL_APIS_CAPTCHA_TURNSTILE_URL:https://challenges.cloudflare.com/turnstile/v0/siteverify}
+      mock:
+        base-url: ""
     # The OpenSearch or Elasticsearch cluster, used only when
     # commerce.search.engine (3p-integration.yml) selects one.
     search:
@@ -420,6 +460,14 @@ commerce:
       refresh-on-write: ${COMMERCE_SEARCH_REFRESH_ON_WRITE:false}
       connect-timeout: ${COMMERCE_SEARCH_CONNECT_TIMEOUT:2s}
       read-timeout: ${COMMERCE_SEARCH_READ_TIMEOUT:5s}
+  captcha:
+    # Which provider (commerce.captcha.provider) is in 3p-integration.yml; the
+    # keys are here. The site key is public — the widget is rendered with it. The
+    # secret key is not, and comes only from the environment. Never commit real values.
+    site-key: ${COMMERCE_CAPTCHA_SITE_KEY:}
+    secret-key: ${COMMERCE_CAPTCHA_SECRET_KEY:}
+    connect-timeout: ${COMMERCE_CAPTCHA_CONNECT_TIMEOUT:2s}
+    read-timeout: ${COMMERCE_CAPTCHA_READ_TIMEOUT:3s}
   events:
     aws:
       # `enabled` is in 3p-integration.yml. The local transactional outbox

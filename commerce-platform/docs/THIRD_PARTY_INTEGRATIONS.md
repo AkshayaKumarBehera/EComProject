@@ -18,6 +18,7 @@ a port in its own `api` package, and the module implements it:
 | Amazon S3 media storage | `integration.storage.s3` | `StorageProvider` (`s3`), reading `ObjectStorageSettings` | media |
 | AWS SNS/SQS events | `integration.events.aws` | `OutboxEventPublisher` | shared (outbox) |
 | OpenSearch / Elasticsearch | `integration.search` | `SearchClusterClient` | search |
+| Captcha (reCAPTCHA, hCaptcha, Turnstile) | `integration.captcha` | `CaptchaVerifier` | user |
 
 The outbound-call framework every adapter uses lives here as well:
 
@@ -56,6 +57,7 @@ startup.
 | Amazon S3 media storage | `media.storage.s3.enabled` | `MEDIA_S3_ENABLED` | **on** |
 | AWS SNS/SQS events | `commerce.events.aws.enabled` | `AWS_EVENTS_ENABLED` | off |
 | OpenSearch / Elasticsearch | `commerce.search.engine` = `opensearch` \| `elasticsearch` (on) \| `postgres` (off) | `COMMERCE_SEARCH_ENGINE` | postgres (off) |
+| Captcha | `commerce.captcha.provider` = `recaptcha` \| `hcaptcha` \| `turnstile` (on) \| `none` (off) | `COMMERCE_CAPTCHA_PROVIDER` | none (off) |
 
 The same file also holds the other "which one" switches: media storage
 (`media.storage.provider`: `local` or `s3`) and, per integration, whether it
@@ -78,6 +80,7 @@ working through the platform's own implementation:
 | S3 | local media storage |
 | AWS events | the local outbox dispatcher |
 | OpenSearch / Elasticsearch | PostgreSQL search |
+| Captcha | no provider: a store that switches its check on then **refuses** registration instead of skipping it (see [CAPTCHA_AND_EXPRESS_CHECKOUT.md](CAPTCHA_AND_EXPRESS_CHECKOUT.md)) |
 
 Asking for something that is off fails loudly with a message naming it. It
 never falls back quietly to another route, which would pretend the third party

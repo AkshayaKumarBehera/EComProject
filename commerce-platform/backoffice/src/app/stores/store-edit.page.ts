@@ -1,7 +1,7 @@
 import { Component, ChangeDetectionStrategy, inject, signal, computed } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { StoresAdminApi, StoreView, TaxConfiguration, CheckoutConfiguration,
+import { StoresAdminApi, StoreView, TaxConfiguration, CheckoutConfiguration, CaptchaStatus,
          NavigationStanding } from './stores.api';
 import { WebsitesAdminApi, WebsiteView, WebsiteFields, WebsiteStatus } from './websites.api';
 import { StoreLocationsAdminApi, LocationView, LocationFields } from './store-locations.api';
@@ -88,6 +88,8 @@ export class StoreEditPageComponent {
 
   protected readonly tabs = TABS;
   protected readonly activeTab = signal('general');
+  /** Which captcha provider this deployment has; null until the Configuration tab asks. */
+  protected readonly captchaStatus = signal<CaptchaStatus | null>(null);
 
   protected readonly loading = signal(!this.isNew);
   protected readonly busy = signal(false);
@@ -338,6 +340,30 @@ export class StoreEditPageComponent {
     if (id === 'catalog' && !this.catalogs().length) void this.loadCatalog();
     if (id === 'navigation' && this.navigation() === null) void this.loadNavigation();
     if (id === 'audit' && this.auditEntries().length === 0) void this.loadAudit();
+    if (id === 'configuration' && this.captchaStatus() === null) void this.loadCaptchaStatus();
+  }
+
+  /**
+   * Asked for rather than assumed: a store that ticks "CAPTCHA check enabled" on a
+   * deployment with no provider has every registration refused, and the person
+   * ticking it should learn that here rather than from a customer.
+   *
+   * <p>A failed read leaves the hint out. It is advice, not a gate, and the save
+   * button must not depend on it.
+   */
+  private async loadCaptchaStatus(): Promise<void> {
+    if (!this.storeId) return;
+    try { this.captchaStatus.set(await this.api.captchaStatus(this.storeId)); }
+    catch { /* no hint */ }
+  }
+
+  protected providerName(code: string | null): string {
+    switch (code) {
+      case 'recaptcha': return 'Google reCAPTCHA';
+      case 'hcaptcha': return 'hCaptcha';
+      case 'turnstile': return 'Cloudflare Turnstile';
+      default: return code ?? '';
+    }
   }
 
   protected async save(): Promise<void> {

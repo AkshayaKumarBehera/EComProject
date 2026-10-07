@@ -37,6 +37,7 @@ class IntegrationSwitchesTest {
         assertThat(Integration.STRIPE.isOn(none)).isFalse();
         assertThat(Integration.AWS_EVENTS.isOn(none)).isFalse();
         assertThat(Integration.SEARCH_CLUSTER.isOn(none)).isFalse();
+        assertThat(Integration.CAPTCHA.isOn(none)).isFalse();
         // The three that had no switch before are on, as they always were.
         assertThat(Integration.THIRD_PARTY_LOGISTICS.isOn(none)).isTrue();
         assertThat(Integration.DROP_SHIP_VENDOR.isOn(none)).isTrue();
@@ -71,6 +72,17 @@ class IntegrationSwitchesTest {
         assertThat(Integration.SEARCH_CLUSTER.isOn(env(key, "postgres"))).isFalse();
         assertThat(Integration.SEARCH_CLUSTER.isOn(env(key, "PostgreSQL"))).isFalse();
         assertThat(Integration.SEARCH_CLUSTER.isOn(env(key, ""))).isFalse();
+    }
+
+    @Test
+    @DisplayName("captcha is on when a provider is named, off for none or blank")
+    void captcha_provider() {
+        String key = Integration.CAPTCHA.key();
+        assertThat(Integration.CAPTCHA.isOn(env(key, "turnstile"))).isTrue();
+        assertThat(Integration.CAPTCHA.isOn(env(key, "ReCaptcha"))).isTrue();
+        assertThat(Integration.CAPTCHA.isOn(env(key, "none"))).isFalse();
+        assertThat(Integration.CAPTCHA.isOn(env(key, " None "))).isFalse();
+        assertThat(Integration.CAPTCHA.isOn(env(key, ""))).isFalse();
     }
 
     @Test
@@ -122,7 +134,9 @@ class IntegrationSwitchesTest {
             "external-apis.integrations.razorpay.mode", "external-apis.integrations.stripe.mode",
             "external-apis.integrations.logistics.mode", "external-apis.integrations.vendor.mode",
             "external-apis.integrations.notification.mode", "external-apis.integrations.content.mode",
-            "external-apis.integrations.search.mode", "media.storage.provider");
+            "external-apis.integrations.search.mode", "external-apis.integrations.captcha-recaptcha.mode",
+            "external-apis.integrations.captcha-hcaptcha.mode",
+            "external-apis.integrations.captcha-turnstile.mode", "media.storage.provider");
     }
 
     // ------------------------------------------------------------------ wiring

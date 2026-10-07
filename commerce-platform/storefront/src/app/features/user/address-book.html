@@ -93,7 +93,11 @@
 
       <label class="check">
         <input type="checkbox" name="makeDefault" [checked]="editing()?.defaultShipping ?? false">
-        Make this my default address
+        Make this my default shipping address
+      </label>
+      <label class="check">
+        <input type="checkbox" name="makeDefaultBilling" [checked]="editing()?.defaultBilling ?? false">
+        Make this my default billing address
       </label>
 
       <div class="form-actions">
@@ -113,7 +117,8 @@
     @for (address of addresses(); track address.id) {
       <li class="card">
         <div class="card-body">
-          @if (address.defaultShipping) { <p class="default-tag">(Default)</p> }
+          @if (address.defaultShipping) { <p class="default-tag">(Default shipping)</p> }
+          @if (address.defaultBilling) { <p class="default-tag">(Default billing)</p> }
           <p class="name">{{ address.recipientName }}</p>
           <address>
             {{ address.line1 }}@if (address.line2) {, {{ address.line2 }}}<br>

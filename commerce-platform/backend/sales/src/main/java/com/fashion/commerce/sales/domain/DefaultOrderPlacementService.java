@@ -170,6 +170,10 @@ class DefaultOrderPlacementService implements OrderPlacementService {
         order.setShippingAddress(command.recipientName(), command.phone().trim(), command.line1(),
             command.line2(), command.city(), stateName, domestic ? command.shipStateCode() : null,
             command.postalCode() == null ? "" : command.postalCode().trim(), shipCountry);
+        // Recorded as given: the customer's saved billing address was validated
+        // when it was saved, and billing may legitimately be elsewhere than
+        // the cart's delivery country.
+        if (command.billingAddress() != null) order.setBillingAddress(command.billingAddress());
         order.setTotals(cart.getSubtotal(), java.math.BigDecimal.ZERO, cart.getTaxTotal(),
             cart.getDeliveryCost(), cart.getGrandTotal());
         String paymentMethod = cart.getPaymentMethod() == null
@@ -378,6 +382,6 @@ class DefaultOrderPlacementService implements OrderPlacementService {
             order.getCurrency(),
             order.getPaymentMethod(), order.getPlacedAt(), shipping,
             order.getFulfilmentType(), order.getPickupWarehouseId(),
-            order.getGuestLookupToken(), lines, consignments);
+            order.getGuestLookupToken(), lines, consignments, order.getBillingAddress());
     }
 }

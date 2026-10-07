@@ -149,6 +149,13 @@
         <a class="btn primary" [class.disabled]="!cart()?.calculated"
            [href]="path('checkout')">Proceed to checkout</a>
 
+        @if (expressAvailable()) {
+          <!-- Straight to payment with the default shipping and billing addresses.
+               The flag rides in the URL because this link is a full page load. -->
+          <a class="btn express" [class.disabled]="!cart()?.calculated"
+             [href]="path('checkout') + '?express=1'">Express checkout</a>
+        }
+
         <p class="fine">
           Cash on delivery, UPI, cards and net banking are all available at the
           next step.

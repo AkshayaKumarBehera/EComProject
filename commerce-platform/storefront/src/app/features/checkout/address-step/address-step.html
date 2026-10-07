@@ -1,5 +1,40 @@
 <section class="step">
 
+  @if (expressOffer(); as offer) {
+    @if (offer.available && offer.shipping && offer.billing) {
+      <!-- Offered only when the server says so: the store has it on, the shopper is
+           signed in, and both default addresses exist. The addresses shown are the
+           ones that will be used; none is sent from here. -->
+      <div class="express" role="group" aria-labelledby="express-h">
+        <h2 id="express-h">Express checkout</h2>
+        <div class="express-addresses">
+          <div>
+            <h3>Deliver to</h3>
+            <p>
+              <strong>{{ offer.shipping.recipientName }}</strong><br>
+              {{ offer.shipping.line1 }}@if (offer.shipping.line2) {, {{ offer.shipping.line2 }}}<br>
+              {{ offer.shipping.city }} {{ offer.shipping.postalCode }}
+            </p>
+          </div>
+          <div>
+            <h3>Bill to</h3>
+            <p>
+              <strong>{{ offer.billing.recipientName }}</strong><br>
+              {{ offer.billing.line1 }}@if (offer.billing.line2) {, {{ offer.billing.line2 }}}<br>
+              {{ offer.billing.city }} {{ offer.billing.postalCode }}
+            </p>
+          </div>
+        </div>
+        <button type="button" class="btn primary wide" (click)="expressChosen.emit()">
+          Use express checkout
+        </button>
+        <p class="express-or">or enter a different delivery address below</p>
+      </div>
+    } @else if (expressHint(); as hint) {
+      <p class="express-hint" role="status">{{ hint }}</p>
+    }
+  }
+
   @if (saved().length && !adding()) {
     <header class="head">
       <h2>Select address</h2>

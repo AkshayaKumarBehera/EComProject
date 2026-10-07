@@ -180,6 +180,25 @@ public class StoreDirectory {
 
     public record Currency(String isocode, String name, String symbol, boolean active) {}
 
+    /**
+     * The two checkout switches a request path needs to read, nothing else.
+     *
+     * <p>A narrow read of its own, because registration and checkout ask on every
+     * request and {@code StoreAdminService.find} builds a whole admin view —
+     * counts, tax configuration, the lot — to answer one boolean.
+     */
+    public record CheckoutFlags(boolean captchaCheckEnabled, boolean expressCheckoutEnabled) {}
+
+    public Optional<CheckoutFlags> checkoutFlags(UUID storeId) {
+        return jdbc.query("""
+            SELECT captcha_check_enabled, express_checkout_enabled
+              FROM store WHERE id = ? AND active
+            """,
+            (rs, n) -> new CheckoutFlags(rs.getBoolean("captcha_check_enabled"),
+                rs.getBoolean("express_checkout_enabled")),
+            storeId).stream().findFirst();
+    }
+
     public Optional<StoreProfile> profile(UUID storeId) {
         return jdbc.query("""
             SELECT s.id, s.code, s.name, s.country, s.timezone, s.net_pricing,

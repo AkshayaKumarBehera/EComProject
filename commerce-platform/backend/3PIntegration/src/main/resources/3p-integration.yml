@@ -63,6 +63,19 @@ commerce:
       # dispatcher. Production turns this ON with IAM-role credentials, and
       # sets the topic and/or queue in application.yml.
       enabled: ${AWS_EVENTS_ENABLED:false}
+  captcha:
+    # Which captcha service verifies sign-ups at stores that switch the check on
+    # (Backoffice → Base Store → Configuration → "CAPTCHA check enabled"):
+    #   none        (default) no provider; a store that asks for a captcha then
+    #               REFUSES registration rather than skipping the check
+    #   recaptcha   Google reCAPTCHA v2 (checkbox)
+    #   hcaptcha    hCaptcha
+    #   turnstile   Cloudflare Turnstile
+    # ON whenever this is not none. Needs commerce.captcha.site-key and
+    # secret-key (COMMERCE_CAPTCHA_SITE_KEY / COMMERCE_CAPTCHA_SECRET_KEY), or
+    # startup stops. For development, each provider publishes always-pass test
+    # keys: use those rather than real ones.
+    provider: ${COMMERCE_CAPTCHA_PROVIDER:none}
   search:
     # Which engine serves product search:
     #   postgres       (default) no extra infrastructure
@@ -107,6 +120,14 @@ external-apis:
       mode: ${EXTERNAL_APIS_NOTIFICATION_MODE:}
     content:
       mode: ${EXTERNAL_APIS_CONTENT_MODE:}
+    # The captcha providers have no mock either: REAL, using the provider's own
+    # published test keys in non-production. Only the selected one is ever called.
+    captcha-recaptcha:
+      mode: REAL
+    captcha-hcaptcha:
+      mode: REAL
+    captcha-turnstile:
+      mode: REAL
     search:
       # The search cluster is infrastructure rather than a provider: there is no
       # mock of a search engine, so this is REAL whatever default-mode says —

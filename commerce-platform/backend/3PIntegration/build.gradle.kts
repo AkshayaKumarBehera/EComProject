@@ -15,6 +15,7 @@ dependencies {
     implementation(project(":content"))
     implementation(project(":media"))
     implementation(project(":search"))
+    implementation(project(":user"))
 
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("org.springframework.boot:spring-boot-starter-validation")

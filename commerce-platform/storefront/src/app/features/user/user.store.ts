@@ -1,7 +1,7 @@
 import { Injectable, inject, signal, computed } from '@angular/core';
 import { UserApi } from './user.api';
 import { AuthStore } from './auth.store';
-import { CustomerProfile } from './user.models';
+import { CaptchaChallenge, CustomerProfile } from './user.models';
 
 /** Where the sign-in flow currently is. Drives which panel the page shows. */
 export type SignInStep = 'phone' | 'otp' | 'password';
@@ -46,14 +46,58 @@ export class UserStore {
 
   readonly signUpStep = this._signUpStep.asReadonly();
 
-  async sendRegistrationOtp(phone: string): Promise<void> {
-    await this.run(async () => {
-      await this.api.requestRegistrationOtp(phone);
+  // -------------------------------------------------------------- captcha
+
+  private readonly _captcha = signal<CaptchaChallenge | null>(null);
+  private readonly _captchaToken = signal<string | null>(null);
+
+  /** The challenge to draw, or null when this store asks for none. */
+  readonly captcha = this._captcha.asReadonly();
+
+  /**
+   * Asks the server whether sign-up needs a captcha here. The answer is the
+   * server's: the storefront never decides that for itself.
+   *
+   * <p>If the question cannot be answered the page says so — a store that does
+   * require one would otherwise show a form that can only ever fail.
+   */
+  async loadCaptcha(): Promise<void> {
+    try {
+      const challenge = await this.api.captcha();
+      this._captcha.set(challenge.required && challenge.provider && challenge.siteKey
+        ? challenge : null);
+    } catch {
+      this._captcha.set(null);
+      this._error.set('We could not load the sign-up check. Please refresh the page.');
+    }
+  }
+
+  /** Called with a solved challenge, and with null when it expires or is reset. */
+  setCaptchaToken(token: string | null): void {
+    this._captchaToken.set(token);
+    if (token) this._error.set(null);
+  }
+
+  /**
+   * @return whether the code was sent. The page uses this to draw a fresh
+   *         challenge after a failed attempt.
+   */
+  async sendRegistrationOtp(phone: string): Promise<boolean> {
+    if (this._captcha() && !this._captchaToken()) {
+      this._error.set('Please complete the captcha to continue.');
+      return false;
+    }
+    const token = this._captchaToken();
+    const sent = await this.run(async () => {
+      await this.api.requestRegistrationOtp(phone, token);
       this._phone.set(phone);
       // Advances regardless: the endpoint is silent about whether the number is
       // already registered, and branching here would leak exactly that.
       this._signUpStep.set('otp');
     });
+    // Single-use, so spent whatever the outcome: reusing it would only be refused.
+    this._captchaToken.set(null);
+    return sent;
   }
 
   /**

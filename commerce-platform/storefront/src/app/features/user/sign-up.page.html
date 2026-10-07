@@ -27,6 +27,12 @@
                    autocomplete="tel-national" maxlength="10" required
                    pattern="[6-9][0-9]{9}" placeholder="98000 00000">
           </div>
+          @if (store.captcha(); as challenge) {
+            <!-- Only where the store asks for it: the server decides, not this page. -->
+            <app-captcha-widget [provider]="challenge.provider!" [siteKey]="challenge.siteKey!"
+                                (solved)="store.setCaptchaToken($event)"
+                                (cleared)="store.setCaptchaToken(null)" />
+          }
           <button type="submit" class="btn" [disabled]="store.busy()">
             {{ store.busy() ? 'Sending…' : 'Send code' }}
           </button>

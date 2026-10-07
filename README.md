@@ -87,6 +87,14 @@ tests run against all three engines. A store's products are re-indexed
 automatically when its websites, markets or currencies change. See
 [`commerce-platform/docs/SEARCH_ENGINES.md`](commerce-platform/docs/SEARCH_ENGINES.md).
 
+## Checkout options
+
+Two store-level options, switched on per store in **Backoffice → Base Store → Configuration**:
+**CAPTCHA check enabled** (a captcha before the sign-up one-time code, with the provider chosen
+per deployment) and **Express checkout enabled** (a signed-in customer's default shipping and
+billing addresses replace the address step). See
+[`commerce-platform/docs/CAPTCHA_AND_EXPRESS_CHECKOUT.md`](commerce-platform/docs/CAPTCHA_AND_EXPRESS_CHECKOUT.md).
+
 ## Selling in several countries
 
 A **store** sells through **websites**. Each website serves **markets** (India,

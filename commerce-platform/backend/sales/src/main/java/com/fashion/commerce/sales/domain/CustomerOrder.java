@@ -1,5 +1,6 @@
 package com.fashion.commerce.sales.domain;
 
+import com.fashion.commerce.sales.api.BillingAddress;
 import com.fashion.commerce.shared.domain.BaseEntity;
 import jakarta.persistence.*;
 
@@ -41,6 +42,16 @@ public class CustomerOrder extends BaseEntity {
     @Column(name = "ship_state_code",  length = 2)                     private String shipStateCode;
     @Column(name = "ship_postal_code", nullable = false, length = 10)  private String shipPostalCode;
     @Column(name = "ship_country",     nullable = false, length = 2)   private String shipCountry = "IN";
+
+    // Billing address snapshot: all columns set or none (ck_order_billing_all_or_nothing).
+    @Column(name = "bill_recipient_name", length = 160) private String billRecipientName;
+    @Column(name = "bill_phone",          length = 20)  private String billPhone;
+    @Column(name = "bill_line1",          length = 200) private String billLine1;
+    @Column(name = "bill_line2",          length = 200) private String billLine2;
+    @Column(name = "bill_city",           length = 80)  private String billCity;
+    @Column(name = "bill_state",          length = 80)  private String billState;
+    @Column(name = "bill_postal_code",    length = 10)  private String billPostalCode;
+    @Column(name = "bill_country",        length = 2)   private String billCountry;
 
     @Column(name = "delivery_mode_code", nullable = false, length = 60)
     private String deliveryModeCode = "standard";
@@ -171,6 +182,24 @@ public class CustomerOrder extends BaseEntity {
         this.shipState = stateName;
         this.shipStateCode = stateCode;
         this.shipPostalCode = postalCode;
+    }
+
+    void setBillingAddress(BillingAddress billing) {
+        this.billRecipientName = billing.recipientName();
+        this.billPhone = billing.phone();
+        this.billLine1 = billing.line1();
+        this.billLine2 = billing.line2();
+        this.billCity = billing.city();
+        this.billState = billing.state();
+        this.billPostalCode = billing.postalCode();
+        this.billCountry = billing.country();
+    }
+
+    /** Null when the order was placed without one. */
+    public BillingAddress getBillingAddress() {
+        if (billLine1 == null) return null;
+        return new BillingAddress(billRecipientName, billPhone, billLine1, billLine2, billCity,
+            billState, billPostalCode, billCountry);
     }
 
     void setShippingAddress(String recipientName, String phone, String line1, String line2,

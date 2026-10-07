@@ -5,7 +5,7 @@ import { CheckoutStore } from './checkout.store';
 import { CheckoutApi } from './checkout.api';
 import { CartStore } from '../cart/cart.store';
 import { Cart } from '../cart/cart.models';
-import { PlacedOrder, PaymentView, ShippingAddress } from './checkout.models';
+import { PlacedOrder, PaymentView, ShippingAddress, ExpressOffer } from './checkout.models';
 
 /**
  * Checkout ordering.
@@ -42,9 +42,20 @@ describe('checkout store', () => {
     gatewayParameters: {},
   };
 
+  /** What the server says express checkout would do: both default addresses, found. */
+  const offer = (over: Partial<ExpressOffer> = {}): ExpressOffer => ({
+    available: true, reason: null,
+    shipping: { recipientName: 'Ananya Sen', phone: '9800000001', line1: '12 Park Street',
+                line2: null, city: 'Kolkata', state: 'West Bengal', postalCode: '700016', country: 'IN' },
+    billing: { recipientName: 'Ananya Sen', phone: '9800000001', line1: '88 Marine Drive',
+               line2: null, city: 'Mumbai', state: 'Maharashtra', postalCode: '400020', country: 'IN' },
+    ...over,
+  });
+
   let api: {
     placeOrder: ReturnType<typeof vi.fn>; startPayment: ReturnType<typeof vi.fn>;
     order: ReturnType<typeof vi.fn>; payment: ReturnType<typeof vi.fn>;
+    expressOffer: ReturnType<typeof vi.fn>; placeExpress: ReturnType<typeof vi.fn>;
   };
   let cartStore: { cart: () => Cart | null; choosePayment: ReturnType<typeof vi.fn> };
 
@@ -69,6 +80,8 @@ describe('checkout store', () => {
       startPayment: vi.fn().mockResolvedValue(payment),
       order: vi.fn().mockResolvedValue(order),
       payment: vi.fn().mockResolvedValue(payment),
+      expressOffer: vi.fn().mockResolvedValue(offer()),
+      placeExpress: vi.fn().mockResolvedValue(order),
     };
     let current = cart();
     cartStore = {
@@ -192,5 +205,130 @@ describe('checkout store', () => {
 
     expect(store.error()).toContain('sold out');
     expect(store.error()).not.toContain('order.out_of_stock');
+  });
+
+  // ------------------------------------------------------------------ express
+
+  describe('express checkout', () => {
+
+    it('is not in use until the shopper chooses it', async () => {
+      const store = build();
+      await store.loadExpress();
+
+      expect(store.express()?.available).toBe(true);
+      expect(store.expressActive()).toBe(false);
+      expect(store.step()).toBe('address');
+    });
+
+    it('skips the address step, showing the defaults it will use', async () => {
+      const store = build();
+      await store.loadExpress();
+
+      expect(store.useExpress()).toBe(true);
+
+      expect(store.step()).toBe('payment');
+      expect(store.expressActive()).toBe(true);
+      expect(store.address()?.line1).toBe('12 Park Street');
+      expect(store.billing()?.line1).toBe('88 Marine Drive');
+      expect(api.placeOrder).not.toHaveBeenCalled();
+      expect(api.placeExpress).not.toHaveBeenCalled();   // nothing is placed by choosing it
+    });
+
+    it('refuses to start when the server did not offer it', async () => {
+      api.expressOffer.mockResolvedValue(offer({ available: false, reason: 'NO_DEFAULT_BILLING', billing: null }));
+      const store = build();
+      await store.loadExpress();
+
+      expect(store.useExpress()).toBe(false);
+      expect(store.step()).toBe('address');
+      expect(store.expressActive()).toBe(false);
+    });
+
+    it('is simply not offered if the server cannot be asked', async () => {
+      api.expressOffer.mockRejectedValue({ status: 500 });
+      const store = build();
+      await store.loadExpress();
+
+      expect(store.express()).toBeNull();
+      expect(store.useExpress()).toBe(false);
+    });
+
+    it('places the order with only the cart: the browser sends no address', async () => {
+      const store = build();
+      await store.loadExpress();
+      store.useExpress();
+      await store.chooseMethod('UPI');
+      await store.payNow();
+
+      expect(api.placeExpress).toHaveBeenCalledWith('cart-1');
+      expect(api.placeOrder).not.toHaveBeenCalled();
+      expect(api.startPayment).toHaveBeenCalledWith('ORD-1001', 'UPI', 'tok-1');
+      expect(store.step()).toBe('placed');
+    });
+
+    it('does not remember the express address across a reload', async () => {
+      const store = build();
+      await store.loadExpress();
+      store.useExpress();
+
+      expect(localStorage.getItem('kala.checkout.address')).toBeNull();
+    });
+
+    it('"Change" returns to the address step and leaves express mode', async () => {
+      const store = build();
+      await store.loadExpress();
+      store.useExpress();
+
+      store.backToAddress();
+
+      expect(store.step()).toBe('address');
+      expect(store.expressActive()).toBe(false);
+      expect(store.billing()).toBeNull();
+    });
+
+    it('a typed address afterwards is placed the ordinary way', async () => {
+      const store = build();
+      await store.loadExpress();
+      store.useExpress();
+      store.backToAddress();
+      store.useAddress(address);
+      await store.chooseMethod('UPI');
+      await store.payNow();
+
+      expect(api.placeOrder).toHaveBeenCalledTimes(1);
+      expect(api.placeExpress).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the address step, with a reason, if express stops being possible', async () => {
+      const store = build();
+      await store.loadExpress();
+      store.useExpress();
+      await store.chooseMethod('UPI');
+      api.placeExpress.mockRejectedValueOnce({ error: { code: 'express.unavailable' } });
+
+      expect(await store.payNow()).toBe(false);
+
+      // A default address changed between the offer and the order: the ordinary
+      // step can always proceed, so the customer is not left stranded.
+      expect(store.step()).toBe('address');
+      expect(store.expressActive()).toBe(false);
+      expect(store.express()).toBeNull();
+      expect(store.error()).toContain('Express checkout is not available');
+      expect(store.error()).not.toContain('express.unavailable');
+    });
+
+    it('stays on payment for a failure that is not about express', async () => {
+      const store = build();
+      await store.loadExpress();
+      store.useExpress();
+      await store.chooseMethod('UPI');
+      api.placeExpress.mockRejectedValueOnce({ error: { code: 'order.out_of_stock' } });
+
+      await store.payNow();
+
+      expect(store.step()).toBe('payment');
+      expect(store.expressActive()).toBe(true);
+      expect(store.error()).toContain('sold out');
+    });
   });
 });

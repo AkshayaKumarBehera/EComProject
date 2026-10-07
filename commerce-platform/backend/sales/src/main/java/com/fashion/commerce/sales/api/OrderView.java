@@ -18,7 +18,9 @@ public record OrderView(UUID id, String orderNumber, String status,
                         String fulfilmentType, UUID pickupWarehouseId,
                         String guestLookupToken,
                         List<OrderLineView> lines,
-                        List<ConsignmentView> consignments) {
+                        List<ConsignmentView> consignments,
+                        /** Null unless the order was placed with a billing address (express checkout). */
+                        BillingAddress billing) {
 
     /** One parcel's delivery address, as it was at placement — not the customer's current one. */
     public record ShippingAddress(String recipientName, String phone, String line1, String line2,

@@ -42,11 +42,20 @@ export class CheckoutPageComponent {
       await this.cart.loadOptions();
       // An order already placed but unpaid outranks starting over.
       await this.store.resume();
+      await this.store.loadExpress();
+      // Arrived from "Express checkout" in the bag: apply it once the server has
+      // confirmed it is still available, unless there is an order to resume.
+      if (this.store.step() === 'address' && this.wantsExpress()) this.store.useExpress();
     });
   }
 
   protected readonly stage = (): CheckoutStage =>
     this.store.step() === 'address' ? 'address' : 'payment';
+
+  /** The bag's "Express checkout" button links here with `?express=1`: a full page load, so a flag in the URL is what survives it. */
+  private wantsExpress(): boolean {
+    return new URLSearchParams(location.search).get('express') === '1';
+  }
 
   protected onAddress(address: ShippingAddress): void {
     this.store.useAddress(address);

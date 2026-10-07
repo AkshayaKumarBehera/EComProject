@@ -24,6 +24,37 @@ export interface ShippingAddress {
 /** Mirrors the backend's PlaceOrder request body: an address plus the cart. */
 export type PlaceOrderInput = ShippingAddress & { readonly cartId: string };
 
+/** An address as express checkout shows it for confirmation. */
+export interface ExpressAddress {
+  readonly recipientName: string;
+  readonly phone: string;
+  readonly line1: string;
+  readonly line2: string | null;
+  readonly city: string;
+  /** State, province or emirate; the printed name. */
+  readonly state: string;
+  readonly postalCode: string;
+  readonly country: string;
+}
+
+/** Why express checkout is not offered. The first two need no explanation to the shopper. */
+export type ExpressReason =
+  'NOT_ENABLED' | 'SIGN_IN_REQUIRED' | 'NO_DEFAULT_SHIPPING' | 'NO_DEFAULT_BILLING' | 'COUNTRY_MISMATCH';
+
+/**
+ * What express checkout would do for this shopper, from
+ * `GET /storefront/v1/checkout/express`.
+ *
+ * <p>The server chose both addresses from the customer's own address book; the
+ * browser only shows them and never sends one back.
+ */
+export interface ExpressOffer {
+  readonly available: boolean;
+  readonly reason: ExpressReason | null;
+  readonly shipping: ExpressAddress | null;
+  readonly billing: ExpressAddress | null;
+}
+
 export interface ConsignmentView {
   readonly id: string;
   readonly code: string;

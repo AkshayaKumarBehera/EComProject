@@ -51,3 +51,15 @@ export interface AddressInput {
   /** ISO country code; India when absent, as every client sent before it existed. */
   readonly country?: string;
 }
+
+/**
+ * The captcha rule for this store, from `GET /auth/captcha`.
+ *
+ * `provider` is `recaptcha`, `hcaptcha` or `turnstile`; `siteKey` is the public
+ * key the widget is drawn with. Both are null when `required` is false.
+ */
+export interface CaptchaChallenge {
+  readonly required: boolean;
+  readonly provider: string | null;
+  readonly siteKey: string | null;
+}

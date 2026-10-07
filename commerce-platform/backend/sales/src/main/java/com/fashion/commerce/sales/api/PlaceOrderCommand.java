@@ -30,15 +30,26 @@ public record PlaceOrderCommand(
     String fulfilmentType,
     UUID pickupWarehouseId,
     String shipCountry,
-    String shipRegion
+    String shipRegion,
+    /** Null for ordinary checkout; express checkout supplies the default billing address. */
+    BillingAddress billingAddress
 ) {
+    /** Without a billing address, as every caller built the command before it existed. */
+    public PlaceOrderCommand(UUID cartId, String recipientName, String phone, String line1,
+                             String line2, String city, String shipStateCode, String postalCode,
+                             String guestEmail, UUID customerId, String fulfilmentType,
+                             UUID pickupWarehouseId, String shipCountry, String shipRegion) {
+        this(cartId, recipientName, phone, line1, line2, city, shipStateCode, postalCode,
+            guestEmail, customerId, fulfilmentType, pickupWarehouseId, shipCountry, shipRegion, null);
+    }
+
     /** Indian-address checkout command, as every client sent before shipCountry existed. */
     public PlaceOrderCommand(UUID cartId, String recipientName, String phone, String line1,
                              String line2, String city, String shipStateCode, String postalCode,
                              String guestEmail, UUID customerId, String fulfilmentType,
                              UUID pickupWarehouseId) {
         this(cartId, recipientName, phone, line1, line2, city, shipStateCode, postalCode,
-            guestEmail, customerId, fulfilmentType, pickupWarehouseId, "IN", null);
+            guestEmail, customerId, fulfilmentType, pickupWarehouseId, "IN", null, null);
     }
 
     /** Backwards-compatible delivery checkout command. */
@@ -46,7 +57,7 @@ public record PlaceOrderCommand(
                              String line2, String city, String shipStateCode, String postalCode,
                              String guestEmail, UUID customerId) {
         this(cartId, recipientName, phone, line1, line2, city, shipStateCode, postalCode,
-            guestEmail, customerId, "DELIVERY", null, "IN", null);
+            guestEmail, customerId, "DELIVERY", null, "IN", null, null);
     }
 
     public PlaceOrderCommand {
