@@ -1,0 +1,114 @@
+# ===========================================================================
+# Third-party integrations: what is switched on, and how it is reached.
+#
+# THE FILE TO EDIT to turn an integration on or off, pick which engine serves
+# a capability, or point an integration at the real provider or a mock.
+# Loaded by application.yml (spring.config.import), so it applies in every
+# environment; each value can still be overridden per environment with the
+# environment variable named beside it, or on the command line:
+#
+#     COMMERCE_STRIPE_ENABLED=true ./gradlew :app:bootRun
+#     java -jar app.jar --commerce.fulfilment.drop-ship-vendor.enabled=off
+#
+# Booleans accept true/false, on/off and yes/no. Anything else stops startup.
+#
+# This file holds switches only. Credentials, URLs, timeouts and circuit
+# breaker tuning stay in application.yml, next to the code that reads them,
+# and credentials always come from the environment — never from a file.
+#
+# What "off" means: the adapter is not created. The capability it served keeps
+# working through the platform's own implementation (stub gateway, own
+# warehouses, local media storage, PostgreSQL search, local content, local
+# outbox). Asking for something that is off fails loudly — a 422 or 503 that
+# names it — never by quietly using another route. A contradiction (S3
+# selected for media storage while S3 is off) stops startup.
+#
+# The startup log lists every integration as ON or OFF, so what a deployment
+# is actually running is never a guess. Definitions: Integration.java.
+# ===========================================================================
+
+# ---------------------------------------------------------------- on / off
+commerce:
+  payment:
+    razorpay:
+      # Razorpay payment gateway, and its callbacks' signature check being
+      # usable. When ON the app refuses to start unless key-id, key-secret and
+      # webhook-secret are all set — a half-configured payment path should fail
+      # at boot, not at a customer's checkout.
+      enabled: ${COMMERCE_RAZORPAY_ENABLED:false}
+    stripe:
+      # Stripe payment gateway. Same contract as razorpay above.
+      # Both may be ON at once: which gateway a payment uses is decided per
+      # merchant account. The stub gateway is always available.
+      enabled: ${COMMERCE_STRIPE_ENABLED:false}
+  fulfilment:
+    # Courier (3PL) dispatch. ON by default. When OFF, a fulfilment partner of
+    # mode THIRD_PARTY_3PL is refused at dispatch (422); the platform's own
+    # warehouses keep working.
+    third-party-logistics:
+      enabled: ${COMMERCE_FULFILMENT_3PL_ENABLED:true}
+    # Drop-ship vendor dispatch. ON by default. When OFF, a partner of mode
+    # DROP_SHIP_VENDOR is refused at dispatch (422).
+    drop-ship-vendor:
+      enabled: ${COMMERCE_FULFILMENT_DROP_SHIP_ENABLED:true}
+  content:
+    # Pull marketing content from the external headless CMS. ON by default.
+    # When OFF, content is served from local authoring only
+    # (commerce.content.local-delivery-enabled in application.yml must then be
+    # ON, or startup stops: with both sources off there is no content at all).
+    external-pull-enabled: ${COMMERCE_CONTENT_EXTERNAL_PULL_ENABLED:true}
+  events:
+    aws:
+      # Publish outbox events to AWS SNS/SQS instead of only the local outbox
+      # dispatcher. Production turns this ON with IAM-role credentials, and
+      # sets the topic and/or queue in application.yml.
+      enabled: ${AWS_EVENTS_ENABLED:false}
+  search:
+    # Which engine serves product search:
+    #   postgres       (default) no extra infrastructure
+    #   opensearch     serve search from an OpenSearch cluster
+    #   elasticsearch  serve search from an Elasticsearch cluster
+    # A cluster is "ON" whenever this is not postgres. It mirrors every search
+    # document into the cluster (external-apis.integrations.search for the
+    # address); PostgreSQL still holds them, so switching back is a restart.
+    engine: ${COMMERCE_SEARCH_ENGINE:postgres}
+
+media:
+  storage:
+    # Which store holds media files: local | s3. Selecting s3 needs the S3
+    # integration below to be ON, or startup stops. (Media Settings in the
+    # Backoffice can also change this at runtime; the choice is only honoured
+    # while the integration is ON.)
+    provider: ${MEDIA_STORAGE_PROVIDER:local}
+    s3:
+      # The Amazon S3 adapter. ON by default: registered but idle until
+      # provider=s3 selects it. Switch OFF to keep the AWS S3 client out of a
+      # deployment that stores media locally.
+      enabled: ${MEDIA_S3_ENABLED:true}
+
+# --------------------------------------------------------------- real / mock
+external-apis:
+  # REAL by default, so a deployment that configures nothing talks to providers
+  # rather than silently to a mock. Lower environments set MOCK explicitly.
+  # A production profile refuses to start if anything is MOCK.
+  default-mode: ${EXTERNAL_APIS_DEFAULT_MODE:REAL}
+  integrations:
+    # Per integration: REAL | MOCK, blank = inherit default-mode. The URL for
+    # each mode is in application.yml.
+    razorpay:
+      mode: ${EXTERNAL_APIS_RAZORPAY_MODE:}
+    stripe:
+      mode: ${EXTERNAL_APIS_STRIPE_MODE:}
+    logistics:
+      mode: ${EXTERNAL_APIS_LOGISTICS_MODE:}
+    vendor:
+      mode: ${EXTERNAL_APIS_VENDOR_MODE:}
+    notification:
+      mode: ${EXTERNAL_APIS_NOTIFICATION_MODE:}
+    content:
+      mode: ${EXTERNAL_APIS_CONTENT_MODE:}
+    search:
+      # The search cluster is infrastructure rather than a provider: there is no
+      # mock of a search engine, so this is REAL whatever default-mode says —
+      # inheriting MOCK would resolve to a blank URL and fail every search.
+      mode: ${EXTERNAL_APIS_SEARCH_MODE:REAL}

@@ -4,11 +4,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
-    implementation(rootProject.libs.resilience4j.spring.boot3)
-    implementation(rootProject.libs.resilience4j.micrometer)
-    // Resilience4j publishes its metrics through Micrometer, which arrives with
-    // actuator — shared needs it on the classpath to register them.
+    // Resilience4j and the AWS SDK moved to 3PIntegration with the outbound-call
+    // framework and the SNS/SQS publisher.
     implementation("org.springframework.boot:spring-boot-starter-actuator")
-    implementation(rootProject.libs.aws.sns)
-    implementation(rootProject.libs.aws.sqs)
 }

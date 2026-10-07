@@ -57,6 +57,39 @@ class ModuleBoundaryTest {
         return CompositeArchRule.of(rules);
     }
 
+    /**
+     * Third-party integrations are reached only through ports.
+     *
+     * <p>The 3PIntegration module implements ports the business modules own
+     * ({@code PaymentGateway}, {@code FulfilmentDispatcher},
+     * {@code ExternalContentDirectory}, {@code StorageProvider},
+     * {@code SearchClusterClient}, {@code WebhookSignatureVerifier},
+     * {@code OutboxEventPublisher}). Nothing may depend on it in return: a
+     * business module that imported an adapter would be coupled to a provider,
+     * and swapping Razorpay or a courier would stop being a configuration
+     * change. Its own access to other modules is limited to their {@code api}
+     * packages by {@link #modules_expose_only_their_api_package}, which applies
+     * to it like any other outside caller.
+     */
+    @ArchTest
+    static final ArchRule nothing_depends_on_third_party_integrations =
+        noClasses().that().resideOutsideOfPackage("com.fashion.commerce.integration..")
+            .should().dependOnClassesThat().resideInAPackage("com.fashion.commerce.integration..")
+            .because("business modules reach third parties only through ports in their own api");
+
+    /** Every outbound call goes through the integration module's resilience layer. */
+    @ArchTest
+    static final ArchRule outbound_http_lives_in_the_integration_module =
+        noClasses().that().resideOutsideOfPackage("com.fashion.commerce.integration..")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                "software.amazon.awssdk..")
+            .orShould().dependOnClassesThat().haveFullyQualifiedName(
+                "org.springframework.web.client.RestTemplate")
+            .orShould().dependOnClassesThat().haveFullyQualifiedName(
+                "org.springframework.web.client.RestClient")
+            .because("a call to a third party outside 3PIntegration has no circuit breaker, "
+                   + "retry policy or outbound log line");
+
     /** Repositories are an implementation detail of their own module. */
     @ArchTest
     static final ArchRule repositories_stay_inside_persistence =

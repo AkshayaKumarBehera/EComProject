@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
  * from this separate bean instead is a genuine external, proxied call, so
  * the transaction — and therefore the lazy {@code variantSettings}
  * collection it touches — works exactly as it does for every other caller.
- * Without this, {@link LocalStorageProvider} and {@link S3StorageProvider}
+ * Without this, {@link LocalStorageProvider} and {@code S3StorageProvider} (3PIntegration)
  * (both of which read {@link MediaConfigurationCache} directly, never this
  * service, to avoid a circular dependency) would silently serve out of the
  * wrong location until some unrelated request happened to warm the cache

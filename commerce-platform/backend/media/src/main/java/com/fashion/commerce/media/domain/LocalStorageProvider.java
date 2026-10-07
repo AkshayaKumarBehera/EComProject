@@ -19,7 +19,7 @@ import java.nio.file.Path;
  * <p>The directory comes from {@link MediaConfigurationCache} (the
  * administrator-overridable effective configuration) rather than
  * {@link MediaProperties} directly, so a Media Settings save takes effect on
- * the very next call — no restart. See {@link S3StorageProvider}'s own
+ * the very next call — no restart. See {@code S3StorageProvider} (3PIntegration)'s own
  * javadoc for why this depends on the cache bean rather than
  * {@code MediaConfigurationService} itself, and why a cold (not yet warmed)
  * cache falling back to {@link MediaProperties} is correct rather than a bug.

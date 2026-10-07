@@ -387,7 +387,8 @@ outside any transaction, failing the moment it touches the lazy
 once on `ApplicationReadyEvent` — a genuine external, proxied call, so the
 transaction (and the lazy collection) behaves exactly as it does for every
 other caller. This warmer exists because `LocalStorageProvider` and
-`S3StorageProvider` read `MediaConfigurationCache` directly, never this
+`S3StorageProvider` (now in the 3PIntegration module, reading it through
+media's `ObjectStorageSettings` port) read `MediaConfigurationCache`, never this
 service (to avoid a circular dependency back through
 `StorageProviderRegistry`), and fall back to `MediaProperties`'s bare
 defaults when the cache is still null. Without the warmer, a freshly

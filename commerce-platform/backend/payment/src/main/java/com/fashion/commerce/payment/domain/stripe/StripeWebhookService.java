@@ -1,7 +1,8 @@
 package com.fashion.commerce.payment.domain.stripe;
 
+import com.fashion.commerce.payment.api.WebhookSignatureVerifier;
 import com.fashion.commerce.payment.api.WebhookIngestService;
-import com.fashion.commerce.payment.domain.Paise;
+import com.fashion.commerce.payment.api.Paise;
 import com.fashion.commerce.payment.domain.PaymentTransaction;
 import com.fashion.commerce.payment.domain.WebhookEvent;
 import com.fashion.commerce.payment.persistence.PaymentTransactionRepository;
@@ -44,18 +45,21 @@ class StripeWebhookService implements WebhookIngestService {
     private static final Logger log = LoggerFactory.getLogger(StripeWebhookService.class);
     private static final String SOURCE = "stripe";
 
-    private final StripeProperties properties;
-    private final StripeSignatures signatures;
+    private final WebhookSignatureVerifier verifier;
     private final WebhookEventRepository webhooks;
     private final PaymentTransactionRepository transactions;
     private final OutboxWriter outbox;
     private final ObjectMapper json;
 
-    StripeWebhookService(StripeProperties properties, StripeSignatures signatures,
+    StripeWebhookService(java.util.List<WebhookSignatureVerifier> verifiers,
                          WebhookEventRepository webhooks, PaymentTransactionRepository transactions,
                          OutboxWriter outbox, ObjectMapper json) {
-        this.properties = properties;
-        this.signatures = signatures;
+        // Exactly one per provider, registered by the 3PIntegration module. A
+        // missing one is a broken deployment, so startup fails rather than the
+        // first callback.
+        this.verifier = verifiers.stream().filter(v -> SOURCE.equals(v.provider())).findFirst()
+            .orElseThrow(() -> new IllegalStateException(
+                "No webhook signature verifier for " + SOURCE));
         this.webhooks = webhooks;
         this.transactions = transactions;
         this.outbox = outbox;
@@ -69,15 +73,14 @@ class StripeWebhookService implements WebhookIngestService {
         // rather than fall through. 503 rather than 401 because this is our
         // misconfiguration, not a bad caller — and Stripe retries a 5xx, so
         // deliveries during the gap land successfully once the secret is set.
-        String secret = properties.webhookSecret();
-        if (secret == null || secret.isBlank()) {
+        if (!verifier.isConfigured()) {
             throw BusinessException.unavailable("webhook.not_configured",
                 "No Stripe webhook secret is configured; callbacks cannot be verified");
         }
 
         // Verified before anything is parsed or stored. An unverified payload is
         // an anonymous internet request, and this endpoint moves money.
-        if (!signatures.isValidWebhook(rawBody, signature, secret)) {
+        if (!verifier.isValid(rawBody, signature)) {
             throw BusinessException.unauthorized("webhook.invalid_signature",
                 "Signature verification failed");
         }

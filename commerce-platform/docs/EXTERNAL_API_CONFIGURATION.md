@@ -4,7 +4,7 @@ How the platform decides, per provider, whether to call the real API or
 `commerceapimocks` — without any branch in business code.
 
 **Status: implemented.** `ExternalApiProperties` + `ExternalApiEndpointResolver`
-live in `shared/integration`, and the Razorpay, Stripe, 3PL and vendor adapters
+live in the `3PIntegration` module (`integration/endpoint`), and the Razorpay, Stripe, 3PL and vendor adapters
 all resolve their base URL through them. Switching is configuration only, proven
 by `ExternalApiEndpointResolverTest`.
 
@@ -25,6 +25,13 @@ The adapter asks for a logical provider name and gets a base URL. It never learn
 which mode produced it. Nothing else in the platform reads these properties.
 
 ## 2. Properties
+
+> **Where the keys live now.** `default-mode` and each integration's `mode` are
+> in `3p-integration.yml` (module `3PIntegration`), together with every
+> integration's on/off switch; the `base-url`s stay in `application.yml`. The
+> keys and environment variables are unchanged, so the snippet below still
+> describes the effective configuration. See
+> [THIRD_PARTY_INTEGRATIONS.md](THIRD_PARTY_INTEGRATIONS.md#switching-integrations-on-and-off).
 
 ```yaml
 external-apis:
