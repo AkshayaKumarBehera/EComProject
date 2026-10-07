@@ -98,7 +98,7 @@ What can be configured per country, and where:
 
 | Concern | Configured in | Notes |
 |---|---|---|
-| Prices | Backoffice → Prices | INR is authored; other currencies are FX-derived. See `commerce-platform/docs/MULTI_COUNTRY_PRICING.md`. |
+| Prices | Backoffice → Price settings → Prices | INR is authored; other currencies are FX-derived. See `commerce-platform/docs/MULTI_COUNTRY_PRICING.md`. |
 | Shipping methods and prices | Backoffice → Base Store → **Delivery Methods** | Per country: which methods are offered, and a price ladder in the local currency (e.g. €12.99, free from €130). A country with no ladder of its own uses the store-wide one for its currency. |
 | Tax rates | Backoffice → Base Store → **Tax** | Per country and tax class. Platform rates apply unless the store sets its own. Countries with states or provinces take a rate per region (see below). |
 | Cash on delivery | Backoffice → Base Store → **Configuration** | Offered only for delivery within the store's home country, paid in its home currency. Capped per store (₹5,000 apparel, ₹10,000 electronics). |

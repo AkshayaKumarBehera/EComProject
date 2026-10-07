@@ -140,7 +140,7 @@ describe('backoffice shell navigation tree', () => {
       .toEqual(['Catalogs', 'Products', 'Categories', 'Publications', 'Search index']);
   });
 
-  it('groups Base Store, Markets, Warehouses, Stock, Tax, Prices, Reports and Audit trail under Base Commerce', async () => {
+  it('groups Base Store, Markets, Warehouses, Stock, pricing rules, Reports and Audit trail under Base Commerce', async () => {
     auth.has.mockReturnValue(true);
     const fixture = await build();
     const component = fixture.componentInstance as unknown as {
@@ -150,7 +150,7 @@ describe('backoffice shell navigation tree', () => {
 
     const baseCommerce = component.visibleNav().find(i => i.label === 'Base Commerce')!;
     expect(component.visibleChildren(baseCommerce).map(c => c.label))
-      .toEqual(['Base Store', 'Markets', 'Warehouses', 'Stock', 'Tax', 'Prices',
+      .toEqual(['Base Store', 'Markets', 'Warehouses', 'Stock',
                'Pricing rules', 'Negotiated prices', 'Reports', 'Audit trail']);
   });
 
@@ -166,7 +166,7 @@ describe('backoffice shell navigation tree', () => {
     expect(component.visibleChildren(sales).map(c => c.label)).toEqual(['Orders', 'Carts', 'Returns']);
   });
 
-  it('groups Promotions, Coupons, Reviews and the coming-soon Voucher under Marketing', async () => {
+  it('groups Reviews and the coming-soon Voucher under Marketing', async () => {
     auth.has.mockReturnValue(true);
     const fixture = await build();
     const component = fixture.componentInstance as unknown as {
@@ -176,7 +176,87 @@ describe('backoffice shell navigation tree', () => {
 
     const marketing = component.visibleNav().find(i => i.label === 'Marketing')!;
     const children = component.visibleChildren(marketing);
-    expect(children.map(c => c.label)).toEqual(['Promotions', 'Coupons', 'Reviews', 'Voucher']);
+    expect(children.map(c => c.label)).toEqual(['Reviews', 'Voucher']);
     expect(children.find(c => c.label === 'Voucher')?.comingSoon).toBe(true);
+  });
+
+  // ------------------------------------------------------------ Price settings
+
+  type Tree = {
+    visibleNav(): { label: string }[];
+    visibleChildren(item: unknown): { label: string; path?: string; comingSoon?: boolean }[];
+    isExpanded(label: string): boolean;
+  };
+
+  /** Signs in as an operator holding exactly these roles. */
+  const asRoles = (...held: string[]) =>
+    auth.has.mockImplementation((...wanted: string[]) => wanted.some(r => held.includes(r)));
+
+  const priceSettings = (component: Tree) =>
+    component.visibleNav().find(i => i.label === 'Price settings');
+
+  it('gathers Prices, Tax, Promotions, Coupons and Payment modes under Price settings', async () => {
+    auth.has.mockReturnValue(true);
+    const component = (await build()).componentInstance as unknown as Tree;
+
+    expect(component.visibleChildren(priceSettings(component)!).map(c => c.label))
+      .toEqual(['Prices', 'Tax', 'Promotions', 'Coupons', 'Payment modes']);
+  });
+
+  it('keeps every route where it was: only the grouping moved', async () => {
+    auth.has.mockReturnValue(true);
+    const component = (await build()).componentInstance as unknown as Tree;
+
+    const paths = Object.fromEntries(component.visibleChildren(priceSettings(component)!)
+      .map(c => [c.label, c.path]));
+    expect(paths).toEqual({ Prices: 'prices', Tax: 'tax', Promotions: 'promotions',
+                            Coupons: 'coupons', 'Payment modes': undefined });
+  });
+
+  it('marks Payment modes as coming soon, with nowhere to send anyone', async () => {
+    auth.has.mockReturnValue(true);
+    const component = (await build()).componentInstance as unknown as Tree;
+
+    const payment = component.visibleChildren(priceSettings(component)!)
+      .find(c => c.label === 'Payment modes')!;
+    expect(payment.comingSoon).toBe(true);
+    expect(payment.path).toBeUndefined();
+  });
+
+  it('shows a merchandiser prices, tax, promotions and coupons — not the admin-only placeholder', async () => {
+    asRoles('MERCHANDISER');
+    const component = (await build()).componentInstance as unknown as Tree;
+
+    expect(component.visibleChildren(priceSettings(component)!).map(c => c.label))
+      .toEqual(['Prices', 'Tax', 'Promotions', 'Coupons']);
+  });
+
+  it('shows a marketing manager only the discount screens', async () => {
+    asRoles('MARKETING_MANAGER');
+    const component = (await build()).componentInstance as unknown as Tree;
+
+    expect(component.visibleChildren(priceSettings(component)!).map(c => c.label))
+      .toEqual(['Promotions', 'Coupons']);
+  });
+
+  it('hides Price settings from a role with no access to any of it', async () => {
+    asRoles('CUSTOMER_SERVICE');
+    const component = (await build()).componentInstance as unknown as Tree;
+
+    expect(priceSettings(component)).toBeUndefined();
+  });
+
+  it.each([
+    ['/prices', 'Price settings'], ['/tax', 'Price settings'],
+    ['/promotions/new', 'Price settings'], ['/coupons/summer', 'Price settings'],
+    ['/stores', 'Base Commerce'], ['/reviews', 'Marketing'],
+  ])('opens the group that now holds %s: %s', async (url, group) => {
+    auth.has.mockReturnValue(true);
+    await TestBed.inject(Router).navigateByUrl(url);
+    const component = (await build()).componentInstance as unknown as Tree;
+
+    expect(component.isExpanded(group)).toBe(true);
+    expect(['Price settings', 'Base Commerce', 'Marketing'].filter(g => g !== group)
+      .some(other => component.isExpanded(other))).toBe(false);
   });
 });
