@@ -70,8 +70,6 @@ export class BackofficeShellComponent {
       label: 'Marketing',
       roles: ['ADMIN', 'MERCHANDISER', 'MARKETING_MANAGER', 'CUSTOMER_SERVICE'],
       children: [
-        { path: 'promotions', label: 'Promotions', roles: ['ADMIN', 'MERCHANDISER', 'MARKETING_MANAGER'] },
-        { path: 'coupons', label: 'Coupons', roles: ['ADMIN', 'MERCHANDISER', 'MARKETING_MANAGER'] },
         { path: 'reviews', label: 'Reviews', roles: ['ADMIN', 'MERCHANDISER', 'CUSTOMER_SERVICE'] },
         { label: 'Voucher', roles: [], comingSoon: true },
       ],
@@ -86,6 +84,29 @@ export class BackofficeShellComponent {
         { path: 'categories', label: 'Categories', roles: ['ADMIN', 'MERCHANDISER'] },
         { path: 'publications', label: 'Publications', roles: ['ADMIN', 'MERCHANDISER'] },
         { path: 'search', label: 'Search index', roles: ['ADMIN', 'MERCHANDISER'] },
+      ],
+    },
+    {
+      // What a customer pays and how: prices, tax, discounts and the ways to
+      // pay. Gathered here rather than spread across Base Commerce and
+      // Marketing, so one node answers "where do I change what this costs".
+      // Routes are unchanged — only where each leaf sits in the tree moved —
+      // so bookmarks and deep links still work.
+      label: 'Price settings',
+      roles: ['ADMIN', 'MERCHANDISER', 'MARKETING_MANAGER'],
+      children: [
+        { path: 'prices', label: 'Prices', roles: ['ADMIN', 'MERCHANDISER'] },
+        { path: 'tax', label: 'Tax', roles: ['ADMIN', 'MERCHANDISER'] },
+        // Discounts: a promotion is the rule, a coupon is a code that redeems one.
+        { path: 'promotions', label: 'Promotions', roles: ['ADMIN', 'MERCHANDISER', 'MARKETING_MANAGER'] },
+        { path: 'coupons', label: 'Coupons', roles: ['ADMIN', 'MERCHANDISER', 'MARKETING_MANAGER'] },
+        // No screen yet: payment methods are configured per website and per
+        // market, from inside each website's own page. Shown disabled, like the
+        // other planned nodes, rather than as a link that goes nowhere. Admin
+        // only, because that is store administration — and so a role with no
+        // pricing access does not see a "Price settings" node holding nothing
+        // but a placeholder.
+        { label: 'Payment modes', roles: ['ADMIN'], comingSoon: true },
       ],
     },
     {
@@ -112,8 +133,6 @@ export class BackofficeShellComponent {
         { path: 'markets', label: 'Markets', roles: ['ADMIN'] },
         { path: 'warehouses', label: 'Warehouses', roles: ['ADMIN', 'INVENTORY'] },
         { path: 'stock', label: 'Stock', roles: ['ADMIN', 'INVENTORY'] },
-        { path: 'tax', label: 'Tax', roles: ['ADMIN', 'MERCHANDISER'] },
-        { path: 'prices', label: 'Prices', roles: ['ADMIN', 'MERCHANDISER'] },
         { path: 'price-rules', label: 'Pricing rules', roles: ['ADMIN', 'MERCHANDISER'] },
         { path: 'price-overrides', label: 'Negotiated prices', roles: ['ADMIN', 'MERCHANDISER'] },
         { path: 'reports', label: 'Reports', roles: ['ADMIN', 'MERCHANDISER', 'FINANCE_MANAGER', 'REPORT_VIEWER'] },
