@@ -34,6 +34,11 @@
 .card.wide { max-width: 900px; }
 
 .hint { margin: calc(-1 * var(--s-2)) 0 0; color: var(--c-ink-muted); font-size: var(--t-xs); }
+.warn {
+  margin: calc(-1 * var(--s-2)) 0 0; font-size: var(--t-xs);
+  background: var(--c-surface-warm); border: 1px solid var(--c-gold);
+  border-radius: var(--radius); padding: var(--s-2) var(--s-3);
+}
 
 form {
   display: grid;

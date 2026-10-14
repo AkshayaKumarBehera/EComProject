@@ -98,6 +98,7 @@ export class AddressBookComponent {
     const value = (name: string) =>
       (form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null)?.value.trim() ?? '';
     const makeDefault = (form.elements.namedItem('makeDefault') as HTMLInputElement).checked;
+    const makeDefaultBilling = (form.elements.namedItem('makeDefaultBilling') as HTMLInputElement).checked;
 
     const input: AddressInput = {
       label: value('label') || null,
@@ -120,6 +121,8 @@ export class AddressBookComponent {
         ? await this.api.updateAddress(existing.id, input)
         : await this.api.addAddress(input);
       if (makeDefault) await this.api.setDefaultShipping(saved.id);
+      // Express checkout uses both defaults, so the book has to let a customer set each.
+      if (makeDefaultBilling) await this.api.setDefaultBilling(saved.id);
       this.closeForm();
       await this.load();
     } catch (failure: unknown) {

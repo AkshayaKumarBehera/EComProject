@@ -54,6 +54,13 @@ export interface StorePage {
   readonly page: { readonly number: number; readonly size: number; readonly totalElements: number; readonly totalPages: number };
 }
 
+/** Which captcha provider the deployment has; chosen per deployment, not per store. */
+export interface CaptchaStatus {
+  readonly configured: boolean;
+  /** recaptcha | hcaptcha | turnstile; null when none is configured. */
+  readonly provider: string | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class StoresAdminApi {
 
@@ -88,6 +95,10 @@ export class StoresAdminApi {
 
   updateTax(code: string, config: TaxConfiguration, expectedVersion: number): Promise<StoreView> {
     return firstValueFrom(this.http.put<StoreView>(`${this.base}/${code}/tax`, { ...config, expectedVersion }));
+  }
+
+  captchaStatus(storeId: string): Promise<CaptchaStatus> {
+    return firstValueFrom(this.http.get<CaptchaStatus>(`${this.base}/${storeId}/captcha`));
   }
 
   updateConfiguration(code: string, config: CheckoutConfiguration, expectedVersion: number): Promise<StoreView> {

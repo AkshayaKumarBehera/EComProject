@@ -19,6 +19,8 @@ import { staffAuthGuard } from './auth/staff-auth.guard';
  */
 export const routes: Routes = [
   { path: 'login', loadComponent: () => import('./auth/login.page').then(m => m.StaffLoginPageComponent) },
+  // Where an identity provider's sign-in lands the browser; outside the guard, like login.
+  { path: 'sso/complete', loadComponent: () => import('./auth/sso-complete.page').then(m => m.SsoCompletePageComponent) },
   {
     path: '',
     loadComponent: () => import('./shell/shell.component').then(m => m.BackofficeShellComponent),

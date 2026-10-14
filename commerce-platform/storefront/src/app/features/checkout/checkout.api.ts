@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { PaymentView, PlaceOrderInput, PlacedOrder } from './checkout.models';
+import { ExpressOffer, PaymentView, PlaceOrderInput, PlacedOrder } from './checkout.models';
 
 @Injectable({ providedIn: 'root' })
 export class CheckoutApi {
@@ -11,6 +11,21 @@ export class CheckoutApi {
 
   placeOrder(input: PlaceOrderInput): Promise<PlacedOrder> {
     return firstValueFrom(this.http.post<PlacedOrder>(this.base, input));
+  }
+
+  /** Whether express checkout is available to this shopper, and for which addresses. */
+  expressOffer(): Promise<ExpressOffer> {
+    return firstValueFrom(this.http.get<ExpressOffer>('/storefront/v1/checkout/express'));
+  }
+
+  /**
+   * Places the order with the customer's default shipping and billing addresses.
+   * Only the cart is sent: the server picks the addresses, so a request cannot
+   * name one.
+   */
+  placeExpress(cartId: string): Promise<PlacedOrder> {
+    return firstValueFrom(this.http.post<PlacedOrder>(
+      '/storefront/v1/checkout/express/orders', { cartId }));
   }
 
   /**

@@ -359,6 +359,27 @@
             <input type="checkbox" name="captchaCheckEnabled" [(ngModel)]="configurationForm.captchaCheckEnabled">
             CAPTCHA check enabled
           </label>
+          @if (captchaStatus(); as captcha) {
+            @if (captcha.configured) {
+              <p class="hint">
+                Sign-ups are verified with {{ providerName(captcha.provider) }}. The provider
+                is set for the whole deployment, in <code>3p-integration.yml</code>.
+              </p>
+            } @else {
+              <p [class.warn]="configurationForm.captchaCheckEnabled"
+                 [class.hint]="!configurationForm.captchaCheckEnabled" role="status">
+                No captcha provider is configured for this deployment.
+                @if (configurationForm.captchaCheckEnabled) {
+                  <strong>With this ticked, registration at this store is refused</strong>
+                  until one is — set <code>COMMERCE_CAPTCHA_PROVIDER</code> (see
+                  <code>3p-integration.yml</code>).
+                } @else {
+                  Ticking this would refuse registration at this store until one is — set
+                  <code>COMMERCE_CAPTCHA_PROVIDER</code> (see <code>3p-integration.yml</code>).
+                }
+              </p>
+            }
+          }
           <label class="checkbox">
             <input type="checkbox" name="expressCheckoutEnabled" [(ngModel)]="configurationForm.expressCheckoutEnabled">
             Express checkout enabled

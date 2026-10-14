@@ -8,6 +8,7 @@ import { CartStore } from './cart.store';
 import { CartLine } from './cart.models';
 import { AuthStore } from '../user/auth.store';
 import { WishlistStore } from '../wishlist/wishlist.store';
+import { CheckoutStore } from '../checkout/checkout.store';
 import { WishlistSummary } from '../wishlist/wishlist.models';
 
 /**
@@ -37,8 +38,13 @@ export class CartPageComponent {
   protected readonly auth = inject(AuthStore);
   protected readonly wishlist = inject(WishlistStore);
   private readonly context = inject(StoreContextService);
+  private readonly checkout = inject(CheckoutStore);
 
   protected readonly cart = this.store.cart;
+
+  /** Offered only when the server says it is available for this shopper and store. */
+  protected readonly expressAvailable = computed(() => this.checkout.express()?.available === true);
+
 
   // Which line's "save to wishlist" popover is open, if any.
   protected readonly saveMenuOpenFor = signal<string | null>(null);
@@ -68,6 +74,9 @@ export class CartPageComponent {
       await this.store.restore();
       await this.store.loadOptions();
       if (this.auth.isSignedIn()) void this.wishlist.loadLists();
+      // Asked of the server, which alone knows if the store offers it and whether
+      // this shopper's default addresses make it possible.
+      void this.checkout.loadExpress();
     });
   }
 

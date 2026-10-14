@@ -26,13 +26,15 @@ class AuthController {
     private final RegistrationService registration;
     private final PasswordService passwords;
     private final StoreDirectory stores;
+    private final CaptchaGuard captcha;
 
     AuthController(AuthenticationService auth, RegistrationService registration,
-                   PasswordService passwords, StoreDirectory stores) {
+                   PasswordService passwords, StoreDirectory stores, CaptchaGuard captcha) {
         this.auth = auth;
         this.registration = registration;
         this.passwords = passwords;
         this.stores = stores;
+        this.captcha = captcha;
     }
 
     @PostMapping("/otp/request")
@@ -48,8 +50,21 @@ class AuthController {
 
     @PostMapping("/register/otp")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    void requestRegistrationOtp(@Valid @RequestBody AuthRequests.OtpRequest request) {
+    void requestRegistrationOtp(@Valid @RequestBody AuthRequests.RegistrationOtpRequest request) {
+        // Before the OTP is issued: sending the SMS is the cost an automated
+        // sign-up run inflicts, so that is what the captcha has to stand in front of.
+        captcha.require(currentStoreId(), request.captchaToken());
         registration.requestRegistrationOtp(request.phone());
+    }
+
+    /** Public view of the captcha rule, for the sign-up page to render its widget. */
+    record CaptchaView(boolean required, String provider, String siteKey) {}
+
+    @GetMapping("/captcha")
+    CaptchaView captcha() {
+        return captcha.challengeFor(currentStoreId())
+            .map(c -> new CaptchaView(true, c.provider(), c.siteKey()))
+            .orElse(new CaptchaView(false, null, null));
     }
 
     @PostMapping("/register")

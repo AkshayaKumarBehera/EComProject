@@ -128,6 +128,9 @@ s { color: var(--c-ink-muted); margin-inline-end: var(--s-2); }
        margin-top: var(--s-5); }
 .btn.primary { background: var(--c-accent); }
 .btn.primary:hover { background: var(--c-accent-hover); }
+.btn.express { background: transparent; color: var(--c-accent); border: 1px solid var(--c-accent);
+               margin-top: var(--s-3); }
+.btn.express:hover { background: var(--c-surface-warm, transparent); }
 .btn.disabled { opacity: 0.55; pointer-events: none; }
 
 // ------------------------------------------------------------------ empty

@@ -34,6 +34,7 @@ describe('user store', () => {
       loginWithPassword: vi.fn(async () => tokens),
       requestRegistrationOtp: vi.fn(async () => undefined),
       register: vi.fn(async () => tokens),
+      captcha: vi.fn(async () => ({ required: false, provider: null, siteKey: null })),
       profile: vi.fn(async () => ({ id: 'c1', email: 'a@b.c', phone: '9800000001',
         firstName: 'Ananya', lastName: 'Sen', phoneVerified: true, emailVerified: false,
         hasPassword: false, preferredLocale: null })),
@@ -119,5 +120,109 @@ describe('user store', () => {
 
     expect(store.isSignedIn()).toBe(false);
     expect(store.profile()).toBeNull();
+  });
+
+  // ------------------------------------------------------------------ captcha
+
+  describe('captcha at sign-up', () => {
+
+    const required = { required: true, provider: 'turnstile', siteKey: 'site-key-1' };
+
+    it('has no challenge when the store asks for none', async () => {
+      const store = build();
+      await store.loadCaptcha();
+
+      expect(store.captcha()).toBeNull();
+    });
+
+    it('takes the challenge the server describes', async () => {
+      api['captcha'].mockResolvedValue(required);
+      const store = build();
+      await store.loadCaptcha();
+
+      expect(store.captcha()).toEqual(required);
+    });
+
+    it('says so when the question cannot be answered, rather than showing a form that can only fail', async () => {
+      api['captcha'].mockRejectedValue({ status: 500 });
+      const store = build();
+      await store.loadCaptcha();
+
+      expect(store.captcha()).toBeNull();
+      expect(store.error()).toContain('could not load the sign-up check');
+    });
+
+    it('sends the code request exactly as before when there is no captcha', async () => {
+      const store = build();
+      await store.loadCaptcha();
+      await store.sendRegistrationOtp('9800000001');
+
+      expect(api['requestRegistrationOtp']).toHaveBeenCalledWith('9800000001', null);
+      expect(store.signUpStep()).toBe('otp');
+    });
+
+    it('does not ask for a code until the challenge is solved', async () => {
+      api['captcha'].mockResolvedValue(required);
+      const store = build();
+      await store.loadCaptcha();
+
+      expect(await store.sendRegistrationOtp('9800000001')).toBe(false);
+
+      expect(api['requestRegistrationOtp']).not.toHaveBeenCalled();   // no SMS for an unsolved form
+      expect(store.error()).toContain('complete the captcha');
+      expect(store.signUpStep()).toBe('phone');
+    });
+
+    it('sends the solved token with the request', async () => {
+      api['captcha'].mockResolvedValue(required);
+      const store = build();
+      await store.loadCaptcha();
+      store.setCaptchaToken('solved-token');
+
+      expect(await store.sendRegistrationOtp('9800000001')).toBe(true);
+
+      expect(api['requestRegistrationOtp']).toHaveBeenCalledWith('9800000001', 'solved-token');
+      expect(store.signUpStep()).toBe('otp');
+    });
+
+    it('treats the token as spent after a failed attempt, so it cannot be sent twice', async () => {
+      api['captcha'].mockResolvedValue(required);
+      api['requestRegistrationOtp'].mockRejectedValueOnce(
+        { error: { code: 'captcha.failed', detail: 'The captcha could not be verified. Please try again.' } });
+      const store = build();
+      await store.loadCaptcha();
+      store.setCaptchaToken('solved-token');
+
+      expect(await store.sendRegistrationOtp('9800000001')).toBe(false);
+      expect(store.error()).toContain('could not be verified');
+
+      // Without a fresh solve, the second try never leaves the browser.
+      api['requestRegistrationOtp'].mockClear();
+      expect(await store.sendRegistrationOtp('9800000001')).toBe(false);
+      expect(api['requestRegistrationOtp']).not.toHaveBeenCalled();
+    });
+
+    it('clears the prompt once a challenge is solved', async () => {
+      api['captcha'].mockResolvedValue(required);
+      const store = build();
+      await store.loadCaptcha();
+      await store.sendRegistrationOtp('9800000001');
+      expect(store.error()).not.toBeNull();
+
+      store.setCaptchaToken('solved-token');
+
+      expect(store.error()).toBeNull();
+    });
+
+    it('a token that expires is no longer sent', async () => {
+      api['captcha'].mockResolvedValue(required);
+      const store = build();
+      await store.loadCaptcha();
+      store.setCaptchaToken('solved-token');
+      store.setCaptchaToken(null);   // the widget reports expiry
+
+      expect(await store.sendRegistrationOtp('9800000001')).toBe(false);
+      expect(api['requestRegistrationOtp']).not.toHaveBeenCalled();
+    });
   });
 });

@@ -19,6 +19,7 @@ describe('address book', () => {
       addAddress: vi.fn().mockResolvedValue({ id: 'a-1' }),
       updateAddress: vi.fn(), deleteAddress: vi.fn(),
       setDefaultShipping: vi.fn().mockResolvedValue(undefined),
+      setDefaultBilling: vi.fn().mockResolvedValue(undefined),
     };
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -80,5 +81,20 @@ describe('address book', () => {
     await open(fixture, el);
     expect(el.textContent).toContain('PIN code');
     expect(el.querySelector('#landmark')).not.toBeNull();
+  });
+
+  it('lets a customer make an address their default billing address, separately from shipping', async () => {
+    const { fixture, el, api } = render('IN');
+    await open(fixture, el);
+    fill(el, { recipientName: 'Ananya Sen', phone: '9800000001', line1: '12 Park Street',
+               city: 'Kolkata', state: 'West Bengal', postalCode: '700016' });
+    (el.querySelector('[name="makeDefaultBilling"]') as HTMLInputElement).checked = true;
+    (el.querySelector('[name="makeDefault"]') as HTMLInputElement).checked = false;
+    el.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await new Promise(r => setTimeout(r, 0));
+
+    // Express checkout needs both defaults, so each has to be settable on its own.
+    expect(api.setDefaultBilling).toHaveBeenCalledWith('a-1');
+    expect(api.setDefaultShipping).not.toHaveBeenCalled();
   });
 });

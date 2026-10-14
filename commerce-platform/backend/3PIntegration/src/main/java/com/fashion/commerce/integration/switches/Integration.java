@@ -41,6 +41,14 @@ public enum Integration {
             return super.isOn(environment);
         }
     },
+    CAPTCHA("captcha", "commerce.captcha.provider", false) {
+        /** On when a provider is named: anything but blank or {@code none}. */
+        @Override public boolean isOn(Environment environment) {
+            String provider = environment.getProperty(key(), "none").trim().toLowerCase(Locale.ROOT);
+            return !provider.isEmpty() && !provider.equals("none");
+        }
+    },
+    OKTA("Okta staff SSO", "commerce.identity.okta.enabled", false),
     S3_STORAGE("Amazon S3 media storage", "media.storage.s3.enabled", true),
     AWS_EVENTS("AWS SNS/SQS events", "commerce.events.aws.enabled", false),
     SEARCH_CLUSTER("OpenSearch/Elasticsearch", "commerce.search.engine", false) {

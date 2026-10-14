@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { Address, AddressInput, AuthTokens, CustomerProfile } from './user.models';
+import { Address, AddressInput, AuthTokens, CaptchaChallenge, CustomerProfile } from './user.models';
 
 /**
  * Authentication and profile endpoints.
@@ -27,8 +27,19 @@ export class UserApi {
     return firstValueFrom(this.http.post<AuthTokens>('/auth/login', { email, password }));
   }
 
-  requestRegistrationOtp(phone: string): Promise<void> {
-    return firstValueFrom(this.http.post<void>('/auth/register/otp', { phone }));
+  /**
+   * @param captchaToken the solved challenge, for a store that requires one. Left out
+   *        of the body when there is none, so a store without a captcha sees the
+   *        request it always did.
+   */
+  requestRegistrationOtp(phone: string, captchaToken: string | null = null): Promise<void> {
+    return firstValueFrom(this.http.post<void>('/auth/register/otp',
+      captchaToken ? { phone, captchaToken } : { phone }));
+  }
+
+  /** Whether this store asks for a captcha at sign-up, and which provider draws it. */
+  captcha(): Promise<CaptchaChallenge> {
+    return firstValueFrom(this.http.get<CaptchaChallenge>('/auth/captcha'));
   }
 
   register(input: { phone: string; otp: string; email: string;

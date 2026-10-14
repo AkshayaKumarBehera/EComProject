@@ -3,7 +3,7 @@ import { isPlatformBrowser } from '@angular/common';
 import { safeStorage } from '../../core/safe-storage';
 import { CartStore } from '../cart/cart.store';
 import { CheckoutApi } from './checkout.api';
-import { PaymentView, PlacedOrder, ShippingAddress } from './checkout.models';
+import { ExpressAddress, ExpressOffer, PaymentView, PlacedOrder, ShippingAddress } from './checkout.models';
 
 export type CheckoutStep = 'address' | 'payment' | 'placed';
 
@@ -45,6 +45,8 @@ export class CheckoutStore {
   private readonly _busy = signal(false);
   private readonly _error = signal<string | null>(null);
   private readonly _notice = signal<string | null>(null);
+  private readonly _express = signal<ExpressOffer | null>(null);
+  private readonly _expressActive = signal(false);
 
   readonly step = this._step.asReadonly();
   readonly address = this._address.asReadonly();
@@ -57,6 +59,46 @@ export class CheckoutStore {
   readonly notice = this._notice.asReadonly();
 
   readonly isCod = computed(() => this._choice() === 'COD');
+
+  // --------------------------------------------------------------- express
+
+  /** What express checkout would do for this shopper; null until asked, or if it cannot be. */
+  readonly express = this._express.asReadonly();
+  /** Whether this checkout is using the customer's default addresses. */
+  readonly expressActive = this._expressActive.asReadonly();
+  /** The default billing address, while express checkout is in use. */
+  readonly billing = computed(() =>
+    this._expressActive() ? this._express()?.billing ?? null : null);
+
+  /**
+   * Asks the server whether express checkout is available. The server decides —
+   * the store's switch, whether the shopper is signed in, whether both default
+   * addresses exist — and a failure to ask simply means it is not offered.
+   */
+  async loadExpress(): Promise<void> {
+    try {
+      this._express.set(await this.api.expressOffer());
+    } catch {
+      this._express.set(null);
+    }
+  }
+
+  /**
+   * Skips the address step, using the defaults the server named.
+   *
+   * @return whether it was applied; false if it is not available right now
+   */
+  useExpress(): boolean {
+    const offer = this._express();
+    if (!offer?.available || !offer.shipping) return false;
+    this._expressActive.set(true);
+    // Shown as "Delivering to…", never sent: placement ignores the browser's
+    // address in express mode, and nothing here is remembered across reloads.
+    this._address.set(toShippingAddress(offer.shipping));
+    this._error.set(null);
+    this._step.set('payment');
+    return true;
+  }
 
   // ------------------------------------------------------------- step one
 
@@ -74,6 +116,7 @@ export class CheckoutStore {
 
   backToAddress(): void {
     this._error.set(null);
+    this._expressActive.set(false);
     this._step.set('address');
   }
 
@@ -122,7 +165,9 @@ export class CheckoutStore {
     this._busy.set(true);
     this._error.set(null);
     try {
-      const order = this._order() ?? await this.api.placeOrder({ cartId, ...address });
+      const order = this._order() ?? (this._expressActive()
+        ? await this.api.placeExpress(cartId)
+        : await this.api.placeOrder({ cartId, ...address }));
       this._order.set(order);
       this.remember(CheckoutStore.PENDING_KEY,
         { orderNumber: order.orderNumber, guestToken: order.guestLookupToken });
@@ -140,10 +185,23 @@ export class CheckoutStore {
       return true;
     } catch (failure: unknown) {
       this._error.set(this.explain(failure));
+      // Express stopped being possible between the offer and the order (a
+      // default address changed, the country moved): fall back to the ordinary
+      // address step, which can always proceed, rather than strand the customer.
+      if (this._expressActive() && this.isExpressRefusal(failure)) {
+        this._expressActive.set(false);
+        this._express.set(null);
+        this._step.set('address');
+      }
       return false;
     } finally {
       this._busy.set(false);
     }
+  }
+
+  private isExpressRefusal(failure: unknown): boolean {
+    const code = (failure as { error?: { code?: string } })?.error?.code ?? '';
+    return code.startsWith('express.');
   }
 
   // -------------------------------------------------------------- resuming
@@ -187,6 +245,7 @@ export class CheckoutStore {
   clearPending(): void { this.forget(CheckoutStore.PENDING_KEY); }
 
   reset(): void {
+    this._expressActive.set(false);
     this._step.set('address');
     this._order.set(null);
     this._payment.set(null);
@@ -221,6 +280,11 @@ export class CheckoutStore {
              + 'please contact us and we will complete it for you.';
       case 'cart.payment_method':
         return 'That payment method is not available for this order.';
+      case 'express.unavailable':
+        return 'Express checkout is not available for your account right now. '
+             + 'Please enter your delivery address below.';
+      case 'express.sign_in_required':
+        return 'Please sign in to use express checkout.';
       default:
         return problem?.error?.detail ?? 'We could not complete that. Please try again.';
     }
@@ -240,4 +304,13 @@ export class CheckoutStore {
   private forget(key: string): void {
     if (this.isBrowser) safeStorage.remove(key);
   }
+}
+
+/** An express address in the shape the address display uses. Display only: never sent. */
+function toShippingAddress(a: ExpressAddress): ShippingAddress {
+  return {
+    recipientName: a.recipientName, phone: a.phone, line1: a.line1, line2: a.line2,
+    city: a.city, postalCode: a.postalCode, shipStateCode: null, guestEmail: null,
+    shipCountry: a.country, shipRegion: a.state,
+  };
 }

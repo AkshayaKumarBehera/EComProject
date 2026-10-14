@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { StaffAuthTokens, StaffProfile } from './staff.models';
+import { SsoProvider, StaffAuthTokens, StaffProfile } from './staff.models';
 
 /** The staff sign-in and operator-management endpoints, under `/staff` rather than `/auth`. */
 @Injectable({ providedIn: 'root' })
@@ -11,6 +11,19 @@ export class StaffAuthApi {
 
   login(email: string, password: string): Promise<StaffAuthTokens> {
     return firstValueFrom(this.http.post<StaffAuthTokens>('/staff/auth/login', { email, password }));
+  }
+
+  /** The single-sign-on providers switched on for this deployment; empty when there are none. */
+  ssoProviders(): Promise<readonly SsoProvider[]> {
+    return firstValueFrom(this.http.get<readonly SsoProvider[]>('/staff/auth/sso/providers'));
+  }
+
+  /**
+   * Trades the one-time ticket the identity provider's callback left in the URL for a
+   * session. A POST, so the tokens come back in a body and never in an address.
+   */
+  ssoExchange(ticket: string): Promise<StaffAuthTokens> {
+    return firstValueFrom(this.http.post<StaffAuthTokens>('/staff/auth/sso/exchange', { ticket }));
   }
 
   logout(refreshToken: string): Promise<void> {

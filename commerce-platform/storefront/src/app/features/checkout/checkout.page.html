@@ -67,12 +67,16 @@
         }
 
         @if (store.step() === 'address') {
-          <app-address-step (confirmed)="onAddress($event)" />
+          <app-address-step (confirmed)="onAddress($event)" [expressOffer]="store.express()"
+                            (expressChosen)="store.useExpress()" />
         } @else {
           <p class="back">
             Delivering to
             @if (store.address(); as address) {
               <strong>{{ address.line1 }}, {{ address.city }} {{ address.postalCode }}</strong>
+            }
+            @if (store.billing(); as billing) {
+              · Billing to <strong>{{ billing.line1 }}, {{ billing.city }} {{ billing.postalCode }}</strong>
             }
             <button type="button" (click)="store.backToAddress()">Change</button>
           </p>

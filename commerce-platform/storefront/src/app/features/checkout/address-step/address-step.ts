@@ -1,10 +1,10 @@
-import { Component, ChangeDetectionStrategy, inject, signal, output, afterNextRender, computed, effect } from '@angular/core';
+import { Component, ChangeDetectionStrategy, inject, signal, input, output, afterNextRender, computed, effect } from '@angular/core';
 import { CommerceContextService } from '../../../core/commerce-context';
 import { Region, RegionsService } from '../../../core/regions';
 import { AuthStore } from '../../user/auth.store';
 import { UserApi } from '../../user/user.api';
 import { Address } from '../../user/user.models';
-import { INDIAN_STATES, ShippingAddress } from '../checkout.models';
+import { ExpressOffer, ExpressReason, INDIAN_STATES, ShippingAddress } from '../checkout.models';
 import { addressFormatFor, countryName } from '../../../core/address-formats';
 
 /**
@@ -29,6 +29,28 @@ import { addressFormatFor, countryName } from '../../../core/address-formats';
 export class AddressStepComponent {
 
   readonly confirmed = output<ShippingAddress>();
+
+  /**
+   * What express checkout would do for this shopper, from the server. The card
+   * below appears only when it is available; otherwise, for the two reasons the
+   * shopper can fix, a line says how.
+   */
+  readonly expressOffer = input<ExpressOffer | null>(null);
+  /** The shopper chose to use their default shipping and billing addresses. */
+  readonly expressChosen = output<void>();
+
+  /** An explanation for the reasons a shopper can act on; null for the rest. */
+  protected readonly expressHint = computed<string | null>(() => {
+    const offer = this.expressOffer();
+    if (!offer || offer.available) return null;
+    const hints: Partial<Record<ExpressReason, string>> = {
+      NO_DEFAULT_SHIPPING: 'Set a default shipping and billing address in your account to use express checkout.',
+      NO_DEFAULT_BILLING: 'Set a default billing address in your account to use express checkout.',
+      COUNTRY_MISMATCH: 'Your default shipping address is in a different country from this bag, '
+                      + 'so express checkout is not available.',
+    };
+    return offer.reason ? hints[offer.reason] ?? null : null;
+  });
 
   protected readonly auth = inject(AuthStore);
   private readonly users = inject(UserApi);

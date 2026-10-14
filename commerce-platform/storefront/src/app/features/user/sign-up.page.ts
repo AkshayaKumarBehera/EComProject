@@ -1,9 +1,10 @@
-import { Component, ChangeDetectionStrategy, inject, viewChild, ElementRef } from '@angular/core';
+import { Component, ChangeDetectionStrategy, inject, viewChild, ElementRef, afterNextRender } from '@angular/core';
 import { Router } from '@angular/router';
 import { SiteHeaderComponent } from '../../shared/site-header/site-header';
 import { SiteFooterComponent } from '../../shared/site-footer/site-footer';
 import { StoreContextService } from '../../core/store-context';
 import { UserStore } from './user.store';
+import { CaptchaWidgetComponent } from '../../shared/captcha/captcha-widget';
 
 /**
  * Create an account.
@@ -20,7 +21,7 @@ import { UserStore } from './user.store';
 @Component({
   selector: 'app-sign-up-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SiteHeaderComponent, SiteFooterComponent],
+  imports: [SiteHeaderComponent, SiteFooterComponent, CaptchaWidgetComponent],
   templateUrl: './sign-up.page.html',
   styleUrl: './sign-up.page.scss',
 })
@@ -32,11 +33,22 @@ export class SignUpPageComponent {
 
   private readonly phoneInput = viewChild<ElementRef<HTMLInputElement>>('phoneInput');
   private readonly otpInput = viewChild<ElementRef<HTMLInputElement>>('otpInput');
+  private readonly captchaWidget = viewChild(CaptchaWidgetComponent);
+
+  constructor() {
+    // Asked in the browser, after render: the answer is per store and the widget
+    // loads a third-party script, neither of which a server render should do.
+    afterNextRender(() => void this.store.loadCaptcha());
+  }
 
   protected async sendCode(event: Event): Promise<void> {
     event.preventDefault();
-    await this.store.sendRegistrationOtp(
+    const sent = await this.store.sendRegistrationOtp(
       this.phoneInput()?.nativeElement.value.replace(/\s/g, '') ?? '');
+    // The token just sent is spent whether or not it worked, so draw a new
+    // challenge for the next attempt rather than leave a solved-looking widget
+    // that would be refused.
+    if (!sent) this.captchaWidget()?.reset();
   }
 
   protected confirmCode(event: Event): void {

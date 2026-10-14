@@ -84,7 +84,8 @@ class DefaultOrderQueryService implements OrderQueryService {
             order.getDeliveryCost(), order.getCodSurcharge(), order.getGrandTotal(),
             order.getCurrency(),
             order.getPaymentMethod(), order.getPlacedAt(), shipping,
-            order.getFulfilmentType(), order.getPickupWarehouseId(), null, lines, consignments);
+            order.getFulfilmentType(), order.getPickupWarehouseId(), null, lines, consignments,
+            order.getBillingAddress());
     }
 
     @Override

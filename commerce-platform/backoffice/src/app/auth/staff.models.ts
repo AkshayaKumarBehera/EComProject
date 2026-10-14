@@ -22,6 +22,12 @@ export interface StaffProfile {
   readonly roles: readonly StaffRole[];
 }
 
+/** An identity provider the back office can sign in with, from `GET /staff/auth/sso/providers`. */
+export interface SsoProvider {
+  readonly code: string;
+  readonly name: string;
+}
+
 export interface StaffAuthTokens {
   readonly customerId: string; // the staff user's id — shared DTO shape with the shopper login
   readonly accessToken: string;
