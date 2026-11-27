@@ -5,9 +5,11 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.security.web.util.matcher.IpAddressMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -42,8 +44,14 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private final RateLimitProperties properties;
     private final Map<String, Window> windows = new ConcurrentHashMap<>();
 
+    private static final java.util.regex.Pattern IP_LITERAL =
+        java.util.regex.Pattern.compile("[0-9.]+|[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*");
+
+    private final List<IpAddressMatcher> trustedProxies;
+
     public RateLimitFilter(RateLimitProperties properties) {
         this.properties = properties;
+        this.trustedProxies = properties.trustedProxies().stream().map(IpAddressMatcher::new).toList();
     }
 
     @Override
@@ -83,18 +91,42 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     /**
      * The proxy's own address is useless as a key — every client would
-     * collapse into one bucket the moment this runs behind a load balancer.
-     * Trusting the leftmost {@code X-Forwarded-For} entry is standard, but it
-     * is only safe when the proxy in front of this app overwrites rather than
-     * appends to a client-supplied header; that guarantee has to be made at
-     * the proxy, not here.
+     * collapse into one bucket the moment this runs behind a load balancer —
+     * but {@code X-Forwarded-For} is whatever the caller typed unless a proxy we
+     * run wrote it. So the header is read only when the request arrives from a
+     * trusted proxy, and then from the right: each trusted hop is skipped and
+     * the first address no trusted proxy vouches for is the client. The leftmost
+     * entry is never taken on trust, because a proxy that appends rather than
+     * overwrites leaves the caller's own value there.
      */
-    private String clientKey(HttpServletRequest request) {
+    String clientKey(HttpServletRequest request) {
+        String remote = request.getRemoteAddr();
         String forwardedFor = request.getHeader("X-Forwarded-For");
-        if (forwardedFor != null && !forwardedFor.isBlank()) {
-            return forwardedFor.split(",")[0].trim();
+        if (forwardedFor == null || forwardedFor.isBlank() || !isTrustedProxy(remote)) {
+            return remote;
         }
-        return request.getRemoteAddr();
+        String[] hops = forwardedFor.split(",");
+        for (int i = hops.length - 1; i >= 0; i--) {
+            String hop = hops[i].trim();
+            if (hop.isEmpty()) continue;
+            if (!isTrustedProxy(hop) || i == 0) return hop;
+        }
+        return remote;
+    }
+
+    private boolean isTrustedProxy(String address) {
+        // Only an IP literal can be a proxy. Checked first because the matcher
+        // resolves anything else through DNS, which a caller must not be able
+        // to trigger by typing a hostname into a header.
+        if (!IP_LITERAL.matcher(address).matches()) return false;
+        for (IpAddressMatcher proxy : trustedProxies) {
+            try {
+                if (proxy.matches(address)) return true;
+            } catch (IllegalArgumentException notAnAddress) {
+                return false;
+            }
+        }
+        return false;
     }
 
     /**
