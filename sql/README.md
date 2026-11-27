@@ -83,13 +83,14 @@ early and loudly rather than halfway through.
 These are pre-existing and were surfaced by loading the set into an empty
 database. None of them are caused by the folder layout.
 
-**The media seeds do not run.** `apparel/media/60-` through `64-`, and the last
-step of `apparel/catalog/65-sizes.sql`, write `media`, `media_rendition` and
-`product_media`. Those tables no longer exist — `media_asset`, `media_variant`
-and `media_assignment` replaced them when the media module landed. The files are
-kept because the photography they describe is still the real catalogue, but they
-need porting before they can load. `run-seed.sh` lists them, commented out, at
-the point they would have run.
+**Product pages show the grid image, not the zoom one.** The media seeds load
+(`apparel/media/60-` to `64-`, then `apparel/catalog/65-sizes.sql`) and every
+apparel product has its photos, but they store renditions named `grid` and
+`zoom`, the names the catalog asks for. The media module only builds URLs for
+`thumbnail`, `small`, `medium` and `large`, so it falls back to the original
+(the 600 px grid image). Aligning the catalog's format names with the media
+module's would let product pages use the 1200 px image. The four electronics
+products have no photography at all.
 
 **The electronics store is not created by any SQL.** `IN-ELEC` appears in no
 migration and no seed; it was created by hand in the Backoffice. Every

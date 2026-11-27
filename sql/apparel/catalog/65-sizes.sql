@@ -13,7 +13,7 @@
 -- Part of the Kalā Apparel store seed. See sql/README.md for run order.
 --
 -- NOT split by concern, unlike the rest of this seed. It writes variants
--- (catalog), stock and product_media, but all three read `new_size_variants` —
+-- (catalog), stock and media_assignment, but all three read `new_size_variants` —
 -- a TEMP TABLE derived at the top of this file, which lives only for the
 -- session that creates it. Splitting the file would mean either repeating that
 -- derivation in three places or materialising a real table to carry it between
@@ -109,10 +109,10 @@ ON CONFLICT (variant_id, warehouse_id) DO NOTHING;
 -- back to the style-level default — which is a different colour entirely on
 -- every multi-colour product here. A new size must show the same picture its
 -- same-coloured sibling already does.
-INSERT INTO product_media (product_id, variant_id, media_id, usage, position)
+INSERT INTO media_assignment (target_id, variant_id, media_id, usage, position)
 SELECT nsv.product_id, pv2.id, pm.media_id, pm.usage, pm.position
   FROM new_size_variants nsv
   JOIN product_variant pv2 ON pv2.sku = nsv.new_sku
-  JOIN product_media pm ON pm.variant_id = nsv.existing_variant_id
- WHERE NOT EXISTS (SELECT 1 FROM product_media x
+  JOIN media_assignment pm ON pm.variant_id = nsv.existing_variant_id
+ WHERE NOT EXISTS (SELECT 1 FROM media_assignment x
                     WHERE x.variant_id = pv2.id AND x.media_id = pm.media_id);

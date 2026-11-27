@@ -41,42 +41,42 @@ INSERT INTO seed_media VALUES
     ('TOP-EMB-155', 'teal', 'catalog/top-emb-155-teal-grid.svg', 'catalog/top-emb-155-teal-zoom.svg');
 
 -- One media row per colourway, keyed by the grid rendition's object key.
-INSERT INTO media (storage_key, mime_type, width, height)
+INSERT INTO media_asset (storage_key, mime_type, width, height)
 SELECT sm.grid_key, 'image/svg+xml', 600, 800 FROM seed_media sm
- WHERE NOT EXISTS (SELECT 1 FROM media m WHERE m.storage_key = sm.grid_key);
+ WHERE NOT EXISTS (SELECT 1 FROM media_asset m WHERE m.storage_key = sm.grid_key);
 
-INSERT INTO media_rendition (media_id, format, storage_key, width, height)
-SELECT m.id, 'grid', sm.grid_key, 600, 800 FROM seed_media sm JOIN media m ON m.storage_key = sm.grid_key
-ON CONFLICT (media_id, format) DO NOTHING;
+INSERT INTO media_variant (media_id, variant_name, storage_key, width, height)
+SELECT m.id, 'grid', sm.grid_key, 600, 800 FROM seed_media sm JOIN media_asset m ON m.storage_key = sm.grid_key
+ON CONFLICT (media_id, variant_name) DO NOTHING;
 
-INSERT INTO media_rendition (media_id, format, storage_key, width, height)
-SELECT m.id, 'zoom', sm.zoom_key, 1200, 1600 FROM seed_media sm JOIN media m ON m.storage_key = sm.grid_key
-ON CONFLICT (media_id, format) DO NOTHING;
+INSERT INTO media_variant (media_id, variant_name, storage_key, width, height)
+SELECT m.id, 'zoom', sm.zoom_key, 1200, 1600 FROM seed_media sm JOIN media_asset m ON m.storage_key = sm.grid_key
+ON CONFLICT (media_id, variant_name) DO NOTHING;
 
 -- Attach to the matching variant, so picking a colour swaps the picture rather
 -- than leaving the navy kurta beside a photo of the maroon one.
-INSERT INTO product_media (product_id, variant_id, media_id, usage, position)
+INSERT INTO media_assignment (target_id, variant_id, media_id, usage, position)
 SELECT p.id, pv.id, m.id, 'GALLERY', 0
   FROM seed_media sm
   JOIN product p ON p.code = sm.product_code
-  JOIN media m ON m.storage_key = sm.grid_key
+  JOIN media_asset m ON m.storage_key = sm.grid_key
   JOIN product_variant pv ON pv.product_id = p.id
   JOIN product_variant_axis_value pvav ON pvav.variant_id = pv.id
   JOIN variant_axis_value vav ON vav.id = pvav.axis_value_id AND vav.code = sm.swatch
   JOIN variant_axis va ON va.id = vav.axis_id AND va.code = 'color'
- WHERE NOT EXISTS (SELECT 1 FROM product_media pm
-                    WHERE pm.product_id = p.id AND pm.variant_id = pv.id AND pm.media_id = m.id);
+ WHERE NOT EXISTS (SELECT 1 FROM media_assignment pm
+                    WHERE pm.target_id = p.id AND pm.variant_id = pv.id AND pm.media_id = m.id);
 
--- And a style-level image, which is what a listing tile reads: product_media
+-- And a style-level image, which is what a listing tile reads: media_assignment
 -- with a NULL variant. 'GALLERY' rather than a PRIMARY usage — the schema's
 -- usages are GALLERY, THUMBNAIL and SWATCH, and position 0 on the style row is
 -- already how "first" is expressed. The first colourway by swatch name wins so
 -- the choice is stable rather than arbitrary.
-INSERT INTO product_media (product_id, variant_id, media_id, usage, position)
+INSERT INTO media_assignment (target_id, variant_id, media_id, usage, position)
 SELECT DISTINCT ON (p.id) p.id, NULL, m.id, 'GALLERY', 0
   FROM seed_media sm
   JOIN product p ON p.code = sm.product_code
-  JOIN media m ON m.storage_key = sm.grid_key
- WHERE NOT EXISTS (SELECT 1 FROM product_media pm
-                    WHERE pm.product_id = p.id AND pm.variant_id IS NULL)
+  JOIN media_asset m ON m.storage_key = sm.grid_key
+ WHERE NOT EXISTS (SELECT 1 FROM media_assignment pm
+                    WHERE pm.target_id = p.id AND pm.variant_id IS NULL)
  ORDER BY p.id, sm.swatch;
