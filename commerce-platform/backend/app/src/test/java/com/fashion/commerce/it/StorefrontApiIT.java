@@ -395,4 +395,45 @@ class StorefrontApiIT extends AbstractIntegrationTest {
         return mvc.perform(place).andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();
     }
+
+    @Test
+    @DisplayName("a customer's cart answers only to that customer")
+    void a_customers_cart_is_hidden_from_everyone_else() throws Exception {
+        String owner = registerAndGetToken("9876500001", "owner@example.com");
+        String stranger = registerAndGetToken("9876500002", "stranger@example.com");
+        String cartId = body(mvc.perform(inStore(post("/storefront/v1/carts")))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString())
+            .get("id").asText();
+        jdbc.update("UPDATE cart SET customer_id = (SELECT id FROM customer WHERE email = ?) WHERE id = ?",
+            "owner@example.com", UUID.fromString(cartId));
+
+        // A 404, not a 403: a stranger learns nothing about whether the id exists.
+        mvc.perform(inStore(get("/storefront/v1/carts/" + cartId)))
+            .andExpect(status().isNotFound());
+        mvc.perform(inStore(get("/storefront/v1/carts/" + cartId))
+                .header("Authorization", "Bearer " + stranger))
+            .andExpect(status().isNotFound());
+        mvc.perform(inStore(post("/storefront/v1/carts/" + cartId + "/entries"))
+                .header("Authorization", "Bearer " + stranger)
+                .content("""
+                    {"variantId":"%s","quantity":1}""".formatted(variant)))
+            .andExpect(status().isNotFound());
+        mvc.perform(inStore(get("/storefront/v1/carts/" + cartId))
+                .header("Authorization", "Bearer " + owner))
+            .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("a cart is usable only in the store it was created in")
+    void a_cart_is_not_usable_from_another_store() throws Exception {
+        fixtures.store("IN-ELEC");
+        String cartId = body(mvc.perform(inStore(post("/storefront/v1/carts")))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString())
+            .get("id").asText();
+
+        mvc.perform(get("/storefront/v1/carts/" + cartId).header("X-Store", "IN-ELEC"))
+            .andExpect(status().isNotFound());
+        mvc.perform(inStore(get("/storefront/v1/carts/" + cartId)))
+            .andExpect(status().isOk());
+    }
 }

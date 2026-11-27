@@ -20,10 +20,13 @@ class OrderController {
 
     private final OrderPlacementService placement;
     private final OrderQueryService orders;
+    private final StorefrontCartAccess cartAccess;
 
-    OrderController(OrderPlacementService placement, OrderQueryService orders) {
+    OrderController(OrderPlacementService placement, OrderQueryService orders,
+                    StorefrontCartAccess cartAccess) {
         this.placement = placement;
         this.orders = orders;
+        this.cartAccess = cartAccess;
     }
 
     record PlaceOrder(
@@ -56,6 +59,8 @@ class OrderController {
     @ResponseStatus(HttpStatus.CREATED)
     OrderView place(@Valid @RequestBody PlaceOrder request) {
         StoreContextHolder.require();
+        // Placing an order spends the cart: only someone who may use it may.
+        cartAccess.require(request.cartId());
         UUID customerId = CurrentCustomer.find().orElse(null);
 
         return placement.place(new PlaceOrderCommand(request.cartId(), request.recipientName(),
