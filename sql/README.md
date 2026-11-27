@@ -92,15 +92,6 @@ apparel product has its photos, but they store renditions named `grid` and
 module's would let product pages use the 1200 px image. The four electronics
 products have no photography at all.
 
-**The electronics store is not created by any SQL.** `IN-ELEC` appears in no
-migration and no seed; it was created by hand in the Backoffice. Every
-electronics file is written to finish an existing store — `UPDATE store … WHERE
-code = 'IN-ELEC'` — so on a fresh database they match nothing, report success,
-and leave the store, its website and its publishing rows absent while still
-creating the products and warehouse. Creating `IN-ELEC` needs to move into
-`electronics/store/10-store.sql` (or a migration) before a from-scratch load
-produces a working second storefront.
-
 **`IN-WEB` is left `DRAFT`.** Nothing in the seeds activates it.
 
 ## Verifying a change
