@@ -4,6 +4,8 @@ import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
@@ -34,21 +36,35 @@ import java.util.UUID;
  * A random or time-driven simulator would make the refusal and
  * pending-tracking paths untestable, which are exactly the paths worth testing.
  *
- * <p>Disabled by setting {@code commerce.fulfilment.simulator.enabled=false}.
- * It is on by default because no real partner exists yet; a deployment that
- * contracts one must turn it off, and the startup warning below is there so
- * that is not forgotten.
+ * <p>Enabled by setting {@code commerce.fulfilment.simulator.enabled=true}.
+ * Off unless {@code commerce.fulfilment.simulator.enabled=true}. It answers
+ * dispatches with no authentication and moves no goods, so it is turned on only
+ * where that is wanted (the {@code dev} profile, local runs), and a production
+ * or staging deployment refuses to start with it on.
  */
 @RestController
 @RequestMapping("/simulator/v1")
 @ConditionalOnProperty(prefix = "commerce.fulfilment.simulator", name = "enabled",
-                       havingValue = "true", matchIfMissing = true)
+                       havingValue = "true", matchIfMissing = false)
 class DispatchSimulatorController {
 
     private static final Logger log = LoggerFactory.getLogger(DispatchSimulatorController.class);
 
+    private final Environment environment;
+
+    DispatchSimulatorController(Environment environment) {
+        this.environment = environment;
+    }
+
     @PostConstruct
     void warn() {
+        String name = environment.getProperty("commerce.environment.name", "");
+        if ("prod".equals(name) || "staging".equals(name)
+                || environment.acceptsProfiles(Profiles.of("prod", "staging"))) {
+            throw new IllegalStateException(
+                "commerce.fulfilment.simulator.enabled must be false in production and staging: "
+                + "the simulator answers dispatches unauthenticated and moves no goods.");
+        }
         log.warn("""
 
             ****************************************************************
