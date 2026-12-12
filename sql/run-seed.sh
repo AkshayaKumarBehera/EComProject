@@ -79,6 +79,10 @@ FILES=(
   apparel/media/64-fix-saree-crop-aspect-ratios.sql
   apparel/catalog/65-sizes.sql
 
+  # The apparel website and its markets, last among the apparel files because
+  # it publishes every apparel product, second wave and sizes included.
+  apparel/store/66-website.sql
+
   # FX rates and the market price lists derived from every INR price above.
   # Runs after both apparel price files or the second wave gets no FX rows.
   _shared/price/45-multi-currency-prices.sql

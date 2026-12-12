@@ -92,8 +92,6 @@ apparel product has its photos, but they store renditions named `grid` and
 module's would let product pages use the 1200 px image. The four electronics
 products have no photography at all.
 
-**`IN-WEB` is left `DRAFT`.** Nothing in the seeds activates it.
-
 ## Verifying a change
 
 The reorganisation was checked by loading the previous flat `seed/` files and

@@ -203,3 +203,18 @@ SELECT id, v.slot, v.pos, v.types::text[] FROM page_template t,
  ) AS v(tpl,slot,pos,types)
 WHERE t.code = v.tpl
 ON CONFLICT (template_id, slot_code) DO NOTHING;
+
+-- ---------------------------------------------------------------- markets
+-- India, the home market. Migrations create the other countries (V55) but
+-- assume an India market made by hand, so a fresh database had none: /in/...
+-- URLs could not resolve to Indian prices, GST and rupees, and the website
+-- seeds that ask for market 'INDIA' silently matched nothing. Every other
+-- seed refers to it by this code.
+INSERT INTO market (code, name, country, default_currency, default_locale, tax_regime,
+                    url_prefix, active, status, timezone)
+VALUES ('INDIA', 'India', 'IN', 'INR', 'en-IN', 'IN_GST', 'in', true, 'ACTIVE', 'Asia/Kolkata')
+ON CONFLICT (code) DO NOTHING;
+
+INSERT INTO market_country (market_id, country_code, is_default)
+SELECT m.id, 'IN', true FROM market m WHERE m.code = 'INDIA'
+ON CONFLICT (market_id, country_code) DO NOTHING;
