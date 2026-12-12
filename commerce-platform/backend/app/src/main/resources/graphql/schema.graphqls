@@ -15,14 +15,23 @@ type Query {
     product(code: String!, variantId: ID): ProductDetail
 
     "Products in a category, as listing tiles. sort is one of: newest, price_asc, price_desc, name. page starts at 0."
-    categoryProducts(category: String!, sort: String = "newest", page: Int = 0, size: Int = 24): ProductPage!
+    categoryProducts(category: String!, sort: String = "newest", page: Int = 0, size: Int = 24,
+                     priceMin: Float, priceMax: Float, minDiscountPercent: Int,
+                     filters: [AttributeFilter!]): ProductPage!
 
     "Free-text product search with optional filters. Use this to find products from a shopper's request, for example 'red silk saree under 5000'. sort is one of: relevance, price_asc, price_desc, rating, name."
     search(text: String, category: String, priceMin: Float, priceMax: Float, inStockOnly: Boolean,
+           minDiscountPercent: Int, filters: [AttributeFilter!],
            sort: String, page: Int = 0, size: Int = 24): SearchResult!
 
     "A cart by id. A cart that belongs to a signed-in customer is returned only with that customer's token."
     cart(id: ID!): Cart
+}
+
+"Narrows a listing or search to products with any of these values for one attribute, for example code 'colors' with values ['red', 'maroon']. Codes come from the facets of a previous response."
+input AttributeFilter {
+    code: String!
+    values: [String!]!
 }
 
 type Mutation {
@@ -72,7 +81,17 @@ type PriceRange {
     varies: Boolean!
 }
 
-type RatingSummary { average: Float, reviewCount: Int!, fitVerdict: String, fitResponses: Int! }
+type RatingSummary {
+    average: Float
+    reviewCount: Int!
+    "How many reviews gave each star rating."
+    distribution: [StarCount!]!
+    "RUNS_SMALL, TRUE_TO_SIZE or RUNS_LARGE, from shoppers' fit feedback."
+    fitVerdict: String
+    fitResponses: Int!
+}
+
+type StarCount { stars: Int!, count: Int! }
 
 "One buyable SKU."
 type Variant {
@@ -88,9 +107,23 @@ type Variant {
 
 type VariantOptionValue { name: String!, value: String! }
 
-type ProductAttribute { code: String!, name: String!, unit: String, values: [String!]! }
+type ProductAttribute { code: String!, name: String!, dataType: String, unit: String, facetable: Boolean!, values: [String!]! }
 
-type Image { url: String, format: String, width: Int, height: Int, usage: String }
+type Image {
+    mediaId: ID
+    storageKey: String
+    url: String
+    format: String
+    width: Int
+    height: Int
+    usage: String
+    "True when the requested size was not available and the original is served instead."
+    fallback: Boolean!
+    "The same image at every available size, for responsive srcset."
+    variantUrls: [SizedUrl!]!
+}
+
+type SizedUrl { size: String!, url: String! }
 
 type RecommendationRail { type: String!, products: [ProductTile!]! }
 
@@ -119,7 +152,7 @@ type ProductTile {
     reviewCount: Int!
 }
 
-type ProductPage { items: [ProductTile!]!, page: Int!, size: Int!, totalItems: Int!, sort: String }
+type ProductPage { items: [ProductTile!]!, facets: [Facet!]!, page: Int!, size: Int!, totalItems: Int!, sort: String }
 
 type SearchResult {
     hits: [SearchHit!]!
@@ -165,9 +198,12 @@ type Cart {
     grandTotal: Float
     deliveryModeCode: String
     paymentMethod: String
+    "False after a change until the server has recalculated totals."
+    calculated: Boolean!
 }
 
 type CartLine {
+    entryId: ID!
     variantId: ID!
     sku: String!
     productCode: String

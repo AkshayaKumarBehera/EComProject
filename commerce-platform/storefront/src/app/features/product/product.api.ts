@@ -3,6 +3,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { PriceRange } from '../../core/catalog.models';
 import { ProductListItem } from '../../core/catalog.models';
+import { GraphQlClient, toRecord } from '../../core/graphql.client';
 
 /** One size or colourway, with what is actually available in this store. */
 export interface SellableVariant {
@@ -92,28 +93,68 @@ export interface SelectedSkuPrice {
   readonly savingsPercentage: number;
 }
 
+/** The product page in one GraphQL query: only the fields the page renders. */
+const PRODUCT_DETAIL = `
+  query ProductDetail($code: String!, $variantId: ID) {
+    product(code: $code, variantId: $variantId) {
+      product { id code name status gender }
+      copy { name summary description }
+      breadcrumb { code name }
+      price { from to highestMrp currency varies }
+      rating {
+        average reviewCount fitVerdict fitResponses
+        distribution { key: stars value: count }
+      }
+      variants { id sku available inStock axes: options { key: name value } }
+      attributes { code name dataType unit facetable values }
+      gallery {
+        mediaId storageKey url format width height usage fallback
+        variantUrls { key: size value: url }
+      }
+      recommendations {
+        type
+        products {
+          id code name brandName imageUrl swatches priceFrom priceTo highestMrp
+          priceVaries averageRating reviewCount
+        }
+      }
+      selectedPrice { variantId listPrice sellingPrice currency savingsAmount savingsPercentage }
+    }
+  }`;
+
+type Pairs<V> = readonly { key: string; value: V }[];
+
+/** The query's result before the name/value lists are turned back into objects. */
+type ProductDetailWire = Omit<ProductDetail, 'variants' | 'gallery' | 'rating'> & {
+  variants: (Omit<SellableVariant, 'axes'> & { axes: Pairs<string> })[];
+  gallery: (Omit<MediaView, 'variantUrls'> & { variantUrls: Pairs<string> })[];
+  rating: (Omit<RatingSummary, 'distribution'> & { distribution: Pairs<number> }) | null;
+};
+
 @Injectable({ providedIn: 'root' })
 export class ProductApi {
 
   private readonly http = inject(HttpClient);
+  private readonly graphql = inject(GraphQlClient);
 
-  /**
-   * The whole page in one call.
-   *
-   * <p>`variantId` selects that variant's photography; the server falls back to
-   * the product-level gallery when a variant has none of its own, so it is
-   * always safe to ask for.
-   */
-  detail(code: string, variantId?: string): Promise<ProductDetail> {
-    const params = variantId ? new HttpParams().set('variantId', variantId) : undefined;
-    return firstValueFrom(
-      this.http.get<ProductDetail>(`/storefront/v1/product-details/${code}`, { params }));
+  async detail(code: string, variantId?: string): Promise<ProductDetail> {
+    // The variant is sent only when one is chosen: it selects that colourway's
+    // photographs and exact price, and leaving it out means the product-level view.
+    const variables: Record<string, unknown> = { code };
+    if (variantId) variables['variantId'] = variantId;
+    const { product } = await this.graphql.request<{ product: ProductDetailWire | null }>(
+      PRODUCT_DETAIL, variables);
+    if (!product) throw new Error(`Product ${code} not found`);
+    return {
+      ...product,
+      variants: product.variants.map(v => ({ ...v, axes: toRecord(v.axes) })),
+      gallery: product.gallery.map(g => ({ ...g, variantUrls: toRecord(g.variantUrls) })),
+      rating: product.rating
+        ? { ...product.rating, distribution: toRecord(product.rating.distribution) }
+        : { average: null, reviewCount: 0, distribution: {}, fitVerdict: null, fitResponses: 0 },
+    } as ProductDetail;
   }
 
-  /**
-   * Resolves curated tiles in one request through the same pricing domain as
-   * PDP and cart. Missing keys deliberately mean "not priced in this market".
-   */
   priceRanges(codes: readonly string[]): Promise<Readonly<Record<string, PriceRange>>> {
     let params = new HttpParams();
     for (const code of [...new Set(codes)]) params = params.append('code', code);

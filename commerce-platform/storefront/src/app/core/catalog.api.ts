@@ -2,6 +2,24 @@ import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { CategoryNode, ProductPage } from './catalog.models';
+import { GraphQlClient, toFilters } from './graphql.client';
+
+/** A category's listing tiles and facets, as the category page renders them. */
+const CATEGORY_PRODUCTS = `
+  query CategoryProducts($category: String!, $sort: String, $page: Int, $size: Int,
+                         $priceMin: Float, $priceMax: Float, $minDiscountPercent: Int,
+                         $filters: [AttributeFilter!]) {
+    categoryProducts(category: $category, sort: $sort, page: $page, size: $size,
+                     priceMin: $priceMin, priceMax: $priceMax,
+                     minDiscountPercent: $minDiscountPercent, filters: $filters) {
+      items {
+        id code name brandName imageUrl swatches priceFrom priceTo highestMrp
+        priceVaries averageRating reviewCount
+      }
+      facets { code name values { code label count selected } }
+      page size totalItems sort
+    }
+  }`;
 
 /**
  * The storefront's catalogue client.
@@ -13,6 +31,7 @@ import { CategoryNode, ProductPage } from './catalog.models';
 export class CatalogApi {
 
   private readonly http = inject(HttpClient);
+  private readonly graphql = inject(GraphQlClient);
   private readonly base = '/storefront/v1';
 
   /**
@@ -51,28 +70,23 @@ export class CatalogApi {
    * `filter=` blob would work equally well for the server and be unreadable to
    * everyone else.
    */
-  products(code: string, options: {
+  async products(code: string, options: {
     sort?: string; page?: number; size?: number;
     priceMin?: number; priceMax?: number; minDiscountPercent?: number;
     filters?: Readonly<Record<string, readonly string[]>>;
   } = {}): Promise<ProductPage> {
-    let params = new HttpParams()
-      .set('sort', options.sort ?? 'newest')
-      .set('page', String(options.page ?? 0))
-      .set('size', String(options.size ?? 24));
-
-    if (options.priceMin != null) params = params.set('priceMin', options.priceMin);
-    if (options.priceMax != null) params = params.set('priceMax', options.priceMax);
-    if (options.minDiscountPercent != null) {
-      params = params.set('minDiscountPercent', options.minDiscountPercent);
-    }
-
-    for (const [code, values] of Object.entries(options.filters ?? {})) {
-      if (values.length) params = params.set(code, values.join(','));
-    }
-
-    return firstValueFrom(
-      this.http.get<ProductPage>(`${this.base}/categories/${code}/products`, { params }));
+    const { categoryProducts } = await this.graphql.request<{ categoryProducts: ProductPage }>(
+      CATEGORY_PRODUCTS, {
+        category: code,
+        sort: options.sort ?? 'newest',
+        page: options.page ?? 0,
+        size: options.size ?? 24,
+        priceMin: options.priceMin ?? null,
+        priceMax: options.priceMax ?? null,
+        minDiscountPercent: options.minDiscountPercent ?? null,
+        filters: toFilters(options.filters ?? {}),
+      });
+    return categoryProducts;
   }
 
   /**

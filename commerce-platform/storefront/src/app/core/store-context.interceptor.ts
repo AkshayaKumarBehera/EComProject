@@ -18,7 +18,8 @@ export const storeContextInterceptor: HttpInterceptorFn = (req, next) => {
   // Only our own API: adding these headers to a third-party request would leak
   // which store a customer is browsing, and can trip CORS preflight.
   if (!req.url.startsWith('/api') && !req.url.startsWith('/storefront')
-      && !req.url.startsWith('/account') && !req.url.startsWith('/auth')) {
+      && !req.url.startsWith('/account') && !req.url.startsWith('/auth')
+      && !req.url.startsWith('/graphql')) {
     return next(req);
   }
 

@@ -33,6 +33,7 @@ class StorefrontGraphQlIT extends AbstractIntegrationTest {
     @Autowired PriceRowRepository prices;
     @Autowired TransactionTemplate tx;
     @Autowired JdbcTemplate jdbc;
+    @Autowired com.fashion.commerce.catalog.api.CategoryService categories;
 
     UUID storeId, variant;
 
@@ -91,6 +92,9 @@ class StorefrontGraphQlIT extends AbstractIntegrationTest {
                 product { code name }
                 price { from currency }
                 variants { id sku available inStock options { name value } }
+                rating { reviewCount distribution { stars count } }
+                gallery { url fallback variantUrls { size url } }
+                attributes { code dataType facetable values }
               }
             }""", Map.of("code", "KURTA-001"));
 
@@ -121,7 +125,7 @@ class StorefrontGraphQlIT extends AbstractIntegrationTest {
         JsonNode added = graphql("""
             mutation($cart: ID!, $sku: ID!) {
               addToCart(cartId: $cart, variantId: $sku, quantity: 2) {
-                lines { sku quantity unitPrice } subtotal grandTotal
+                lines { entryId sku quantity unitPrice } subtotal grandTotal calculated
               }
             }""", Map.of("cart", cartId, "sku", variant.toString()));
 
@@ -162,5 +166,31 @@ class StorefrontGraphQlIT extends AbstractIntegrationTest {
 
         assertThat(body.at("/data/__schema/mutationType/fields").findValuesAsText("name"))
             .containsExactlyInAnyOrder("createCart", "addToCart", "updateCartQuantity", "removeFromCart");
+    }
+
+    @Test
+    @DisplayName("a category listing accepts the storefront's facet filters")
+    void category_listing_with_filters() throws Exception {
+        categories.create("kurtas");
+        categories.assignProduct("KURTA-001", "kurtas");
+
+        JsonNode body = graphql("""
+            query($filters: [AttributeFilter!]) {
+              categoryProducts(category: "kurtas", priceMin: 100, priceMax: 5000, filters: $filters) {
+                items { code } facets { code values { code count } } totalItems
+              }
+            }""", Map.of("filters", java.util.List.of(
+                Map.of("code", "colors", "values", java.util.List.of("navy-blue")))));
+
+        assertThat(body.has("errors")).as(body.toString()).isFalse();
+        assertThat(body.at("/data/categoryProducts/totalItems").isNumber()).isTrue();
+
+        // An attribute value nothing carries narrows the listing to nothing.
+        JsonNode none = graphql("""
+            query($filters: [AttributeFilter!]) {
+              categoryProducts(category: "kurtas", filters: $filters) { totalItems }
+            }""", Map.of("filters", java.util.List.of(
+                Map.of("code", "colors", "values", java.util.List.of("no-such-colour")))));
+        assertThat(none.at("/data/categoryProducts/totalItems").asInt()).isZero();
     }
 }
