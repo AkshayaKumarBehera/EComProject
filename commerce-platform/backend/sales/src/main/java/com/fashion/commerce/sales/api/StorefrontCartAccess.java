@@ -1,6 +1,5 @@
-package com.fashion.commerce.sales.web;
+package com.fashion.commerce.sales.api;
 
-import com.fashion.commerce.sales.api.CartDirectory;
 import com.fashion.commerce.shared.context.StoreContext;
 import com.fashion.commerce.shared.context.StoreContextHolder;
 import com.fashion.commerce.shared.error.BusinessException;
@@ -12,7 +11,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Who may use a cart through the storefront API.
+ * Who may use a cart through the storefront's REST and GraphQL APIs.
  *
  * <p>An anonymous cart is reached by its id alone: a random UUID is the
  * bearer secret, as it is for guest carts on every mainstream platform. A cart
@@ -24,17 +23,17 @@ import java.util.UUID;
  * to a stranger that the id they guessed is a real cart.
  */
 @Component
-class StorefrontCartAccess {
+public class StorefrontCartAccess {
 
     private final CartDirectory carts;
     private final StoreDirectory stores;
 
-    StorefrontCartAccess(CartDirectory carts, StoreDirectory stores) {
+    public StorefrontCartAccess(CartDirectory carts, StoreDirectory stores) {
         this.carts = carts;
         this.stores = stores;
     }
 
-    void require(UUID cartId) {
+    public void require(UUID cartId) {
         StoreContext context = StoreContextHolder.require();
         UUID storeId = stores.idForCode(context.storeCode())
             .orElseThrow(() -> BusinessException.notFound("Store", context.storeCode()));

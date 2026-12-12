@@ -43,6 +43,12 @@ spring:
       # storage.
       max-file-size: 50MB
       max-request-size: 50MB
+  # Storefront GraphQL (schema in resources/graphql). Same services, same
+  # store-context headers and same cart rules as /storefront/v1; see
+  # docs/GRAPHQL.md. No in-browser explorer: the API's CSP forbids the scripts
+  # it loads, and clients (agents included) learn the schema by introspection.
+  graphql:
+    path: /graphql
   flyway:
     enabled: true
     locations: classpath:db/migration

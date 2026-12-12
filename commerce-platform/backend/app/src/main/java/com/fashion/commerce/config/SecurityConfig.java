@@ -85,8 +85,12 @@ class SecurityConfig {
                 // a client of somebody else's API, holding no staff token. It
                 // exposes nothing real — it invents shipment ids — and the
                 // whole controller is absent unless the simulator is enabled.
+                //
+                // /graphql is the storefront API in another shape: open like
+                // /storefront/**, with a shopper's token still read when sent,
+                // and cart ownership enforced per operation by the same guard.
                 .requestMatchers("/storefront/**", "/auth/**", "/webhooks/**",
-                                 "/simulator/**", "/actuator/health").permitAll()
+                                 "/simulator/**", "/actuator/health", "/graphql").permitAll()
 
                 // The OAuth2 token endpoint is how a client obtains the token
                 // every OCC route requires, so it cannot itself require one.
