@@ -32,11 +32,14 @@ class CartController {
     private final CartService carts;
     private final CheckoutOptionsService options;
     private final StoreDirectory stores;
+    private final StorefrontCartAccess access;
 
-    CartController(CartService carts, CheckoutOptionsService options, StoreDirectory stores) {
+    CartController(CartService carts, CheckoutOptionsService options, StoreDirectory stores,
+                   StorefrontCartAccess access) {
         this.carts = carts;
         this.options = options;
         this.stores = stores;
+        this.access = access;
     }
 
     record AddEntry(@NotNull UUID variantId, @Min(1) int quantity) {}
@@ -61,52 +64,52 @@ class CartController {
 
     @GetMapping("/{cartId}")
     CartView get(@PathVariable UUID cartId) {
-        StoreContextHolder.require();
+        access.require(cartId);
         return carts.get(cartId);
     }
 
     @PostMapping("/{cartId}/entries")
     CartView addEntry(@PathVariable UUID cartId, @Valid @RequestBody AddEntry request) {
-        StoreContextHolder.require();
+        access.require(cartId);
         return carts.addEntry(cartId, request.variantId(), request.quantity());
     }
 
     @PutMapping("/{cartId}/entries/{variantId}")
     CartView updateEntry(@PathVariable UUID cartId, @PathVariable UUID variantId,
                          @Valid @RequestBody UpdateEntry request) {
-        StoreContextHolder.require();
+        access.require(cartId);
         return carts.updateQuantity(cartId, variantId, request.quantity());
     }
 
     @DeleteMapping("/{cartId}/entries/{variantId}")
     CartView removeEntry(@PathVariable UUID cartId, @PathVariable UUID variantId) {
-        StoreContextHolder.require();
+        access.require(cartId);
         return carts.removeEntry(cartId, variantId);
     }
 
     @PutMapping("/{cartId}/delivery-mode")
     CartView setDeliveryMode(@PathVariable UUID cartId,
                              @Valid @RequestBody ChooseDeliveryMode request) {
-        StoreContextHolder.require();
+        access.require(cartId);
         return carts.setDeliveryMode(cartId, request.deliveryModeCode());
     }
 
     @PutMapping("/{cartId}/payment-method")
     CartView setPaymentMethod(@PathVariable UUID cartId,
                               @Valid @RequestBody ChoosePaymentMethod request) {
-        StoreContextHolder.require();
+        access.require(cartId);
         return carts.setPaymentMethod(cartId, request.paymentMethod());
     }
 
     @GetMapping("/{cartId}/delivery-options")
     List<DeliveryOption> deliveryOptions(@PathVariable UUID cartId) {
-        StoreContextHolder.require();
+        access.require(cartId);
         return options.deliveryOptions(cartId);
     }
 
     @GetMapping("/{cartId}/payment-options")
     List<PaymentMethodOption> paymentOptions(@PathVariable UUID cartId) {
-        StoreContextHolder.require();
+        access.require(cartId);
         return options.paymentOptions(cartId);
     }
 

@@ -14,3 +14,7 @@ logging:
 commerce:
   environment:
     name: dev
+  # The in-process 3PL and drop-ship stand-in. Off everywhere else by default.
+  fulfilment:
+    simulator:
+      enabled: true

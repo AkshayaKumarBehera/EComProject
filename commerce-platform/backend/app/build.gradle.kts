@@ -27,6 +27,11 @@ dependencies {
     implementation(project(":marketplace"))
     implementation(project(":retail"))
     implementation("org.springframework.boot:spring-boot-starter-web")
+    // GraphQL over the same services as the REST API, for the storefront and
+    // for AI agents that discover the schema by introspection.
+    implementation("org.springframework.boot:spring-boot-starter-graphql")
+    // Carries the store context to whichever thread a GraphQL resolver runs on.
+    implementation("io.micrometer:context-propagation")
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     // Commerce-context resolution ran 21 configuration queries on every

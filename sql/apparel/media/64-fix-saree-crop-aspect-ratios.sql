@@ -42,7 +42,7 @@ WITH fixed(storage_key, w, h) AS (VALUES
     ('catalog/saree-purple-163-purple-3-grid.jpg', 489, 600),
     ('catalog/saree-purple-163-purple-3-zoom.jpg', 978, 1200)
 )
-UPDATE media m SET width = fixed.w, height = fixed.h
+UPDATE media_asset m SET width = fixed.w, height = fixed.h
   FROM fixed WHERE m.storage_key = fixed.storage_key;
 
 WITH fixed(storage_key, w, h) AS (VALUES
@@ -76,5 +76,5 @@ WITH fixed(storage_key, w, h) AS (VALUES
     ('catalog/saree-purple-163-purple-3-grid.jpg', 489, 600),
     ('catalog/saree-purple-163-purple-3-zoom.jpg', 978, 1200)
 )
-UPDATE media_rendition mr SET width = fixed.w, height = fixed.h
+UPDATE media_variant mr SET width = fixed.w, height = fixed.h
   FROM fixed WHERE mr.storage_key = fixed.storage_key;

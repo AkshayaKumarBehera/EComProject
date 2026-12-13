@@ -67,17 +67,21 @@ FILES=(
   apparel/stock/32-new-product-stock.sql
   apparel/catalog/33-copy-and-attributes.sql
   apparel/catalog/34-references-and-reviews.sql
-  # The media seeds are NOT run. They write `media`, `media_rendition` and
-  # `product_media` — the pre-media-module schema, dropped when media_asset /
-  # media_variant / media_assignment replaced it. They are kept, and kept here,
-  # because the photography they describe is still the real catalogue; they need
-  # porting to the new tables before they can load again. Until then:
-  #   apparel/media/60-product-media.sql
-  #   apparel/media/61-new-product-media.sql
-  #   apparel/media/62-new-products-extra-media.sql
-  #   apparel/media/63-four-sarees-extra-media.sql
-  #   apparel/media/64-fix-saree-crop-aspect-ratios.sql
-  #   apparel/catalog/65-sizes.sql   (its last step copies product_media)
+
+  # Product photography and colour/size variants. The media files write the
+  # media module's tables (media_asset, media_variant, media_assignment); the
+  # sizes file comes last because its final step copies each colour's photos
+  # onto the new size variants.
+  apparel/media/60-product-media.sql
+  apparel/media/61-new-product-media.sql
+  apparel/media/62-new-products-extra-media.sql
+  apparel/media/63-four-sarees-extra-media.sql
+  apparel/media/64-fix-saree-crop-aspect-ratios.sql
+  apparel/catalog/65-sizes.sql
+
+  # The apparel website and its markets, last among the apparel files because
+  # it publishes every apparel product, second wave and sizes included.
+  apparel/store/66-website.sql
 
   # FX rates and the market price lists derived from every INR price above.
   # Runs after both apparel price files or the second wave gets no FX rows.

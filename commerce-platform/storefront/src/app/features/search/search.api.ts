@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { Facet, ProductTile } from '../../core/catalog.models';
+import { GraphQlClient, toFilters } from '../../core/graphql.client';
 
 /**
  * One result tile, served whole from the index.
@@ -91,10 +92,27 @@ export interface Suggestion {
   readonly imageUrl: string | null;
 }
 
+const SEARCH = `
+  query Search($text: String, $category: String, $priceMin: Float, $priceMax: Float,
+               $minDiscountPercent: Int, $filters: [AttributeFilter!], $sort: String,
+               $page: Int, $size: Int) {
+    search(text: $text, category: $category, priceMin: $priceMin, priceMax: $priceMax,
+           minDiscountPercent: $minDiscountPercent, filters: $filters, sort: $sort,
+           page: $page, size: $size) {
+      hits {
+        productId code name brand imageUrl swatches priceFrom priceTo highestMrp
+        priceVaries rating reviewCount inStock
+      }
+      facets { code name values { code label count selected } }
+      totalHits page size sort didYouMean
+    }
+  }`;
+
 @Injectable({ providedIn: 'root' })
 export class SearchApi {
 
   private readonly http = inject(HttpClient);
+  private readonly graphql = inject(GraphQlClient);
 
   /**
    * Runs a search.
@@ -103,35 +121,22 @@ export class SearchApi {
    * — rather than as an encoded blob, because that URL is the thing a customer
    * pastes into a message and the server reads it back the same way.
    */
-  search(request: SearchRequest): Promise<SearchResults> {
-    let params = new HttpParams()
-      .set('sort', request.sort)
-      .set('page', request.page);
-
-    if (request.q) params = params.set('q', request.q);
-    if (request.size) params = params.set('size', request.size);
-    if (request.category) params = params.set('category', request.category);
-    if (request.priceMin != null) params = params.set('priceMin', request.priceMin);
-    if (request.priceMax != null) params = params.set('priceMax', request.priceMax);
-    if (request.minDiscountPercent != null) {
-      params = params.set('minDiscountPercent', request.minDiscountPercent);
-    }
-    for (const [code, values] of Object.entries(request.filters)) {
-      if (values.length) params = params.set(code, values.join(','));
-    }
-
-    return firstValueFrom(
-      this.http.get<SearchResults>('/storefront/v1/search', { params }));
+  async search(request: SearchRequest): Promise<SearchResults> {
+    const { search } = await this.graphql.request<{ search: SearchResults }>(SEARCH, {
+      // An empty search box is browsing the facets, not a search for "".
+      text: request.q || null,
+      sort: request.sort,
+      page: request.page,
+      size: request.size ?? 24,
+      category: request.category ?? null,
+      priceMin: request.priceMin ?? null,
+      priceMax: request.priceMax ?? null,
+      minDiscountPercent: request.minDiscountPercent ?? null,
+      filters: toFilters(request.filters),
+    });
+    return search;
   }
 
-  /**
-   * Type-ahead candidates for a partial term.
-   *
-   * <p>A different endpoint from the search itself, because it answers a
-   * different question. The search matches whole words, so it returns nothing
-   * for "kur"; this matches on prefix and substring, which is what a customer
-   * three letters into a word needs.
-   */
   suggest(term: string, max = 8): Promise<Suggestion[]> {
     const params = new HttpParams().set('term', term).set('max', max);
     return firstValueFrom(

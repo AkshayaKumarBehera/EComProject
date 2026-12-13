@@ -1,0 +1,216 @@
+"""
+Storefront GraphQL API, for the storefront and for AI shopping agents.
+
+Every request is answered for one store. Send the same context headers as the
+REST API: `X-Store` (for example IN-WEB or IN-ELEC), and optionally `X-Market`,
+`X-Currency`, `X-Language` and `X-Country`. Prices come back in that context's
+currency. A signed-in shopper sends `Authorization: Bearer <token>`.
+
+Agents can find products, compare prices and stock, and build a cart. Placing
+the order and paying are deliberately not available here: a person completes
+checkout, so an agent can never spend money on its own.
+"""
+type Query {
+    "One product with everything a product page needs: copy, price range, sizes and colours with stock, attributes, photos and curated recommendations. Pass variantId to get that exact SKU's price."
+    product(code: String!, variantId: ID): ProductDetail
+
+    "Products in a category, as listing tiles. sort is one of: newest, price_asc, price_desc, name. page starts at 0."
+    categoryProducts(category: String!, sort: String = "newest", page: Int = 0, size: Int = 24,
+                     priceMin: Float, priceMax: Float, minDiscountPercent: Int,
+                     filters: [AttributeFilter!]): ProductPage!
+
+    "Free-text product search with optional filters. Use this to find products from a shopper's request, for example 'red silk saree under 5000'. sort is one of: relevance, price_asc, price_desc, rating, name."
+    search(text: String, category: String, priceMin: Float, priceMax: Float, inStockOnly: Boolean,
+           minDiscountPercent: Int, filters: [AttributeFilter!],
+           sort: String, page: Int = 0, size: Int = 24): SearchResult!
+
+    "A cart by id. A cart that belongs to a signed-in customer is returned only with that customer's token."
+    cart(id: ID!): Cart
+}
+
+"Narrows a listing or search to products with any of these values for one attribute, for example code 'colors' with values ['red', 'maroon']. Codes come from the facets of a previous response."
+input AttributeFilter {
+    code: String!
+    values: [String!]!
+}
+
+type Mutation {
+    "Start a new, empty cart in the current store. Keep the returned id: it is the key to the cart."
+    createCart: Cart!
+
+    "Add a SKU (a variantId from product.variants) to a cart. Adding the same SKU again increases its quantity."
+    addToCart(cartId: ID!, variantId: ID!, quantity: Int! = 1): Cart!
+
+    "Set the quantity of a SKU already in the cart. 0 removes it."
+    updateCartQuantity(cartId: ID!, variantId: ID!, quantity: Int!): Cart!
+
+    "Remove a SKU from the cart."
+    removeFromCart(cartId: ID!, variantId: ID!): Cart!
+}
+
+"Everything about one product, as the product page shows it."
+type ProductDetail {
+    product: ProductSummary!
+    copy: ProductCopy
+    "Category trail from the top of the catalogue down to this product."
+    breadcrumb: [CategoryNode!]!
+    "Lowest and highest selling price across this product's SKUs."
+    price: PriceRange
+    rating: RatingSummary
+    "Every buyable SKU: one per colour and size, with live stock."
+    variants: [Variant!]!
+    attributes: [ProductAttribute!]!
+    gallery: [Image!]!
+    "Curated rails such as complete-the-look or similar products."
+    recommendations: [RecommendationRail!]!
+    "Price of the SKU named by variantId, when one was given."
+    selectedPrice: SelectedPrice
+}
+
+type ProductSummary { id: ID!, code: String!, name: String!, status: String, gender: String }
+type ProductCopy { name: String, summary: String, description: String }
+type CategoryNode { id: ID!, code: String!, name: String!, path: String, productCount: Int }
+
+type PriceRange {
+    from: Float
+    to: Float
+    "Highest maximum retail price; the difference to the selling price is the discount."
+    highestMrp: Float
+    currency: String
+    "True when SKUs of this product have different prices."
+    varies: Boolean!
+}
+
+type RatingSummary {
+    average: Float
+    reviewCount: Int!
+    "How many reviews gave each star rating."
+    distribution: [StarCount!]!
+    "RUNS_SMALL, TRUE_TO_SIZE or RUNS_LARGE, from shoppers' fit feedback."
+    fitVerdict: String
+    fitResponses: Int!
+}
+
+type StarCount { stars: Int!, count: Int! }
+
+"One buyable SKU."
+type Variant {
+    "Pass this as variantId to addToCart."
+    id: ID!
+    sku: String!
+    "The SKU's options, for example colour and size."
+    options: [VariantOptionValue!]!
+    "Units that can be sold now."
+    available: Int!
+    inStock: Boolean!
+}
+
+type VariantOptionValue { name: String!, value: String! }
+
+type ProductAttribute { code: String!, name: String!, dataType: String, unit: String, facetable: Boolean!, values: [String!]! }
+
+type Image {
+    mediaId: ID
+    storageKey: String
+    url: String
+    format: String
+    width: Int
+    height: Int
+    usage: String
+    "True when the requested size was not available and the original is served instead."
+    fallback: Boolean!
+    "The same image at every available size, for responsive srcset."
+    variantUrls: [SizedUrl!]!
+}
+
+type SizedUrl { size: String!, url: String! }
+
+type RecommendationRail { type: String!, products: [ProductTile!]! }
+
+type SelectedPrice {
+    variantId: ID!
+    listPrice: Float
+    sellingPrice: Float
+    currency: String
+    savingsAmount: Float
+    savingsPercentage: Float
+}
+
+"A product as a listing tile."
+type ProductTile {
+    id: ID!
+    code: String!
+    name: String!
+    brandName: String
+    imageUrl: String
+    swatches: [String!]!
+    priceFrom: Float
+    priceTo: Float
+    highestMrp: Float
+    priceVaries: Boolean!
+    averageRating: Float
+    reviewCount: Int!
+}
+
+type ProductPage { items: [ProductTile!]!, facets: [Facet!]!, page: Int!, size: Int!, totalItems: Int!, sort: String }
+
+type SearchResult {
+    hits: [SearchHit!]!
+    facets: [Facet!]!
+    totalHits: Int!
+    page: Int!
+    size: Int!
+    sort: String
+    "A suggested spelling when the search text matched little."
+    didYouMean: String
+}
+
+type SearchHit {
+    productId: ID!
+    code: String!
+    name: String!
+    brand: String
+    imageUrl: String
+    swatches: [String!]!
+    priceFrom: Float
+    priceTo: Float
+    highestMrp: Float
+    priceVaries: Boolean!
+    rating: Float
+    reviewCount: Int!
+    inStock: Boolean!
+}
+
+type Facet { code: String!, name: String!, values: [FacetValue!]! }
+type FacetValue { code: String!, label: String!, count: Int!, selected: Boolean! }
+
+"A cart. Totals are always calculated on the server."
+type Cart {
+    id: ID!
+    currency: String!
+    status: String!
+    lines: [CartLine!]!
+    subtotal: Float
+    discountTotal: Float
+    taxTotal: Float
+    deliveryCost: Float
+    codSurcharge: Float
+    grandTotal: Float
+    deliveryModeCode: String
+    paymentMethod: String
+    "False after a change until the server has recalculated totals."
+    calculated: Boolean!
+}
+
+type CartLine {
+    entryId: ID!
+    variantId: ID!
+    sku: String!
+    productCode: String
+    name: String
+    imageUrl: String
+    quantity: Int!
+    unitPrice: Float
+    taxAmount: Float
+    lineTotal: Float
+}

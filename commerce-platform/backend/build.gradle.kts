@@ -18,6 +18,13 @@ subprojects {
         toolchain { languageVersion = JavaLanguageVersion.of(21) }
     }
 
+    // The Boot BOM pins Testcontainers' core to 1.19.x, whose Docker client uses
+    // an API version that current Docker Engines reject, so every container test
+    // failed to start on newer CI runners. Boot reads this property when it
+    // manages the version, which also covers the BOM the Boot plugin re-imports
+    // in `app`. One version for every Testcontainers module, from the catalog.
+    extra["testcontainers.version"] = rootProject.libs.versions.testcontainers.get()
+
     the<io.spring.gradle.dependencymanagement.dsl.DependencyManagementExtension>().apply {
         imports {
             mavenBom(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)

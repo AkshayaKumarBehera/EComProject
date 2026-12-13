@@ -10,7 +10,8 @@ import { AuthStore } from './auth.store';
  * guest request — browsing, cart, checkout — into a 401.
  */
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
-  if (!req.url.startsWith('/account') && !req.url.startsWith('/storefront')) {
+  if (!req.url.startsWith('/account') && !req.url.startsWith('/storefront')
+      && !req.url.startsWith('/graphql')) {
     return next(req);
   }
 
