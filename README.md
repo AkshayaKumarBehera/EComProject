@@ -1,5 +1,24 @@
 # Kalā Commerce Platform
 
+[![CI](https://github.com/AkshayaKumarBehera/EComProject/actions/workflows/ci.yml/badge.svg)](https://github.com/AkshayaKumarBehera/EComProject/actions/workflows/ci.yml)
+
+**A headless, multi-store, multi-country commerce platform built for agentic commerce.** One engine serves a web storefront, a back office, mobile and AI shopping agents through REST and GraphQL APIs.
+
+### Highlights
+
+- **Multi-store, multi-market:** two live demo stores (apparel and electronics), each country with its own currency, prices, tax, shipping and payment methods; a new market is configuration, not code.
+- **Headless and API-first:** storefront REST API, a GraphQL API for storefronts and AI agents, and an SAP Commerce OCC-compatible API for Spartacus clients.
+- **Agent-ready:** agents can search, compare and build carts over GraphQL, while checkout and payment stay with the shopper (human in the loop).
+- **Commerce depth:** price resolution with FX-generated market prices and B2B pricing, promotions, GST with place of supply, cash on delivery, CMS with local or third-party content, OpenSearch/Elasticsearch search.
+- **Payments and events:** Razorpay and Stripe behind an append-only payment ledger with verified webhooks; transactional outbox publishing to AWS SNS/SQS.
+- **Built to be trusted:** modular monolith of 20+ bounded contexts with boundaries enforced by ArchUnit; about 1,100 automated tests on real PostgreSQL via Testcontainers.
+
+### Tech stack
+
+Java 21 · Spring Boot 3 · Spring Security (JWT) · Spring for GraphQL · PostgreSQL 16 · Flyway · Resilience4j · AWS S3/SNS/SQS · Angular 22 (SSR) · TypeScript · React Native/Expo · Docker · GitHub Actions
+
+---
+
 A multi-store, multi-country commerce platform. Two stores run on it today:
 **Kalā Apparel** (`IN-WEB`) and **Kalā Electronics** (`IN-ELEC`). Both ship from
 India to customers in India and abroad, each country with its own currency,
@@ -163,3 +182,22 @@ Work on a branch and open a pull request against `main`. Keep backend changes
 inside module boundaries, and add a Flyway migration rather than editing an
 applied one. If you add a seed file, also add it to `sql/run-seed.sh` in
 dependency order.
+
+## Related projects
+
+These repositories together make up an agentic commerce suite: a commerce platform, storefronts, an SAP Commerce integration, and AI assistants that shop through governed APIs.
+
+| Repository | What it is |
+|---|---|
+| [EComProject](https://github.com/AkshayaKumarBehera/EComProject) | Headless, multi-store, multi-country commerce platform (Spring Boot, Angular, PostgreSQL) with REST and GraphQL APIs |
+| [sap-commerce-customisations](https://github.com/AkshayaKumarBehera/sap-commerce-customisations) | SAP Commerce 2211 extensions and an agentic storefront service over OCC |
+| [akkicsb2c](https://github.com/AkshayaKumarBehera/akkicsb2c) | B2C Composable Storefront (Spartacus 2211) with an AI shopping assistant |
+| [akkicsb2b](https://github.com/AkshayaKumarBehera/akkicsb2b) | B2B Composable Storefront (Spartacus 2211) with an AI buying assistant |
+| [omniroute-mcp](https://github.com/AkshayaKumarBehera/omniroute-mcp) | TypeScript client, CLI and MCP server for the OmniRoute AI gateway |
+| [akkiai-streamlit-chatbot](https://github.com/AkshayaKumarBehera/akkiai-streamlit-chatbot) | Multi-user Streamlit chatbot with persistent Postgres chat history |
+
+## Author
+
+**Akshaya Kumar Behera**, Full Stack and Enterprise Commerce Architect (Java, Angular, SAP Commerce). [GitHub profile](https://github.com/AkshayaKumarBehera)
+
+Copyright © 2026 Akshaya Kumar Behera. All rights reserved.
